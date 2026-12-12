@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../../gfx/vk_android/vka_texlimit.h"
+#include "../../gfx/vk_android/vka_texprobe.h"
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -121,7 +122,41 @@ static int run_budget(int old, int fresh, uint64_t each, uint64_t limit, int fra
     *bytes_left = bytes; free(im); free(c); return busy;
 }
 
+static void texture_probes(void) {
+    static rc_ring ring;
+    rc_key k = {1, 2, 4096, 8192, 7}, other = k;
+    rc_victim v = {.key = k, .ns = 42};
+    other.serial += RC_N;
+    rc_put(&ring, v); rc_put(&ring, (rc_victim){.key = other});
+    rc_victim *hit = rc_take(&ring, k);
+    CHECK(hit && hit->ns == 42 && !rc_take(&ring, k) && rc_take(&ring, other), "serial collision and one-shot recreation");
+    for (int i = 0; i < 4; i++) {
+        rc_key bad = k;
+        if (!i) bad.gen++; else if (i == 1) bad.addr++; else if (i == 2) bad.size++; else bad.desc++;
+        rc_put(&ring, v);
+        CHECK(!rc_take(&ring, bad) && !rc_take(&ring, k), "mismatch consumes the old lifetime %d", i);
+    }
+    rc_put(&ring, v);
+    for (int i = 0; i < RC_N; i++) { other.serial++; rc_put(&ring, (rc_victim){.key = other}); }
+    CHECK(!rc_take(&ring, k) && ring.drops == 1 && rc_take(&ring, other), "FIFO wrap");
+    ra_book b = {0};
+    ra_range r = {4097, 8193, 16384, 2, 5};
+    int a = ra_book_hint(&b, r, 4096);
+    CHECK(a == 0 && b.bytes == 16384 && ra_book_hint(&b, r, 4096) == RA_DUP, "two pages per layer, one hint");
+    r.gen++;
+    CHECK(ra_book_hint(&b, r, 4096) == 1, "a new pool at the same address is distinct");
+    r.step *= 2;
+    CHECK(ra_find(&b, r) < 0, "different layer stride");
+    ra_release(&b, 0, 1); ra_release(&b, 1, 0);
+    CHECK(b.bytes == 32768, "both pending work and completed hints until the draw ends count");
+    ra_range full = {0, RA_LEAD, 0, 1, 6};
+    CHECK(ra_book_hint(&b, full, 4096) == RA_CAP, "outstanding limit");
+    ra_release(&b, 0, 0); ra_release(&b, 1, 1);
+    CHECK(!b.bytes && ra_book_hint(&b, full, 4096) == 0 && ra_book_hint(&b, r, 4096) == RA_CAP, "exactly one MiB");
+}
+
 int main(void) {
+    texture_probes();
     vktl_cfg fix = vktl_cfg_default();                    // DM_VK_IMG_RESERVE_MB=0, DM_VK_IMG_PSI=1: the shipped policy
     vktl_cfg off = vktl_cfg_default(); off.psi = 0;       // DM_VK_IMG_PSI=0: the build before this rule, as v0.3.24 had it
 
@@ -275,6 +310,11 @@ int main(void) {
         CHECK(!vktl_overwritten(0x1000, 0x400, 50, 1, 0x0f00, 0x17f, 51), "under an eighth of it: stays");
         CHECK(!vktl_overwritten(0x1000, 0x400, 50, 1, 0x1400, 0x400, 51), "the next one in memory: stays");
         CHECK(!vktl_overwritten(0x1000, 0x400, 51, 1, 0x1000, 0x100, 51), "used in the frame of that write: stays"); }
+    { vktl_cover c = {0};
+        CHECK(vktl_cover_add(&c, 100, 100, 80, 50) == 30 && c.bytes == 30, "clip at the start");
+        CHECK(vktl_cover_add(&c, 100, 100, 110, 10) == 10 && c.bytes == 30, "a contained writer adds nothing");
+        CHECK(vktl_cover_add(&c, 100, 100, 120, 40) == 40 && c.bytes == 60, "overlap counts once");
+        CHECK(vktl_cover_add(&c, 100, 100, 170, 50) == 30 && c.bytes == 90, "leave a gap and clip at the end"); }
     {   // which GPU-written images may go under pressure (vktl_gpu_redrawn): only those the game draws again before reading them
         CHECK(vktl_gpu_redrawn(5000, 5000, 4999, VKTL_KEEP_FRAMES), "a target drawn every frame it is read: may go");
         CHECK(!vktl_gpu_redrawn(9000, 4000, 0, VKTL_KEEP_FRAMES), "Ocarina's floor map, drawn once at the area load and read since: stays");
@@ -489,8 +529,13 @@ int main(void) {
       CHECK(vktl_load_keep_frames(&l, 1300, 300) == 300, "the usual keep while it is none");
       CHECK(vktl_load_update(&l, 1, 1200, 1800 * MIB, 60 * MIB, 5 * GIB + 256 * MIB), "an area's images made meanwhile: a load");
       CHECK(vktl_load_keep_frames(&l, 1200, 300) == 148 && vktl_load_keep_frames(&l, 2000, 300) == 300, "kept: what was used since the fall, at most the usual frames");
-      CHECK(vktl_load_gpu(&l, 60) && !vktl_load_gpu(&l, 3), "a target drawn every frame may go, one drawn over an area's first frames may not");
-      CHECK(!vktl_load_update(&l, 1, 1400, 1200 * MIB, 600 * MIB, 6 * GIB) && !l.frame && !vktl_load_gpu(&l, 60), "the area drawn again: over");
+      CHECK(vktl_load_gpu(&l, 60, 1, 0) && !vktl_load_gpu(&l, 3, 1, 0), "a target drawn every frame may go, one drawn over an area's first frames may not");
+      int history = vktl_gpu_history(101, 100, 200, 0);
+      CHECK(history && vktl_gpu_redrawn(101, 100, 98, VKTL_KEEP_FRAMES), "a ping-pong read passes the redraw test");
+      CHECK(!vktl_gpu_history(102, 102, 206, 0) && vktl_gpu_history(102, 102, 0, 0), "a draw before the sample counts, a bind alone does not");
+      CHECK(vktl_gpu_history(102, 102, 206, 206) && !vktl_gpu_history(102, 102, 206, 207), "only a later pool submission proves the draw came first");
+      CHECK(!vktl_load_gpu(&l, 60, 1, history) && vktl_load_gpu(&l, 60, 2, history) && !vktl_load_gpu(&l, 60, 0, 0), "even one earlier history read protects the target in mode 1");
+      CHECK(!vktl_load_update(&l, 1, 1400, 1200 * MIB, 600 * MIB, 6 * GIB) && !l.frame && !vktl_load_gpu(&l, 60, 1, 0), "the area drawn again: over");
       CHECK(!vktl_load_update(&l, 0, 1500, 1800 * MIB, 0, 9 * GIB) && !l.frame, "off without RAM saver"); }
     { vktl_kgsl kgsl = {0};
       CHECK(!vktl_kgsl_update(&kgsl, 0, MIB), "a failed first KGSL sample leaves Vulkan eligible");

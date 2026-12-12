@@ -161,6 +161,8 @@ For a run past the opening, copy the committed save folder to the new run's `DM_
 
 ## Found on this game
 
+- Open (2026-12-12). [Complete memory stalls during area loads](../../../docs/reference/memory.md#complete-memory-stalls-during-area-loads-android) on a 16 GB AYN Thor with about 7.7 GB pinned. Before pacing, about 3.7% of loads ended in a kill. On the 12-load route, even surviving loads reached 340–400 ms of full stalls in the worst second. Both trials with allocation pacing ended in kills despite 17 s of waiting and 16 MiB of staging released. Load-time block compaction awaits device validation.
+
 - Resolved in code (2026-12-09). Eviction without memory pressure brought the plaid floor back in Hyrule Field by discarding a terrain map baked before its first read. A stricter version freed two images on the route, and the rule was removed. [GPU-written image eviction](../../../docs/reference/rendering.md#a-gpu-written-image-evicted-and-made-again-empty-android).
 
 - Current (2026-11-26). The [native rewrite scans](../../../docs/reference/rewriter.md#parallel-scans-preserve-rewrite-output) reproduce the base main, sdk and subsdk0 Android pack files on macOS.
@@ -169,6 +171,8 @@ For a run past the opening, copy the committed save folder to the new run's `DM_
 - [A texture ID registered again reads black for a frame](../../../docs/reference/rendering.md#a-texture-id-registered-again-reads-black-for-a-frame-android) (resolved, 0.3.45-aw28, 2026-11-21): Castle Town's one-frame dark flashes after Hyrule Field and the drawbridge. The game moves its baked-lighting atlases and registers them again under the same texture IDs; the parts still on the GPU sampled the new image before its upload. Off 39 and 40 flashes in 388 and 391 frames, on 0 and 0 in 387 and 387, same running game; two walked routes with it on, 0 in 3,230 and 2,760 frames.
 
 - [Occlusion-culled draws all drawn](../../../docs/reference/rendering.md#occlusion-culled-draws-all-drawn-render-conditions-on-reports-in-flight): open (2026-11-19, not run on a phone). At Castle Town's gate (13.3 fps, 71 ms of GPU time, about 2,970 draws a frame, Adreno 740 Turnip) about 900 conditions a frame test the samples-passed report the object's draw made a frame earlier against a record no report writes, and every one drew; they are now decided on the GPU (`DM_VK_RC_GPU`). Measured after the change: **TODO (phone)**.
+
+- [Shader private memory after the boot hold compute pass](../../../docs/reference/memory.md#shader-private-memory-after-the-boot-hold-compute-pass-android) (open, 2026-12-12). Device verification of the temporary compiler device is pending.
 
 - [Identical pipeline cache snapshots rewritten on Android](../../../docs/reference/memory.md#identical-pipeline-cache-snapshots-rewritten-android): the shared writer now avoids replacing identical snapshots. Local regression and I/O checks pass; Thor gameplay validation is pending.
 

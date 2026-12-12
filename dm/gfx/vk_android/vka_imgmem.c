@@ -36,11 +36,12 @@ static uint64_t block_bytes(void) {
 }
 #define BLOCK block_bytes()
 #define VKA_IMEM_MAX (4ull << 20)            // images of at least 4 MiB keep their own allocation
-typedef struct iblock { struct iblock *next; VkDeviceMemory dm; uint32_t type, runs; int kind; vke_list free; } iblock;   // runs: the images in it; kind: vksp_blk_takes
+typedef struct iblock { struct iblock *next; VkDeviceMemory dm; uint32_t type, runs; int kind, draining; uint64_t failed; vke_list free; } iblock;   // runs: the images in it; kind: vksp_blk_takes
 static iblock *g_blocks[VK_MAX_MEMORY_TYPES];
+static uint64_t g_layout[VK_MAX_MEMORY_TYPES];   // changes to committed runs only, under g_imu
 static pthread_mutex_t g_imu = PTHREAD_MUTEX_INITIALIZER;
 // Stats (under g_imu): blocks, images in blocks (count, units' bytes, the images' own sizes), dedicated allocations (count, bytes), blocks freed, block allocations that failed
-static struct { uint64_t blocks, runs, run_bytes, req_bytes, ded, ded_bytes, freed, fail; } S;
+static struct { uint64_t blocks, runs, run_bytes, req_bytes, ded, ded_bytes, freed, fail, returned, packed; } S;
 // Allocations made since start (the long-frame line, vka_imem_made): dedicated ones (count, bytes, vkAllocateMemory time) and 64 MiB blocks (count, time)
 static _Atomic uint64_t g_ded_n, g_ded_b, g_ded_ns, g_blk_n, g_blk_ns;
 void vka_imem_made(uint64_t out[5]) {
@@ -155,13 +156,13 @@ static int take(iblock *b, int kind, uint32_t n, uint32_t al, const VkMemoryRequ
     if (u < 0) return 0;
     if (was_empty) b->kind = kind > 0;   // (an empty block is the kind of its first image)
     S.runs++; S.run_bytes += n * UNIT; S.req_bytes += mr->size; b->runs++;
-    m->dm = b->dm; m->off = (uint64_t)u * UNIT; m->blk = b; m->units = n; m->size = mr->size;
+    m->dm = b->dm; m->off = (uint64_t)u * UNIT; m->blk = b; m->units = n; m->align_units = al; m->size = mr->size;
     return 1;
 }
 // Blocks a move pass is emptying (vka_tex.c img_drain_blocks, vka_imem_avoid; under g_imu): place() takes none of them, so an image moved out does not land in one
 enum { NAVOID = 64 };
 static const void *g_avoid[NAVOID]; static int g_navoid;
-static int avoided(const iblock *b) { for (int i = 0; i < g_navoid; i++) if (g_avoid[i] == b) return 1; return 0; }
+static int avoided(const iblock *b) { if (b->draining) return 1; for (int i = 0; i < g_navoid; i++) if (g_avoid[i] == b) return 1; return 0; }
 void vka_imem_avoid(const void *const *blks, int n) { pthread_mutex_lock(&g_imu); g_navoid = 0; for (int i = 0; i < n && i < NAVOID; i++) g_avoid[g_navoid++] = blks[i]; pthread_mutex_unlock(&g_imu); }
 static int by_used(const void *a, const void *b) {   // fullest first
     uint32_t x = (*(iblock *const *)a)->free.used, y = (*(iblock *const *)b)->free.used;
@@ -169,15 +170,24 @@ static int by_used(const void *a, const void *b) {   // fullest first
 }
 // n units in a block of the memory type (caller holds g_imu): the fullest block they fit (DM_VK_IMGMEM_FIT=1, default), or the newest first (0, before 2026-12-08). 1, or 0
 static int split_kind(int kind) { int v = VKA_ENV("DM_VK_IMGMEM_SPLIT", -1); return (v < 0 ? VKA_ENV("DM_VK_RAM_SAVER", 0) > 0 : v > 0) ? kind > 0 : -1; }   // -1: one list
-static int place(uint32_t type, int kind, uint32_t n, uint32_t al, const VkMemoryRequirements *mr, vka_imem *m) {
+static int place(const iblock *src, uint32_t type, int kind, uint32_t n, uint32_t al, const VkMemoryRequirements *mr, vka_imem *m) {
     static int fit = -1;
     if (fit < 0) fit = VKA_ENV("DM_VK_IMGMEM_FIT", 1);
-    if (!fit) { for (iblock *b = g_blocks[type]; b; b = b->next) if (!avoided(b) && vksp_blk_takes(b->kind, vke_empty(&b->free), kind) && take(b, kind, n, al, mr, m)) return 1; return 0; }
+    if (!fit && !src) { for (iblock *b = g_blocks[type]; b; b = b->next) if (!avoided(b) && vksp_blk_takes(b->kind, vke_empty(&b->free), kind) && take(b, kind, n, al, mr, m)) return 1; return 0; }
     enum { MAXB = 1024 }; iblock *o[MAXB]; int k = 0;   // ponytail: past 1,024 blocks with room the rest are not tried (16 GB of 16 MiB blocks; a new block instead)
-    for (iblock *b = g_blocks[type]; b && k < MAXB; b = b->next) if (b->free.units - b->free.used >= n && !avoided(b) && vksp_blk_takes(b->kind, vke_empty(&b->free), kind)) o[k++] = b;
+    for (iblock *b = g_blocks[type]; b && k < MAXB; b = b->next) if ((!src || b->free.used >= src->free.used) && b->free.units - b->free.used >= n && !avoided(b) && vksp_blk_takes(b->kind, vke_empty(&b->free), kind)) o[k++] = b;
     qsort(o, (size_t)k, sizeof *o, by_used);
     for (int i = 0; i < k; i++) if (take(o[i], kind, n, al, mr, m)) return 1;
     return 0;
+}
+
+// Recheck the driver's requirements against the reserved run before binding.
+int vka_imem_bind_move(VkImage img, const vka_imem *dst) {
+    const iblock *b = dst->blk;
+    VkMemoryRequirements mr;
+    vk.vkGetImageMemoryRequirements(V.dev, img, &mr);
+    if (mr.size != dst->size || dst->off % mr.alignment || !(mr.memoryTypeBits & (1u << b->type)) || !sharable(img, b->type, &mr)) return 0;
+    return !vk.vkBindImageMemory(V.dev, img, dst->dm, dst->off);
 }
 
 // The image's memory (type: the memory type the caller picked from mr's memoryTypeBits): space in a block, or a dedicated allocation as before; bound to the image.
@@ -189,8 +199,8 @@ VkResult vka_imem_bind_kind(VkImage img, uint32_t type, const VkMemoryRequiremen
     uint32_t n = (uint32_t)((mr->size + UNIT - 1) / UNIT), al = mr->alignment > UNIT ? (uint32_t)(mr->alignment / UNIT) : 1;
     if (al & (al - 1)) return dedicated(img, type, mr, m);   // (Vulkan alignments are powers of two)
     pthread_mutex_lock(&g_imu);
-    int got = 0;
-    got = place(type, kind, n, al, mr, m);
+    int got = place(NULL, type, kind, n, al, mr, m);
+    if (got) g_layout[type]++;
     pthread_mutex_unlock(&g_imu);
     if (!got) {   // a new block, allocated without the lock; another thread may have added one meanwhile, which is tried first
         iblock *nb = calloc(1, sizeof *nb);
@@ -200,8 +210,9 @@ VkResult vka_imem_bind_kind(VkImage img, uint32_t type, const VkMemoryRequiremen
         atomic_fetch_add_explicit(&g_blk_ns, now_ns() - t0, memory_order_relaxed); if (ok) atomic_fetch_add_explicit(&g_blk_n, 1, memory_order_relaxed);
         if (nb && !ok) nb->dm = VK_NULL_HANDLE;
         pthread_mutex_lock(&g_imu);
-        got = place(type, kind, n, al, mr, m);
+        got = place(NULL, type, kind, n, al, mr, m);
         if (!got && ok) { nb->type = type; nb->next = g_blocks[type]; g_blocks[type] = nb; S.blocks++; got = take(nb, kind, n, al, mr, m); nb = NULL; }
+        if (got) g_layout[type]++;
         if (!ok) S.fail++;
         pthread_mutex_unlock(&g_imu);
         if (nb) { if (nb->dm) vk.vkFreeMemory(V.dev, nb->dm, NULL); vke_fini(&nb->free); free(nb); }   // not needed (another thread's block had room) or not allocated
@@ -249,6 +260,82 @@ uint64_t vka_imem_zbytes(void) { uint64_t b; pthread_mutex_lock(&g_imu); vkz_sta
 uint64_t vka_imem_zbytes_nolock(void) { uint64_t b = 0; for (int i = 0; i < Z.n; i++) b += Z.e[i].size; return b; }   // (a log line's value, read without the lock)
 void vka_imem_zowned(void) { pthread_mutex_lock(&g_imu); vkz_note_own(&Z); pthread_mutex_unlock(&g_imu); }
 
+// Detach under g_imu, free outside it and count only completed frees.
+static void block_release(iblock *b) {
+    vk.vkFreeMemory(V.dev, b->dm, NULL);
+    pthread_mutex_lock(&g_imu);
+    if (b->draining) S.packed += BLOCK;
+    S.returned += BLOCK;
+    pthread_mutex_unlock(&g_imu);
+    vke_fini(&b->free);
+    free(b);
+}
+uint64_t vka_imem_returns(uint64_t *packed) {
+    pthread_mutex_lock(&g_imu);
+    uint64_t returned = S.returned;
+    *packed = S.packed;
+    pthread_mutex_unlock(&g_imu);
+    return returned;
+}
+
+// Return a run under g_imu. The caller releases any detached block after unlocking.
+static iblock *give_run(const vka_imem *m) {
+    iblock *b = m->blk;
+    int fr = vke_free(&b->free, (uint32_t)(m->off / UNIT), m->units);
+    if (fr == -2) VRED_ONCE("image memory block: units %llu+%u given back twice or never given (left as they are)", (unsigned long long)(m->off / UNIT), m->units);
+    else if (fr) { VRED_ONCE("image memory block: free extent list not grown, %u units lost to reuse until the block empties", m->units); b->free.used -= m->units; }   // still counted free: the block can be released
+    if (fr != -2) { S.runs--; S.run_bytes -= m->units * UNIT; S.req_bytes -= m->size; b->runs--; }   // a bad free was never a run
+    if (vke_empty(&b->free)) {   // freed unless it is the memory type's only empty block
+        int empties = 0; for (iblock *x = g_blocks[b->type]; x; x = x->next) empties += vke_empty(&x->free);
+        if (empties > 1) {
+            for (iblock **p = &g_blocks[b->type]; *p; p = &(*p)->next) if (*p == b) { *p = b->next; break; }
+            S.blocks--; S.freed++; return b;
+        }
+        b->draining = 0;   // reuse the one spare even if a move emptied it
+    }
+    return NULL;
+}
+
+// Try the entire block against the real extent lists before making any images.
+// Keep a successful plan reserved, so a racing allocation cannot steal its holes.
+// Seal the source until retirement. Earlier destinations have extra runs and fail
+// the count check. A failed fit changes neither the layout nor its generation.
+int vka_imem_plan(const vka_imem *const *src, vka_imem *dst, uint32_t runs) {
+    iblock *b = src[0]->blk;
+    pthread_mutex_lock(&g_imu);
+    uint64_t generation = g_layout[b->type] + 1;
+    if (b->draining || b->runs != runs || b->failed == generation) { pthread_mutex_unlock(&g_imu); return -1; }
+    b->draining = 1;
+    int kind = split_kind(b->kind);
+    for (uint32_t i = 0; i < runs; i++) {
+        const vka_imem *m = src[i];
+        VkMemoryRequirements mr = {.size = m->size};
+        if (place(b, b->type, kind, m->units, m->align_units, &mr, &dst[i])) continue;
+        // Only nonempty destinations at least as full as b were eligible.
+        while (i) give_run(&dst[--i]);
+        b->draining = 0; b->failed = generation;
+        pthread_mutex_unlock(&g_imu);
+        return 0;
+    }
+    pthread_mutex_unlock(&g_imu);
+    return 1;
+}
+void vka_imem_finish(const vka_imem *src, const vka_imem *dst, uint32_t runs, int commit) {
+    iblock *b = src->blk, *gone = NULL;
+    pthread_mutex_lock(&g_imu);
+    if (commit) g_layout[b->type]++;
+    else {
+        // Another thread may have retired the destination's last other image.
+        while (runs) {
+            iblock *x = give_run(&dst[--runs]);
+            if (x) { x->next = gone; gone = x; }
+        }
+        b->draining = 0; b->failed = g_layout[b->type] + 1;
+    }
+    pthread_mutex_unlock(&g_imu);
+    while (gone) { iblock *x = gone; gone = x->next; block_release(x); }
+}
+
 // The memory back (after vkDestroyImage of the image bound to it, once the GPU is done with it)
 void vka_imem_free(vka_imem *m) {
     if (!m->dm) return;
@@ -264,19 +351,10 @@ void vka_imem_free(vka_imem *m) {
     }
     iblock *b = m->blk, *gone = NULL;
     pthread_mutex_lock(&g_imu);
-    int fr = vke_free(&b->free, (uint32_t)(m->off / UNIT), m->units);
-    if (fr == -2) VRED_ONCE("image memory block: units %llu+%u given back twice or never given (left as they are)", (unsigned long long)(m->off / UNIT), m->units);
-    else if (fr) { VRED_ONCE("image memory block: free extent list not grown, %u units lost to reuse until the block empties", m->units); b->free.used -= m->units; }   // still counted free: the block can be released
-    if (fr != -2) { S.runs--; S.run_bytes -= m->units * UNIT; S.req_bytes -= m->size; b->runs--; }   // a bad free was never a run
-    if (vke_empty(&b->free)) {   // freed unless it is the memory type's only empty block
-        int empties = 0; for (iblock *x = g_blocks[b->type]; x; x = x->next) empties += vke_empty(&x->free);
-        if (empties > 1) {
-            for (iblock **p = &g_blocks[b->type]; *p; p = &(*p)->next) if (*p == b) { *p = b->next; break; }
-            gone = b; S.blocks--; S.freed++;
-        }
-    }
+    g_layout[b->type]++;
+    gone = give_run(m);
     pthread_mutex_unlock(&g_imu);
-    if (gone) { vk.vkFreeMemory(V.dev, gone->dm, NULL); vke_fini(&gone->free); free(gone); }
+    if (gone) block_release(gone);
     memset(m, 0, sizeof *m);
 }
 

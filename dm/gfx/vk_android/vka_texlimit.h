@@ -14,7 +14,7 @@
 #define VKTL_MIB (1ull << 20)
 enum { VKTL_KEEP_FRAMES = 2,      // an image used in the current or the previous frame stays
        VKTL_WS_FRAMES = 8,        // an image used in this frame or the VKTL_WS_FRAMES before it is the scene's working set: the pressure policy never takes it back
-       VKTL_GPU_FRAMES = 120 };   // an image whose content is only the GPU's (rendered, not uploaded): kept whatever its age, unless the system is stalling hard on memory; then it goes after this many unused frames and after every image that can be uploaded again
+       VKTL_GPU_FRAMES = 120 };   // minimum unused frames for a GPU-written image, even under pressure or at an area load
 #define VKTL_FLOOR (512 * VKTL_MIB)
 #define VKTL_SAVER_KEEP_FRAMES 300
 #define VKTL_12GB (12 * 1024 * VKTL_MIB)   // the 12 GB class: the reserve rules below treat MemTotal at or under this differently
@@ -260,9 +260,9 @@ static inline int vktl_saver_prune_due(uint64_t total, uint64_t limit, uint64_t 
 static inline int vktl_budget_spent(uint64_t budget_ns, int k, uint64_t spent_ns) { return budget_ns && k && !(k & 7) && spent_ns >= budget_ns; }
 
 // Whether an image may be evicted now: not held from outside the recording thread, not a playing video's, its last submission done, unused for VKTL_KEEP_FRAMES frames.
-// An image whose content is the GPU's (gpu_owned: rendered, copied or computed into) is never a candidate: its storage holds what the CPU last wrote, not what the GPU made,
+// An image whose content is the GPU's (gpu_owned: rendered, copied or computed into) normally stays: its storage holds what the CPU last wrote, not what the GPU made,
 // so a texture made again for it starts empty and stays wrong until the game renders it again (a shadow or a menu background drawn once; docs/reference/rendering.md
-// "A GPU-written image evicted and made again empty"). Only with allow_gpu (the policy is pressed past its shrink mark, where lmkd would end the game) and after
+// "A GPU-written image evicted and made again empty"). It may go only with allow_gpu (vktl_gpu_gate under pressure or vktl_load_gpu at a loading screen) and after
 // VKTL_GPU_FRAMES unused frames. last_frame 0 = never used (kept: it was just made)
 static inline int vktl_evictable(uint64_t cur_frame, uint64_t last_frame, int holds, int gpu_owned, int video_playing, int fence_pending, int allow_gpu) {
     if (holds || video_playing || fence_pending || !last_frame || cur_frame <= last_frame) return 0;
@@ -286,6 +286,14 @@ static inline int vktl_overwritten(uintptr_t a, uint64_t an, uint64_t a_last, in
     uint64_t lo = a > b ? a : b, hi = a + an < b + bn ? a + an : b + bn;
     return hi > lo && (hi - lo == an || (one2d && hi - lo >= an / 8));
 }
+// DM_VK_SUP_DIAG: b's overlap with a, and the union so far. In guest address order (img_by_mem) only bytes past the rightmost end can be new.
+typedef struct { uint64_t end, bytes; } vktl_cover;
+static inline uint64_t vktl_cover_add(vktl_cover *c, uintptr_t a, uint64_t an, uintptr_t b, uint64_t bn) {
+    uint64_t lo = a > b ? a : b, hi = a + an < b + bn ? a + an : b + bn;
+    if (hi <= lo) return 0;
+    if (hi > c->end) { c->bytes += hi - (lo > c->end ? lo : c->end); c->end = hi; }
+    return hi - lo;
+}
 // Whether a parked GPU-written image is kept past DM_VK_IMG_PARK frames (vka_tex.c park_drawn_once): one the game read more than keep frames after its last write, content it
 // went on using long after drawing it, like Ocarina of Time's floor maps (drawn at the area load, read for minutes). Its content is nowhere else. A target drawn and read in the
 // same frames (drawn every frame, or once for a pass) goes after DM_VK_IMG_PARK frames as before: the game draws it again before it reads it, and keeping it only holds memory
@@ -298,7 +306,7 @@ static inline int vktl_park_keep(uint64_t last_frame, uint64_t wr_frame, uint64_
 static inline int vktl_park_expired(uint64_t cur, uint64_t parked, int park_frames, int keep) { return !park_frames || (!keep && cur - parked >= (uint64_t)park_frames); }
 // Whether two storage ranges share a byte (a parked image drawn once goes when a new image is made over any of its storage)
 static inline int vktl_ranges_overlap(uintptr_t a, uint64_t an, uintptr_t b, uint64_t bn) { return an && bn && a < b + bn && b < a + an; }
-// Whether a GPU-written image may be a candidate at all (vktl_evictable's allow_gpu): the pressure policy pressed past its shrink mark, or MemAvailable under gpu_avail
+// The pressure gate (independent of vktl_load_gpu): the pressure policy pressed past its shrink mark, or MemAvailable under gpu_avail
 // (DM_VK_IMG_GPU_AVAIL_MB, 0 = off). On a 12 GB phone lmkd ends the foreground game with MemAvailable near 650 MiB while PSI some avg10 stays far under the shrink mark
 // (Ocarina of Time on an Odin 2: 3.3 % at one kill; the one 26.9 % reading of another run gave back 747 MiB at once), so the shrink mark alone may never open it.
 // mem_avail 0 = not known: only the shrink mark
@@ -325,7 +333,14 @@ static inline int vktl_load_keep_frames(const vktl_load *s, uint64_t cur_frame, 
 // Whether a GPU-written image may go then too (beside vktl_gpu_redrawn and VKTL_GPU_FRAMES): one the game drew in this many frames in a row, a target of its every frame (Ocarina of
 // Time's 299 MiB shadow map), so never a map drawn over the first few frames of an area
 enum { VKTL_GPU_RUN = 16 };
-static inline int vktl_load_gpu(const vktl_load *s, uint32_t wr_run) { return s->on && wr_run >= VKTL_GPU_RUN; }
+// A read before this frame's first write can use the previous frame's content, even once in a long run of redraws. wr_frame includes binds. first is the fence of
+// the first recorded write in wr_frame, zero for a bind alone. Pool feedback arrives later: if the order inside a submission is unknown, keep the image.
+static inline int vktl_gpu_history(uint64_t read_frame, uint64_t wr_frame, uint64_t first, uint64_t read_fence) {
+    return read_frame != wr_frame || !first || (read_fence && read_fence <= first);
+}
+static inline int vktl_load_gpu(const vktl_load *s, uint32_t wr_run, int mode, int history) {
+    return s->on && wr_run >= VKTL_GPU_RUN && (mode == 2 || (mode == 1 && !history));
+}
 // Eviction order: images that can be uploaded again before GPU-only ones, then least recently used first (qsort-style: < 0 = a goes first)
 static inline int vktl_order(int gpu_a, uint64_t last_a, int gpu_b, uint64_t last_b) {
     if (gpu_a != gpu_b) return gpu_a - gpu_b;

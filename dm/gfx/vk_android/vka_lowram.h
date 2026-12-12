@@ -6,6 +6,7 @@
 // (dm/host/tests/t_android_lowram.c) checks it
 #ifndef VKA_LOWRAM_H
 #define VKA_LOWRAM_H
+#include <math.h>
 #include <stdint.h>
 #include "vka_texlimit.h"
 
@@ -46,6 +47,9 @@ static inline int vklr_strong(int saver) { return saver >= 2; }
 #define VKLR_STRONG_TIGHT_OFF (700 * VKTL_MIB)
 static inline int vklr_tight(int saver, int was, uint64_t avail) { return vklr_strong(saver) && avail && avail < (was ? VKLR_STRONG_TIGHT_OFF : VKLR_STRONG_TIGHT_ON); }
 static inline int vklr_keep_frames(int saver, int tight, int frames) { int k = tight ? VKLR_STRONG_TIGHT_FRAMES : VKLR_STRONG_KEEP_FRAMES; return vklr_strong(saver) && frames > k ? k : frames; }
+// A keep-window switch read with VKS_AT_USE (NAN when unset): the window follows the out-of-RAM state as it changes. VKA_ENV keeps a call site's value until the next
+// live "env" line, so a default that follows g_img_tight cannot go through it: until 484 the first read's 60 frames stayed when Strong ran out of RAM (e8v, 2026-12-11)
+static inline int vklr_keep_window(double env, int saver, int tight, int frames) { return isnan(env) ? vklr_keep_frames(saver, tight, frames) : (int)env; }
 static inline uint64_t vklr_room(int saver, uint64_t new_bytes) { return vklr_strong(saver) && new_bytes >= VKLR_STRONG_ROOM_MIN ? new_bytes : 0; }
 static inline uint64_t vklr_room_target(uint64_t total, uint64_t room, uint64_t ws) { uint64_t t = total > room ? total - room : 0; return t > ws ? t : ws; }
 // A shadow map of VKLR_STRONG_HALF_MIN texels a side or more is made at half its width and height (Ocarina of Time's 12288x12288, 299 MiB made in one frame of an area load,
