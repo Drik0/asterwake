@@ -174,6 +174,9 @@ Some guides were written for the upstream app: where they name its APK or releas
 
 ## Releases
 
+- **[1.1.0](https://github.com/Link-248/asterwake/releases/tag/v1.1.0)** improves Ocarina of Time on 12 GB devices, adds experimental 8 GB support,
+  fixes streaks in Hyrule Field and reduces storage writes on 16 GB devices. It also adds the Turnip c5ef4bd driver, five languages
+  and the option to open apps on the Thor's lower screen.
 - **[1.0.13](https://github.com/Link-248/asterwake/releases/tag/v1.0.13)**: lower memory in Ocarina of Time with no climb over
   long sessions, a Texture detail setting, RAM saver as one switch, and setting sliders that keep your pick.
 - **[1.0.12](https://github.com/Link-248/asterwake/releases/tag/v1.0.12)**: large textures kept out of RAM in every game, more shaders
