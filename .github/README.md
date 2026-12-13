@@ -124,8 +124,12 @@ Each one is a Recommended option on the Adreno 740; the game notes have the deta
 ## Install
 
 **You need** an Android 13+ phone or handheld (64-bit ARM, Vulkan 1.3; a Snapdragon (Adreno) GPU for custom drivers
-such as the bundled Turnip) and your own dump of the game. Most games want 12 GB of RAM or more, Mario Kart World a
-16 GB device. A Windows PC or a Mac and a cooler help.
+such as the bundled Turnip) and your own dump of the game. We recommend at least 12 GB of RAM for most games and
+16 GB for Mario Kart World. A Windows PC or a Mac and a cooler help.
+
+**Ocarina of Time** starts with **RAM saver** set to **On** on 12 GB devices and **Strong** on 8 GB devices.
+Strong lowers texture detail and keeps the game's normal viewing distance. Support for 8 GB is experimental.
+We tested both memory limits by reserving RAM on a 16 GB Thor. Results on other devices may vary.
 
 1. Install the [Asterwake APK](https://github.com/Link-248/asterwake/releases/tag/v1.0.13).
 2. Tap **Add game** and pick your game's file, or any file inside a dump folder to add that folder. For a folder the
