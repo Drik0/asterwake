@@ -124,8 +124,12 @@ Each one is a Recommended option on the Adreno 740; the game notes have the deta
 ## Install
 
 **You need** an Android 13+ phone or handheld (64-bit ARM, Vulkan 1.3; a Snapdragon (Adreno) GPU for custom drivers
-such as the bundled Turnip) and your own dump of the game. Most games want 12 GB of RAM or more, Mario Kart World a
-16 GB device. A Windows PC or a Mac and a cooler help.
+such as the bundled Turnip) and your own dump of the game. We recommend at least 12 GB of RAM for most games and
+16 GB for Mario Kart World. A Windows PC or a Mac and a cooler help.
+
+**Ocarina of Time** starts with **RAM saver** set to **On** on 12 GB devices and **Strong** on 8 GB devices.
+Strong lowers texture detail and keeps the game's normal viewing distance. Support for 8 GB is experimental.
+We tested both memory limits by reserving RAM on a 16 GB Thor. Results on other devices may vary.
 
 1. Install the [Asterwake APK](https://github.com/Link-248/asterwake/releases/tag/v1.0.13).
 2. Tap **Add game** and pick your game's file, or any file inside a dump folder to add that folder. For a folder the
@@ -137,6 +141,7 @@ such as the bundled Turnip) and your own dump of the game. Most games want 12 GB
 download this repository and double-click `scripts\bananative.bat` (Windows) or `scripts/bananative.command` (Mac).
 Pick the game, click **Prepare**, then copy the game folder to the phone with the pack next to it
 (`<title ID>-work/android-pack`) and add the game. Mac is tested; Windows is not yet tested on a real PC.
+You can also import a decrypted `.nx` archive on a computer. [NXFormat import guide](../docs/guides/pc-mac-packing.md#import-an-nxformat-archive)
 
 **Updating:** from 1.0.0 on, the app checks Asterwake's [releases](https://github.com/Link-248/asterwake/releases)
 when it starts and offers a newer one; the download is checked against its SHA-256 before it installs. Preview 9 and
@@ -173,6 +178,9 @@ Some guides were written for the upstream app: where they name its APK or releas
 
 ## Releases
 
+- **[1.1.0](https://github.com/Link-248/asterwake/releases/tag/v1.1.0)** improves Ocarina of Time on 12 GB devices, adds experimental 8 GB support,
+  fixes streaks in Hyrule Field and reduces storage writes on 16 GB devices. It also adds the Turnip c5ef4bd driver, five languages
+  and the option to open apps on the Thor's lower screen.
 - **[1.0.13](https://github.com/Link-248/asterwake/releases/tag/v1.0.13)**: lower memory in Ocarina of Time with no climb over
   long sessions, a Texture detail setting, RAM saver as one switch, and setting sliders that keep your pick.
 - **[1.0.12](https://github.com/Link-248/asterwake/releases/tag/v1.0.12)**: large textures kept out of RAM in every game, more shaders

@@ -37,11 +37,12 @@ Adreno 740) with The Legend of Zelda: Ocarina of Time and Kirby Air Riders.
 - **Background pipelines** (on by default). A pipeline a game needs and the cache lacks is built on background
   threads, so a first sight gives a brief pop-in instead of a freeze; a pass into a texture the game keeps still waits.
   Turn it off for a game to wait for every pipeline.
-- **Tuned for the Thor.** A Turnip driver built for the Thor (Mesa 944ddb8) is bundled and picked for the games that
-  need it. On an Adreno 740 each tested game shows its measured settings as **Recommended** options: one tap applies
+- **Tuned for the Thor.** A Turnip driver tuned on the Thor (Mesa c5ef4bd) is bundled and every game's default until
+  you pick another. On an Adreno 740 each tested game shows its measured settings as **Recommended** options: one tap applies
   them, and your own choices stay.
 - **The second screen.** **Lower screen** shows live stats (game and presented frame rate, frame and GPU time, a
-  60-second frame-time graph, temperatures, battery and driver), the game's cover, its companion, or nothing.
+  60-second frame-time graph, temperatures, battery and driver), the game's cover, its companion, or nothing. Hold
+  the screen to open another app there (not over a companion); the page returns when you close it.
 - **Frame rate.** Caps of 20 to 60 fps, and 90 or 120 on screens that have them, for games that pick their own rate.
   A cap is a ceiling, and a game whose rate the host limits but does not pace can also run **Uncapped**.
   **Frame clock** keeps Super Mario Bros. Wonder 1.2.1 and The Hundred Line 1.2.1 at the right speed at any rate.
@@ -124,8 +125,12 @@ Each one is a Recommended option on the Adreno 740; the game notes have the deta
 ## Install
 
 **You need** an Android 13+ phone or handheld (64-bit ARM, Vulkan 1.3; a Snapdragon (Adreno) GPU for custom drivers
-such as the bundled Turnip) and your own dump of the game. Most games want 12 GB of RAM or more, Mario Kart World a
-16 GB device. A Windows PC or a Mac and a cooler help.
+such as the bundled Turnip) and your own dump of the game. We recommend at least 12 GB of RAM for most games and
+16 GB for Mario Kart World. A Windows PC or a Mac and a cooler help.
+
+**Ocarina of Time** starts with **RAM saver** set to **On** on 12 GB devices and **Strong** on 8 GB devices.
+Strong lowers texture detail and keeps the game's normal viewing distance. Support for 8 GB is experimental.
+We tested both memory limits by reserving RAM on a 16 GB Thor. Results on other devices may vary.
 
 1. Install the [Asterwake APK](https://github.com/Link-248/asterwake/releases/tag/v1.0.13).
 2. Tap **Add game** and pick your game's file, or any file inside a dump folder to add that folder. For a folder the
@@ -137,6 +142,7 @@ such as the bundled Turnip) and your own dump of the game. Most games want 12 GB
 download this repository and double-click `scripts\bananative.bat` (Windows) or `scripts/bananative.command` (Mac).
 Pick the game, click **Prepare**, then copy the game folder to the phone with the pack next to it
 (`<title ID>-work/android-pack`) and add the game. Mac is tested; Windows is not yet tested on a real PC.
+You can also import a decrypted `.nx` archive on a computer. [NXFormat import guide](docs/guides/pc-mac-packing.md#import-an-nxformat-archive)
 
 **Updating:** from 1.0.0 on, the app checks Asterwake's [releases](https://github.com/Link-248/asterwake/releases)
 when it starts and offers a newer one; the download is checked against its SHA-256 before it installs. Preview 9 and
@@ -173,6 +179,9 @@ Some guides were written for the upstream app: where they name its APK or releas
 
 ## Releases
 
+- **[1.1.0](https://github.com/Link-248/asterwake/releases/tag/v1.1.0)** improves Ocarina of Time on 12 GB devices, adds experimental 8 GB support,
+  fixes streaks in Hyrule Field and reduces storage writes on 16 GB devices. It also adds the Turnip c5ef4bd driver, five languages
+  and the option to open apps on the Thor's lower screen.
 - **[1.0.13](https://github.com/Link-248/asterwake/releases/tag/v1.0.13)**: lower memory in Ocarina of Time with no climb over
   long sessions, a Texture detail setting, RAM saver as one switch, and setting sliders that keep your pick.
 - **[1.0.12](https://github.com/Link-248/asterwake/releases/tag/v1.0.12)**: large textures kept out of RAM in every game, more shaders
@@ -243,7 +252,7 @@ by igawa6 (with the [companion packages](https://github.com/igawa6/eden-duo-comp
 [dkb-pc-recomp](https://github.com/Lucas-blip-png/dkb-pc-recomp), [Recompia](https://github.com/Dittobyte/Recompia),
 Qualcomm's [Snapdragon GSR](https://github.com/SnapdragonStudios/snapdragon-gsr), AMD's
 [FidelityFX](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) and [Mesa](https://gitlab.freedesktop.org/mesa/mesa)
-(the bundled Turnip is Asterwake's own [build](android/tools/thor-turnip/build.sh)).
+(the bundled Turnip is Asterwake's own [build](android/tools/thor-turnip/universal/build-universal.sh)).
 
 **Bundled libraries:** CPython, Capstone, LZ4, Zstandard, SPIRV-Tools, the .NET runtime, libvpx, dav1d, stb, JSON for
 Modern C++, unordered_dense, BC and ASTC decoders, Noto Sans, the Vulkan headers and the
