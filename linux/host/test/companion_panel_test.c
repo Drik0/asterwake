@@ -1,0 +1,91 @@
+// companion_panel.c against a panel in memory (NX_COMPANION_PANEL_TEST) and stand-ins of the host's companion functions (dm/host/companion.h): the package is
+// opened with the panel's upright size once the host stops answering "not yet", the runtime is ticked and told at the end that the page is not shown, the page
+// goes on the panel turned by its orientation, and a page of another shape is fitted and centred with black around it.
+// Run by dm/tools/tests/test_linux_companion_panel.py: companion_panel_test <png path>
+#include "companion_panel.h"
+#include "companion.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb/stb_image.h"
+#define STB_IMAGE_WRITE_IMPLEMENTATION   // drmlease.c writes the panel in memory with it (in the host, the companion runtime compiles it)
+#include "stb/stb_image_write.h"
+
+enum { PAGE_W = 1240, PAGE_H = 1080, PANEL_W = 1080, PANEL_H = 1240, TICKS = 8 };   // the Thor's bottom panel scans out 1080x1240, Right Side Up (270)
+
+static int g_open_asks, g_open_w, g_open_h, g_ticks, g_present_off, g_frames_given;
+static uint64_t g_open_title;
+static int failures;
+#define CHECK(c, ...) do { if (!(c)) { failures++; fprintf(stderr, "FAIL %s:%d: ", __FILE__, __LINE__); fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); } } while (0)
+
+// the host's side, as dm/host/companion.c answers: not yet for the first asks (no game frame drawn), then loaded
+int nxhost_companion_open(const char *path, const char *data, uint64_t title, const char *build, int w, int h) {
+    (void)path; (void)data; (void)build;
+    if (++g_open_asks < 3) return 0;
+    g_open_title = title; g_open_w = w; g_open_h = h;
+    return 1;
+}
+void nxhost_companion_arm(void) {}
+void nxhost_companion_tick(void) { CHECK(g_open_asks >= 3, "the runtime was ticked before the package was loaded"); g_ticks++; }
+void nxhost_companion_present(int shown) { if (!shown) g_present_off++; }
+void nxhost_companion_touch(int finger, int x, int y, int down) { (void)finger; (void)x; (void)y; (void)down; }
+void nxhost_companion_battery(int percent, int charging) { (void)percent; (void)charging; }
+uint64_t nxhost_companion_frame_size(void) { return (uint64_t)PAGE_W << 32 | PAGE_H; }
+// the page: a red left half, a green right half, a blue 10x10 square at its top left corner (R, G, B, A bytes)
+int nxhost_companion_frame(void *out, size_t bytes, int w, int h, int refresh) {
+    (void)refresh;
+    if (bytes < (size_t)w * h * 4 || g_frames_given++) return 0;   // one frame, then nothing new
+    uint8_t *p = out;
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        uint8_t *q = p + ((size_t)y * w + x) * 4;
+        int blue = x < 10 && y < 10, left = x < w / 2;
+        q[0] = blue ? 0 : left ? 255 : 0; q[1] = blue ? 0 : left ? 0 : 255; q[2] = blue ? 255 : 0; q[3] = 255;
+    }
+    return 1;
+}
+
+static unsigned rgb(const uint8_t *png, int w, int x, int y) { const uint8_t *q = png + ((size_t)y * w + x) * 4; return (unsigned)q[0] << 16 | q[1] << 8 | q[2]; }
+
+// The lease, the page and the panel: the upright page's point (u, v) is on the panel at (PANEL_W - 1 - v, u) for Right Side Up
+static void test_run(const char *png_path) {
+    char spec[300]; snprintf(spec, sizeof spec, "%dx%d,270,%s", PANEL_W, PANEL_H, png_path);
+    setenv("NX_COMPANION_PANEL_TEST", spec, 1);
+    int shown = companion_panel_run("package", TICKS);
+    CHECK(shown == 1, "frames shown: %d, wanted 1", shown);
+    CHECK(g_open_w == PAGE_W && g_open_h == PAGE_H, "the package was opened for a %dx%d panel, wanted the upright %dx%d", g_open_w, g_open_h, PAGE_W, PAGE_H);
+    CHECK(g_open_title == strtoull(DM_GAME_ID, NULL, 16), "the package was opened for title %016llx, wanted " DM_GAME_ID, (unsigned long long)g_open_title);
+    CHECK(g_ticks == TICKS, "ticks: %d, wanted %d", g_ticks, TICKS);
+    CHECK(g_present_off == 1, "the runtime was told %d times that the page is not shown, wanted 1", g_present_off);
+    int w, h, n;
+    uint8_t *png = stbi_load(png_path, &w, &h, &n, 4);
+    CHECK(png && w == PANEL_W && h == PANEL_H, "the panel's PNG: %dx%d", png ? w : 0, png ? h : 0);
+    if (!png) return;
+    CHECK(rgb(png, w, PANEL_W - 1 - 5, 5) == 0x0000ff, "the page's top left corner (blue) at panel %d,5: %06x", PANEL_W - 1 - 5, rgb(png, w, PANEL_W - 1 - 5, 5));
+    CHECK(rgb(png, w, PANEL_W - 1 - 500, 300) == 0xff0000, "the page's left half (red) at panel %d,300: %06x", PANEL_W - 1 - 500, rgb(png, w, PANEL_W - 1 - 500, 300));
+    CHECK(rgb(png, w, PANEL_W - 1 - 500, 900) == 0x00ff00, "the page's right half (green) at panel %d,900: %06x", PANEL_W - 1 - 500, rgb(png, w, PANEL_W - 1 - 500, 900));
+    stbi_image_free(png);
+}
+
+// A page of another shape: fitted to the picture's width or height, centred, black around it
+static void test_fit(void) {
+    int w = 100, h = 100, pw = 300, ph = 200;
+    uint8_t *page = malloc((size_t)w * h * 4); uint32_t *pic = malloc((size_t)pw * ph * 4);
+    for (int i = 0; i < w * h; i++) { page[i * 4] = 10; page[i * 4 + 1] = 20; page[i * 4 + 2] = 30; page[i * 4 + 3] = 255; }
+    companion_panel_fit(page, w, h, pic, pw, ph);
+    CHECK(pic[0] == 0 && pic[pw - 1] == 0 && pic[49] == 0 && pic[250] == 0, "the bars beside a square page are not black");
+    CHECK(pic[100 * pw + 150] == 0xff0a141eu, "the page's middle: %08x, wanted ff0a141e (XRGB of 10, 20, 30)", pic[100 * pw + 150]);
+    CHECK(pic[50] == 0xff0a141eu && pic[(ph - 1) * pw + 249] == 0xff0a141eu, "the page does not fill the picture's height from x 50 to 249");
+    free(page); free(pic);
+}
+
+int main(int argc, char **argv) {
+    if (argc < 2) { fprintf(stderr, "usage: companion_panel_test <png path>\n"); return 2; }
+    test_fit();
+    test_run(argv[1]);
+    if (failures) { fprintf(stderr, "%d failed\n", failures); return 1; }
+    printf("companion_panel: ok\n");
+    return 0;
+}

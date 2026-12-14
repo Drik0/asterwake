@@ -1,0 +1,150 @@
+// The companion page on a second panel, on Linux: what the Android launcher's Companion (the session's worker) and CompanionPage (the lower screen's view) do,
+// for a panel the compositor leases out. On the AYN Thor in Armada's Game Mode, gamescope shows the game on the top panel and leases the bottom one (DSI-1).
+// This thread leases that panel (drmlease.c), opens the package once the game has drawn a frame, ticks the runtime at 60 Hz, puts the page on the panel fitted
+// and centred as the Android page's FIT_CENTER does, and sends the panel's touches to the runtime in the page's pixels. Every runtime call is made on this
+// thread, as Companion's worker makes them. A game started without a package, or a system that leases nothing, keeps one window.
+//   NX_COMPANION             the package's folder (it holds dualscreen/manifest.json); unset: no companion
+//   NX_COMPANION_DATA        the folder for the package's own state (default: companion-data beside DM_SAVE)
+//   NX_COMPANION_PANEL       the connector to ask for (DSI-1), "auto" (the default: the first one offered) or 0 (off)
+//   NX_COMPANION_TOUCH       the touchscreen: an evdev device name (the default: bottom_touchscreen, the AYN Thor's)
+//   NX_COMPANION_PANEL_TEST  WxH,ROTATION[,PNG]: a panel in memory, no compositor (drmlease.h), and no touchscreen
+#include "companion_panel.h"
+#include "drmlease.h"
+#include "companion.h"
+#include "game_profile.h"
+
+#include <SDL3/SDL_power.h>
+#include <dslease.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+#define LOG(...) fprintf(stderr, "[companion] " __VA_ARGS__)
+
+enum { OPEN_POLL_MS = 100, TICK_HZ = 60, PAGE_EVERY = 2, BATTERY_EVERY = 5 * TICK_HZ };   // as Companion.java (100 ms, 60 Hz) and CompanionPage.java (33 ms, 5 s)
+
+static int g_up_w, g_up_h, g_rotation;   // the panel's upright picture and orientation (set before the touch thread starts)
+
+static void sleep_ms(int ms) { struct timespec ts = {ms / 1000, (long)(ms % 1000) * 1000000}; nanosleep(&ts, NULL); }
+
+// The touchscreen's thread hands each change of the finger over; the worker gives them to the runtime before its next tick
+enum { TOUCH_QUEUE = 64 };
+static struct { pthread_mutex_t mu; struct dsl_touch_point q[TOUCH_QUEUE]; int n; } g_touch = {PTHREAD_MUTEX_INITIALIZER};
+static void on_touch(const struct dsl_touch_point *point, void *data) {
+    (void)data;
+    pthread_mutex_lock(&g_touch.mu);
+    if (g_touch.n == TOUCH_QUEUE) g_touch.q[TOUCH_QUEUE - 1] = *point;   // a worker that long behind: the newest state replaces the last one waiting
+    else g_touch.q[g_touch.n++] = *point;
+    pthread_mutex_unlock(&g_touch.mu);
+}
+static void touches_to_runtime(void) {
+    struct dsl_touch_point q[TOUCH_QUEUE]; int n;
+    pthread_mutex_lock(&g_touch.mu);
+    n = g_touch.n; memcpy(q, g_touch.q, (size_t)n * sizeof *q); g_touch.n = 0;
+    pthread_mutex_unlock(&g_touch.mu);
+    for (int i = 0; i < n; i++) {
+        float u, v;
+        dsl_touch_to_upright(&q[i], g_rotation, &u, &v);
+        nxhost_companion_touch(0, (int)(u * g_up_w), (int)(v * g_up_h), q[i].down);
+    }
+}
+
+// The page (R, G, B, A bytes, w x h) into the upright picture (XRGB8888, pw x ph), scaled to fit and centred, black around it
+void companion_panel_fit(const uint8_t *page, int w, int h, uint32_t *pic, int pw, int ph) {
+    int dw = pw, dh = (int)((long)h * pw / w);
+    if (dh > ph) { dh = ph; dw = (int)((long)w * ph / h); }
+    int ox = (pw - dw) / 2, oy = (ph - dh) / 2;
+    memset(pic, 0, (size_t)pw * ph * 4);
+    for (int y = 0; y < dh; y++) {
+        const uint8_t *row = page + (size_t)((long)y * h / dh) * w * 4;
+        uint32_t *d = pic + (size_t)(oy + y) * pw + ox;
+        for (int x = 0; x < dw; x++) {
+            const uint8_t *s = row + (size_t)((long)x * w / dw) * 4;
+            d[x] = 0xff000000u | (uint32_t)s[0] << 16 | (uint32_t)s[1] << 8 | s[2];
+        }
+    }
+}
+
+// 1 the package is loaded, 0 the runtime refused it. The host answers 0 until the game has drawn its first frame (nxhost_companion_arm)
+static int open_package(const char *package) {
+    char data[1100]; const char *d = getenv("NX_COMPANION_DATA"), *save = getenv("DM_SAVE");
+    if (!d || !*d) { snprintf(data, sizeof data, "%s/../companion-data", save && *save ? save : "."); d = data; }
+    // main's build ID as the pack has it (its first 16 bytes): the host passes its own when given none
+    for (;;) {
+        int state = nxhost_companion_open(package, d, strtoull(DM_GAME_ID, NULL, 16), "", g_up_w, g_up_h);
+        if (state) return state > 0;
+        sleep_ms(OPEN_POLL_MS);
+    }
+}
+
+static void battery_to_runtime(void) {
+    int percent = -1;
+    SDL_PowerState state = SDL_GetPowerInfo(NULL, &percent);
+    if (percent >= 0) nxhost_companion_battery(percent, state == SDL_POWERSTATE_CHARGING || state == SDL_POWERSTATE_CHARGED);
+}
+
+// The newest page onto the panel, when there is a new one. page, pw, ph: the buffer the page is copied into, made again when the page's size changes
+static int show_page(uint8_t **page, int *pw, int *ph, uint32_t *pic) {
+    uint64_t size = nxhost_companion_frame_size();
+    int w = (int)(size >> 32), h = (int)(uint32_t)size, refresh = 0, changed = 0;
+    if (w > 0 && h > 0 && (w != *pw || h != *ph)) {
+        uint8_t *p = realloc(*page, (size_t)w * h * 4);
+        if (p) { *page = p; *pw = w; *ph = h; refresh = 1; }   // a new buffer holds nothing yet: the frame there is, again
+    }
+    if (*page && w == *pw && h == *ph && nxhost_companion_frame(*page, (size_t)w * h * 4, w, h, refresh)) { companion_panel_fit(*page, w, h, pic, g_up_w, g_up_h); changed = 1; }
+    drmlease_present(pic, g_up_w, changed);
+    return changed;
+}
+
+int companion_panel_run(const char *package, int max_ticks) {
+    const char *want = getenv("NX_COMPANION_PANEL");
+    if (!drmlease_open(want && *want ? want : "auto", &g_up_w, &g_up_h)) return -1;   // the lower screen first, as Companion.start: none, no session
+    g_rotation = drmlease_rotation();
+    uint32_t *pic = calloc((size_t)g_up_w * g_up_h, 4);
+    if (!pic || !open_package(package)) {
+        LOG("%s: the second panel is given back\n", pic ? "the companion package was refused" : "no memory for the panel's picture");
+        drmlease_close(); free(pic);
+        return -1;
+    }
+    const char *touch = getenv("NX_COMPANION_TOUCH");
+    struct dsl_touch_thread *touches = getenv("NX_COMPANION_PANEL_TEST") ? NULL : dsl_touch_thread_start(touch && *touch ? touch : "bottom_touchscreen", on_touch, NULL);
+    LOG("the page is on the leased panel, %dx%d upright\n", g_up_w, g_up_h);
+    uint8_t *page = NULL; int pw = 0, ph = 0, shown = 0;
+    struct timespec next; clock_gettime(CLOCK_MONOTONIC, &next);
+    for (int tick = 0; drmlease_alive() && (max_ticks <= 0 || tick < max_ticks); tick++) {
+        touches_to_runtime();
+        nxhost_companion_tick();
+        if (tick % BATTERY_EVERY == 0) battery_to_runtime();
+        if (tick % PAGE_EVERY == 0) shown += show_page(&page, &pw, &ph, pic);
+        next.tv_nsec += 1000000000L / TICK_HZ;
+        if (next.tv_nsec >= 1000000000L) { next.tv_sec++; next.tv_nsec -= 1000000000L; }
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL);
+    }
+    nxhost_companion_present(0);
+    dsl_touch_thread_stop(touches);
+    drmlease_close();
+    free(page); free(pic);
+    return shown;
+}
+
+static void *panel_thread(void *package) {
+    pthread_setname_np(pthread_self(), "companion");
+    if (companion_panel_run(package, 0) < 0) return NULL;
+    // the panel is gone (the lease ended): the loaded package is still ticked, as Companion.java ticks one whose page is hidden
+    for (;;) { nxhost_companion_tick(); sleep_ms(1000 / TICK_HZ); }
+    return NULL;
+}
+
+void companion_panel_start(void) {
+    const char *package = getenv("NX_COMPANION"), *want = getenv("NX_COMPANION_PANEL");
+    if (!package || !*package || (want && !strcmp(want, "0"))) return;
+    char manifest[1100]; snprintf(manifest, sizeof manifest, "%s/dualscreen/manifest.json", package);
+    if (access(manifest, R_OK)) { LOG("[RED] NX_COMPANION=%s: no dualscreen/manifest.json there, no companion\n", package); return; }
+    nxhost_companion_arm();   // before the game starts: the package is opened once a frame was drawn
+    pthread_t t;
+    if (pthread_create(&t, NULL, panel_thread, (void *)package)) { LOG("[RED] no thread for the second panel\n"); return; }
+    pthread_detach(t);
+}
