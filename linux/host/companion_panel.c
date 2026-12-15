@@ -33,22 +33,29 @@ static void sleep_ms(int ms) { struct timespec ts = {ms / 1000, (long)(ms % 1000
 // The touchscreen's thread hands each change of the finger over; the worker gives them to the runtime before its next tick
 enum { TOUCH_QUEUE = 64 };
 static struct { pthread_mutex_t mu; struct dsl_touch_point q[TOUCH_QUEUE]; int n; } g_touch = {PTHREAD_MUTEX_INITIALIZER};
-static void on_touch(const struct dsl_touch_point *point, void *data) {
+void companion_panel_on_touch(const struct dsl_touch_point *point, void *data) {
     (void)data;
     pthread_mutex_lock(&g_touch.mu);
     if (g_touch.n == TOUCH_QUEUE) g_touch.q[TOUCH_QUEUE - 1] = *point;   // a worker that long behind: the newest state replaces the last one waiting
     else g_touch.q[g_touch.n++] = *point;
     pthread_mutex_unlock(&g_touch.mu);
 }
+// Before a tick the runtime is given either the finger's waiting positions (a press and its moves) or one release, never a release with what came before
+// or after it. The runtime reads the finger once a tick (AuxRouting::GetTouch) and takes a tap from two readings, the finger down and then gone: a press
+// given with its release, or a release with the next press, is one reading, and that tap is not counted. Changes wait here while a tick takes long (a
+// package's scan of the game's memory inside the tick: 8.8 s every 20 s with Metroid Dread's before gameplay), so several taps can be waiting
 static void touches_to_runtime(void) {
-    struct dsl_touch_point q[TOUCH_QUEUE]; int n;
+    struct dsl_touch_point q[TOUCH_QUEUE]; int n = 0;
     pthread_mutex_lock(&g_touch.mu);
-    n = g_touch.n; memcpy(q, g_touch.q, (size_t)n * sizeof *q); g_touch.n = 0;
+    if (g_touch.n && !g_touch.q[0].down) q[n++] = g_touch.q[0];
+    else while (n < g_touch.n && g_touch.q[n].down) { q[n] = g_touch.q[n]; n++; }
+    g_touch.n -= n; memmove(g_touch.q, g_touch.q + n, (size_t)g_touch.n * sizeof *q);
     pthread_mutex_unlock(&g_touch.mu);
     for (int i = 0; i < n; i++) {
         float u, v;
         dsl_touch_to_upright(&q[i], g_rotation, &u, &v);
-        nxhost_companion_touch(0, (int)(u * g_up_w), (int)(v * g_up_h), q[i].down);
+        int x = (int)(u * g_up_w), y = (int)(v * g_up_h);   // (the device's last unit is 1.0: the page's last pixel, not one past it)
+        nxhost_companion_touch(0, x < g_up_w ? x : g_up_w - 1, y < g_up_h ? y : g_up_h - 1, q[i].down);
     }
 }
 
@@ -115,7 +122,7 @@ int companion_panel_run(const char *package, int max_ticks) {
         return -1;
     }
     const char *touch = getenv("NX_COMPANION_TOUCH");
-    struct dsl_touch_thread *touches = getenv("NX_COMPANION_PANEL_TEST") ? NULL : dsl_touch_thread_start(touch && *touch ? touch : "bottom_touchscreen", on_touch, NULL);
+    struct dsl_touch_thread *touches = getenv("NX_COMPANION_PANEL_TEST") ? NULL : dsl_touch_thread_start(touch && *touch ? touch : "bottom_touchscreen", companion_panel_on_touch, NULL);
     LOG("the page is on the leased panel, %dx%d upright\n", g_up_w, g_up_h);
     uint8_t *page = NULL; int pw = 0, ph = 0, shown = 0;
     struct timespec next; clock_gettime(CLOCK_MONOTONIC, &next);
@@ -124,8 +131,12 @@ int companion_panel_run(const char *package, int max_ticks) {
         nxhost_companion_tick();
         if (tick % BATTERY_EVERY == 0) battery_to_runtime();
         if (tick % PAGE_EVERY == 0) shown += show_page(&page, &pw, &ph, pic);
-        next.tv_nsec += 1000000000L / TICK_HZ;
-        if (next.tv_nsec >= 1000000000L) { next.tv_sec++; next.tv_nsec -= 1000000000L; }
+        // the next tick 1/60 s after this one was due, and no sooner than 2 ms from now: after a tick that took long the ticks it missed are not made up
+        // for (as Companion.java's deadline)
+        struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
+        int64_t due = (int64_t)next.tv_sec * 1000000000 + next.tv_nsec + 1000000000 / TICK_HZ, soonest = (int64_t)now.tv_sec * 1000000000 + now.tv_nsec + 2000000;
+        if (due < soonest) due = soonest;
+        next.tv_sec = due / 1000000000; next.tv_nsec = due % 1000000000;
         clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL);
     }
     nxhost_companion_present(0);

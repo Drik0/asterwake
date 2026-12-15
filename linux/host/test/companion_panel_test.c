@@ -1,10 +1,12 @@
 // companion_panel.c against a panel in memory (NX_COMPANION_PANEL_TEST) and stand-ins of the host's companion functions (dm/host/companion.h): the package is
 // opened with the panel's upright size once the host stops answering "not yet", the runtime is ticked and told at the end that the page is not shown, the page
 // goes on the panel turned by its orientation, a page the runtime clears leaves the panel black and a later page is drawn, and a page of another shape is
-// fitted and centred with black around it.
+// fitted and centred with black around it. Touches that wait reach the runtime one press or release a tick, at the page's pixels.
 // Run by dm/tools/tests/test_linux_companion_panel.py: companion_panel_test <png path>
 #include "companion_panel.h"
 #include "companion.h"
+
+#include <dslease.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,7 +34,14 @@ int nxhost_companion_open(const char *path, const char *data, uint64_t title, co
 void nxhost_companion_arm(void) {}
 void nxhost_companion_tick(void) { CHECK(g_open_asks >= 3, "the runtime was ticked before the package was loaded"); g_ticks++; }
 void nxhost_companion_present(int shown) { if (!shown) g_present_off++; }
-void nxhost_companion_touch(int finger, int x, int y, int down) { (void)finger; (void)x; (void)y; (void)down; }
+// the touches the runtime was given, each with the number of ticks made before it
+enum { MAX_TOUCHES = 16 };
+static struct { int x, y, down, ticks_before; } g_touches[MAX_TOUCHES];
+static int g_touch_count;
+void nxhost_companion_touch(int finger, int x, int y, int down) {
+    (void)finger;
+    if (g_touch_count < MAX_TOUCHES) g_touches[g_touch_count++] = (typeof(g_touches[0])){x, y, down, g_ticks};
+}
 void nxhost_companion_battery(int percent, int charging) { (void)percent; (void)charging; }
 // What the runtime publishes, by the number of the page poll: one page that stays (PAGE_STAYS), a page that is cleared after its first poll (PAGE_CLEARED),
 // or a page, a clear, then a second page that is blue all over (PAGE_CLEARED_THEN_NEW)
@@ -109,6 +118,23 @@ static void test_clear(const char *png_path) {
     }
 }
 
+// Two taps and a press that wait when the worker comes to them (its last tick took long): each press and each release reaches the runtime before a tick of
+// its own (the runtime reads the finger once a tick and takes a tap from two readings), in order,
+// at the page's pixel the panel shows where the finger was (Right Side Up: the panel's top left corner is the page's bottom left)
+static void test_touch(const char *png_path) {
+    const struct dsl_touch_point changes[] = {{true, 0.0f, 0.0f}, {false, 0.0f, 0.0f}, {true, 0.5f, 0.25f}, {false, 0.5f, 0.25f}, {true, 1.0f, 1.0f}};
+    for (int i = 0; i < 5; i++) companion_panel_on_touch(&changes[i], NULL);
+    g_touch_count = 0;
+    int shown;
+    stbi_image_free(run_script(PAGE_STAYS, png_path, &shown));
+    const struct { int x, y, down, ticks_before; } want[] = {{0, PAGE_H - 1, 1, 0}, {0, PAGE_H - 1, 0, 1}, {PAGE_W / 4, PAGE_H / 2, 1, 2}, {PAGE_W / 4, PAGE_H / 2, 0, 3}, {PAGE_W - 1, 0, 1, 4}};
+    CHECK(g_touch_count == 5, "touches given to the runtime: %d, wanted 5", g_touch_count);
+    for (int i = 0; i < 5 && i < g_touch_count; i++)
+        CHECK(g_touches[i].x == want[i].x && g_touches[i].y == want[i].y && g_touches[i].down == want[i].down && g_touches[i].ticks_before == want[i].ticks_before,
+              "touch %d: %s at %d,%d after %d ticks, wanted %s at %d,%d after %d", i, g_touches[i].down ? "down" : "up", g_touches[i].x, g_touches[i].y,
+              g_touches[i].ticks_before, want[i].down ? "down" : "up", want[i].x, want[i].y, want[i].ticks_before);
+}
+
 // A page of another shape: fitted to the picture's width or height, centred, black around it
 static void test_fit(void) {
     int w = 100, h = 100, pw = 300, ph = 200;
@@ -126,6 +152,7 @@ int main(int argc, char **argv) {
     test_fit();
     test_run(argv[1]);
     test_clear(argv[1]);
+    test_touch(argv[1]);
     if (failures) { fprintf(stderr, "%d failed\n", failures); return 1; }
     printf("companion_panel: ok\n");
     return 0;
