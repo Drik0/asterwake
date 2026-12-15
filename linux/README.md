@@ -101,6 +101,14 @@ The package is a `.dsmod.zip` of [eden-duo-companions](https://github.com/igawa6
 `NX_COMPANION_PANEL=<connector>` (`DSI-1`; `auto`, the default, takes the first one offered; `0` turns it off),
 `NX_COMPANION_TOUCH=<evdev device name>` (default `bottom_touchscreen`).
 
+Checked on an AYN Thor (Armada 20261214, gamescope 3.17.0, Adreno 740, Mesa Turnip 26.3.1) with Metroid Dread 2.1.0 and its
+package in Game Mode: the panel is leased and the page shown upright with the game at 30 fps; touches written into the
+touchscreen's event device reach the package at the page pixel under the finger, taps whose press and release arrive
+together included; when the Game Mode session is restarted under the running game the host says "the panel is gone",
+closes the panel and the touchscreen and the game runs on; on exit the panel goes back to the system. With no panel on
+offer (`NX_COMPANION_PANEL` naming another connector, or a desktop session) and with `NX_COMPANION_PANEL=0` there is one
+window. Not seen by a person yet: the picture on the panel itself, and the page during gameplay.
+
 Not done on Linux: installing a package from the launcher, the page's haptic pulses, and main's whole build ID (the host
 gives the runtime the pack's first 16 bytes of it, so a package that names a longer ID finds no match).
 
