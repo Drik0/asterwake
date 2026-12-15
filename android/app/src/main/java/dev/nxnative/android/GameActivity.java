@@ -218,7 +218,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             attach();
             if (otherAsked != null) otherRunning(otherAsked);
         }
-        else if (saved == null) start();
+        else if (saved != null && saved.getBoolean("npuHelper")) awaitingHelper = true;
+        else if (saved == null || saved.getBoolean("npuPreparing"))
+            prepareAccelerator(saved == null || !saved.getBoolean("npuReturned"));
         else {
             String why = ExitWatch.restoredCause(this);   // what Android said about the end, told here once (the launcher does not tell it again)
             fail(Tx.s(R.string.err_stopped_in_background) + (why != null ? " " + why : "") + " " + Tx.s(R.string.err_unsaved_progress_lost));
@@ -523,6 +525,15 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (stopped || paused) { ui.postDelayed(this::fpsTick, 2000); return; }   // nothing to show: no readings (thermal, battery, the host's counters) while suspended
         boolean on = overlayOn();
         CharSequence t = on ? stats.tick(layerMessage) : null, g = on && Prefs.overlayItem(this, "tag") ? tag.getText() : null;
+        if (on && BuildConfig.NX_FSR4) {
+            android.content.SharedPreferences prefs = Prefs.of(this);
+            boolean mode = Prefs.overlayItem(prefs, "fsr4_mode"), time = BuildConfig.NX_HTP && Prefs.overlayItem(prefs, "fsr4_time");
+            boolean size = Prefs.overlayItem(prefs, "fsr4_size");
+            if (mode || time || size) {
+                String f4 = Native.fsr4Status(mode, time, size);
+                if (!f4.isEmpty()) t = t == null ? f4 : android.text.TextUtils.concat(t, "\n", f4);
+            }
+        }
         boolean host = tagBlock.host(g) & fpsBlock.host(t);   // both every time: a block that is off empties its corner
         fps.setVisibility(!host && t != null ? View.VISIBLE : View.GONE);
         tag.setVisibility(!host && g != null ? View.VISIBLE : View.GONE);
@@ -689,7 +700,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
         if (prof != null && prof.vegetationDetail && !Prefs.fullVegetation(this, id)) env.add("DM_VK_VEGETATION=0");
         if (prof != null) env.addAll(prof.optionsEnv(optEnv -> Prefs.gameOption(this, id, optEnv)));
-        Lsfg.env(this, env);   // frame generation: the user's Lossless.dll and the settings
+        Lsfg.env(this, env, npu.mlfg ? null : npu.motion ? motionDll : Lsfg.find(this));   // frame generation: the user's Lossless.dll and the settings
         GameUpscaler.env(this, id, env);   // the Upscaler (Game settings, the in-game panel): the game's own upscaler and the present's scaling
         if (Prefs.drsGame(id)) { int[] drs = Prefs.DRS[Prefs.drs(this, id)]; env.add("DM_DRS=" + drs[0] + "," + drs[1]); }   // dynamic resolution range (Prefs.DRS)
         if (Prefs.fpsLocker(this, id)) env.add("DM_FPSLOCKER=1");
@@ -709,6 +720,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         } else if (cap >= 0) env.add("DM_FPS_TARGET=" + cap);
         if (Prefs.frameSkip(id) && !Prefs.decouple(this, id)) env.add("DM_FPS_DECOUPLE=0");   // Full game speed at low frame rates off for a frame-skip game (the in-game panel changes it live); its presentation stays the game's interval
         if (Prefs.steps(id) && Prefs.hold60(this, id)) env.add("DM_FPS_HOLD60=1");   // Hold 60 fps: one step a frame at the cap of 60 (the in-game panel changes it live)
+        npu.env(npuRoot, motionDll != null && motionSession <= 0, npuAllowed, npuTransport, supportReady, env);
         String gpuNote = GpuDriver.env(this, id, env);   // the game's GPU driver, else the main screen's (DM_VK_DRIVER)
         String ts = Prefs.gpuTs(this, id);   // Game settings › GPU timing; unset: the profile's gpu_timestamps (a DM_NVN_GPU_TS line of env.txt or the game's own lines comes later and wins)
         if (ts != null) env.add("DM_NVN_GPU_TS=" + ts);
@@ -969,6 +981,120 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
 
     private static NxPlayback.Selection runNx;  // the descriptor stays open for the host process
+    private static final int HELPER_REQUEST = 7843;
+    private NpuPolicy.Workloads npu;
+    private File npuRoot, motionDll;
+    // The renderer lives for one game process, including activity recreation.
+    private static boolean preparedLite;
+    boolean liteReady() { return preparedLite; }
+    private boolean supportReady;
+    private int motionSession = -1;
+    private String activationStatus = "off";
+    private boolean preparingNpu, awaitingHelper, npuReturned, npuAllowed, npuTransport;
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean("npuHelper", awaitingHelper);
+        out.putBoolean("npuPreparing", preparingNpu);
+        out.putBoolean("npuReturned", npuReturned);
+    }
+
+    private void prepareAccelerator(boolean allowHelper) {
+        npu = NpuSettings.workloads(this, titleId());
+        if (!npu.upscale && !npu.motion && !npu.mlfg) { start(); return; }
+        preparingNpu = true;
+        npuReturned = !allowHelper;
+        boolean missing = NpuSetup.missing(this, npu);
+        if (missing && allowHelper && !NpuSetup.deferred(this)) {
+            awaitingHelper = true;
+            NpuSetup.feature(this, true);
+            return;
+        }
+        new Thread(() -> {
+            File dll = npu.motion ? Lsfg.find(this) : null;
+            File payload = null;
+            try {
+                if (npu.upscale || npu.mlfg || dll != null) payload = Fsr4Payload.ensure(this);
+            } catch (IOException e) {
+                android.util.Log.e("nxlaunch", "Accelerator files", e);
+            }
+            File root = payload;
+            boolean graphics = root != null && npu.graphics(dll != null, !missing);
+            NpuHelper.Plan plan = graphics ? NpuHelper.prepare(this, root, true, allowHelper && !NpuHelper.GUARDED) : null;
+            int session = NpuHelper.motionSession(plan, root, dll != null);
+            ui.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                motionDll = dll;
+                motionSession = session;
+                npuRoot = root;
+                preparedLite = npu.liteReady(root);
+                if (plan == null) { finishPreparation(false); return; }
+                if (plan.access != NpuPolicy.Access.READY) {
+                    if (allowHelper) {
+                        awaitingHelper = true;
+                        NpuSetup.open(this, true);
+                    } else {
+                        activationStatus = "compute DSP " + (plan.access == NpuPolicy.Access.BLOCKED ? "stopped" : "unconfirmed");
+                        finishPreparation(false);
+                    }
+                    return;
+                }
+                if (plan.helper != null) {
+                    try {
+                        awaitingHelper = true;
+                        startActivityForResult(plan.helper, HELPER_REQUEST);
+                        plan.launched(this);
+                        return;
+                    } catch (android.content.ActivityNotFoundException | SecurityException e) {
+                        awaitingHelper = false;
+                        android.util.Log.w("nxlaunch", "NPU helper", e);
+                    }
+                }
+                finishPreparation(true);
+            });
+        }, "nx-accelerator").start();
+    }
+
+    private boolean graphicsTransport() {
+        try {
+            return NpuDevice.fastRpc();
+        } catch (UnsatisfiedLinkError | SecurityException e) {
+            android.util.Log.w("nxlaunch", "Cannot check graphics transport", e);
+            return false;
+        }
+    }
+
+    private void finishPreparation(boolean allowed) {
+        if (!preparingNpu || isFinishing() || isDestroyed()) return;
+        npuAllowed = allowed;
+        if (allowed) activationStatus = "driver requested";
+        if (allowed) {
+            // A visible transport is a prerequisite. The specific workload still has to run.
+            new Thread(() -> {
+                boolean visible = graphicsTransport();
+                boolean ready = visible && (!npu.needsSupport() || BuildConfig.NX_SUPPORT_SHA256.isEmpty()
+                        || NpuLink.connect(this));
+                ui.post(() -> {
+                    if (isFinishing() || isDestroyed() || !preparingNpu) return;
+                    npuTransport = visible;
+                    supportReady = ready;
+                    preparingNpu = false;
+                    start();
+                });
+            }, "nx-npu-transport").start();
+        } else {
+            preparingNpu = false;
+            start();
+        }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if ((request == HELPER_REQUEST || request == NpuSetup.REQUEST) && awaitingHelper) {
+            awaitingHelper = false;
+            prepareAccelerator(false);
+        }
+    }
 
     private void start() {
         String id = getIntent().getStringExtra("title_id"), name = getIntent().getStringExtra("name");
@@ -1144,6 +1270,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 android.widget.Toast.makeText(this, Tx.s(R.string.game_environment_lines, msg), android.widget.Toast.LENGTH_LONG).show();
             }
             if (testSave != null) Native.note("[nxlaunch] test app: DM_SAVE from env-" + id + ".txt: " + testSave);
+            if (npuRoot != null)
+                Native.note("accelerator: " + NpuDevice.soc() + ", allowed=" + npuAllowed +
+                        ", graphics transport=" + npuTransport);
+            if (npu.graphics(motionDll != null, true))
+                Native.note("activation: " + activationStatus + ", support=" + supportReady + ", motion session=" + motionSession);
             Native.note("frame generation: " + (Lsfg.on(this) ? "on" : "off") + "; " + Lsfg.note);
             Native.note("texture detail " + Prefs.texDetailNames()[Prefs.texDetail(this, id)] + (Prefs.ramSaver(this, id) ? ", RAM saver " + (Prefs.ramSaverLevel(this, id) > 1 ? "strong" : "on") + " (DM_VK_RAM_SAVER=" + Prefs.ramSaverLevel(this, id) + ")" : ""));
             Native.note(gpuNote + " (picked in the launcher; a DM_VK_DRIVER line in env.txt wins, the host's [vk] driver line says which ran)");
@@ -1464,7 +1595,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     /** Environment keys only the launcher sets: a line of env.txt, env-<id>.txt or the game's own lines that names one is refused (DM_SAVE: see allowSave) */
     // The locker opt-in belongs to this title. A shared env.txt cannot enable it.
-    static final java.util.Set<String> PROTECTED = new java.util.HashSet<>(java.util.Arrays.asList("DM_SAVE", "DM_ROMFS", "DM_TEMP", "DM_ROOT", "DM_AOC_DIR", "DM_VK_LAYER_DIR", "HOME", "DM_FPSLOCKER"));
+    static final java.util.Set<String> PROTECTED = new java.util.HashSet<>(java.util.Arrays.asList("DM_SAVE", "DM_ROMFS", "DM_TEMP", "DM_ROOT", "DM_AOC_DIR", "DM_VK_LAYER_DIR", "HOME", "DM_FPSLOCKER", "DM_FSR4_DIR", "DM_FSR4_NPU_UNAVAILABLE", "DM_LSFG_NPU", "DM_FG_ENGINE", "DM_VK_FSR4_NPU", "ADSP_LIBRARY_PATH", "DSP_LIBRARY_PATH"));
     private final List<String> refused = new ArrayList<>();
     private String testSave;   // DM_SAVE from env-<id>.txt in the test app: a test run's own save folder (a copied seed), never the user's
 

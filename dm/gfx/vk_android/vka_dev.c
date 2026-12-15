@@ -171,7 +171,7 @@ static int init_once(void) {
 
     uint32_t nde = 0; vk.vkEnumerateDeviceExtensionProperties(V.pd, NULL, &nde, NULL);
     VkExtensionProperties *de = calloc(nde ? nde : 1, sizeof *de); vk.vkEnumerateDeviceExtensionProperties(V.pd, NULL, &nde, de);
-    static const char *dext[24]; uint32_t ndext = 0;
+    static const char *dext[32]; uint32_t ndext = 0;
     { char q[700]; size_t qn = 0; q[0] = 0;   // the vendor's own extensions (tile properties, render pass transforms ...): what a tiler-specific path could use
       for (uint32_t i = 0; i < nde && qn < sizeof q; i++) if (strstr(de[i].extensionName, "_QCOM_")) qn += (size_t)snprintf(q + qn, sizeof q - qn, " %s", de[i].extensionName + 3);
       if (qn) VLOGQ(dev, "device extensions of the vendor:%s", q); }
@@ -233,6 +233,59 @@ static int init_once(void) {
     // Texel buffer views at the Vulkan 1.3 offsets (vka_tbuf.c view_align): a game's buffer texture 32 bytes into its pool is bound, not left reading zeros (Sparking! ZERO)
     int x_tba = has_ext(de, nde, VK_EXT_TEXEL_BUFFER_ALIGNMENT_EXTENSION_NAME);
     if (x_tba) dext[ndext++] = VK_EXT_TEXEL_BUFFER_ALIGNMENT_EXTENSION_NAME;
+    // VK_KHR_compute_shader_derivatives: the SPIR-V of the FSR 4.1 Lite passes (DM_VK_NDSR=5, vka_draw.c ndsr_fsr4) takes derivatives in compute workgroups
+    int x_cderiv = has_ext(de, nde, VK_KHR_COMPUTE_SHADER_DERIVATIVES_EXTENSION_NAME);
+    if (x_cderiv) dext[ndext++] = VK_KHR_COMPUTE_SHADER_DERIVATIVES_EXTENSION_NAME;
+    V.fsr_ahb = 0;
+#ifdef NX_FSR4_LITE
+    const char *fg_engine = getenv("DM_FG_ENGINE");
+    if ((VKA_ENV("DM_VK_FSR4_NPU", 0) && VKA_ENV("DM_VK_FSR4_AHB", 1)) ||
+        (fg_engine && !strcmp(fg_engine, "fsr4"))) {
+        const char *ahb = "VK_ANDROID_external_memory_android_hardware_buffer";
+        const char *foreign = VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME;
+        PFN_vkGetPhysicalDeviceExternalBufferProperties query = (PFN_vkGetPhysicalDeviceExternalBufferProperties)
+            vk.vkGetInstanceProcAddr(V.inst, "vkGetPhysicalDeviceExternalBufferProperties");
+        VkPhysicalDeviceExternalBufferInfo info = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_BUFFER_INFO,
+            .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID};
+        VkExternalBufferProperties props = {VK_STRUCTURE_TYPE_EXTERNAL_BUFFER_PROPERTIES};
+        int advertised = has_ext(de, nde, ahb) && has_ext(de, nde, foreign);
+        if (advertised && query) query(V.pd, &info, &props);
+        VkExternalMemoryProperties p = props.externalMemoryProperties;
+        // Both slots share one allocation, which rules out dedicated imports.
+        if ((p.compatibleHandleTypes & info.handleType) &&
+            (p.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) &&
+            !(p.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_DEDICATED_ONLY_BIT)) {
+            dext[ndext++] = ahb;
+            dext[ndext++] = foreign;
+            V.fsr_ahb = 1;
+        }
+        VLOG("FSR4 AHB | extensions %d features 0x%x compatible 0x%x enabled %d",
+             advertised, p.externalMemoryFeatures, p.compatibleHandleTypes, V.fsr_ahb);
+    }
+#endif
+#ifdef NX_HEXAGON
+    V.motion_dmabuf = 0;
+    if (VKA_ENV("DM_LSFG_NPU", 0) && VKA_ENV("DM_LSFG_NPU_ASYNC", 0) && VKA_ENV("DM_LSFG_NPU_SHARED", 0)) {
+        const char *dma = VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME;
+        const char *foreign = VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME;
+        PFN_vkGetPhysicalDeviceExternalBufferProperties query = (PFN_vkGetPhysicalDeviceExternalBufferProperties)
+            vk.vkGetInstanceProcAddr(V.inst, "vkGetPhysicalDeviceExternalBufferProperties");
+        VkPhysicalDeviceExternalBufferInfo info = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_BUFFER_INFO,
+            .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
+        VkExternalBufferProperties props = {VK_STRUCTURE_TYPE_EXTERNAL_BUFFER_PROPERTIES};
+        if (x_fd && query && has_ext(de, nde, dma) && has_ext(de, nde, foreign)) query(V.pd, &info, &props);
+        VkExternalMemoryProperties p = props.externalMemoryProperties;
+        if ((p.compatibleHandleTypes & info.handleType) && (p.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT)
+            && !(p.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_DEDICATED_ONLY_BIT)) {
+            dext[ndext++] = dma;
+            if (!V.fsr_ahb) dext[ndext++] = foreign;
+            V.motion_dmabuf = 1;
+        }
+        VLOG("LSFG DSP DMA-BUF: import support %d", V.motion_dmabuf);
+    }
+#endif
     free(de);
 
     // Every feature the device has, but robustness and capture-replay (they cost and nothing needs them); the shader side takes what it needs from the same device
@@ -246,11 +299,12 @@ static int init_once(void) {
     static VkPhysicalDeviceFaultFeaturesEXT ffault = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT};
     static VkPhysicalDeviceConditionalRenderingFeaturesEXT fcr = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CONDITIONAL_RENDERING_FEATURES_EXT};
     static VkPhysicalDeviceTexelBufferAlignmentFeaturesEXT ftba = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TEXEL_BUFFER_ALIGNMENT_FEATURES_EXT};
+    static VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR fcd = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COMPUTE_SHADER_DERIVATIVES_FEATURES_KHR};
     static VkPhysicalDeviceMaintenance8FeaturesKHR f8 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_8_FEATURES_KHR};
     void *chain = placed ? &fmp : NULL;
 #define LINK(on, st) if (on) { (st).pNext = chain; chain = &(st); }
     static struct { VkStructureType sType; void *pNext; VkBool32 queuePerfHint; } fph = {(VkStructureType)1000302001};   // VkPhysicalDeviceQueuePerfHintFeaturesQCOM (not in the NDK's headers yet)
-    LINK(merge, f8) LINK(x_vin, fvin) LINK(x_rob, frob) LINK(x_i8, fi8) LINK(x_div, fdiv) LINK(x_ph, fph) LINK(x_gpl, fgpl) LINK(x_mesh, fmesh) LINK(x_fault, ffault) LINK(x_cr, fcr) LINK(x_tba, ftba)
+    LINK(merge, f8) LINK(x_vin, fvin) LINK(x_rob, frob) LINK(x_i8, fi8) LINK(x_div, fdiv) LINK(x_ph, fph) LINK(x_gpl, fgpl) LINK(x_mesh, fmesh) LINK(x_fault, ffault) LINK(x_cr, fcr) LINK(x_tba, ftba) LINK(x_cderiv, fcd)
 #undef LINK
     static VkPhysicalDeviceVulkan13Features f13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
     f13.pNext = chain;
@@ -275,6 +329,7 @@ static int init_once(void) {
     V.depth_bounds = f2.features.depthBounds && VKA_ENV("DM_VK_DEPTH_BOUNDS", 1);   // (enabled with the rest of f2; DM_VK_DEPTH_BOUNDS=0: the bounds ignored, as before)
     V.multi_vp = f2.features.multiViewport; V.a2c = 1; V.vstores = f2.features.vertexPipelineStoresAndAtomics; V.fstores = f2.features.fragmentStoresAndAtomics; V.mesh = x_mesh && fmesh.meshShader; V.task = V.mesh && fmesh.taskShader;
     if (!f12.timelineSemaphore || !f13.dynamicRendering) { VRED("the device lacks timeline semaphores (%d) or dynamic rendering (%d)", f12.timelineSemaphore, f13.dynamicRendering); return 0; }
+    V.cs_deriv = x_cderiv && fcd.computeDerivativeGroupQuads;   // (enabled with the rest of the chain)
     V.imageless = f12.imagelessFramebuffer;   // (enabled with the rest of f12)
     V.draw_count = f12.drawIndirectCount;
     V.minmax = f12.samplerFilterMinmax;   // (enabled with the rest of f12)

@@ -807,6 +807,7 @@
         <item>FSR 1 (tajam, cepat, terlalu terang dengan driver Qualcomm di beberapa game)</item>
         <item>Asli (paling tajam, paling lambat)</item>
         <item>SGSR 1 (tajam, cepat, satu tahap)</item>
+        <item>FSR 4.1 Lite</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>Nonaktif</item>
@@ -820,6 +821,7 @@
         <item>FSR 1 (tajam, cepat)</item>
         <item>Bilinear (tercepat, paling buram)</item>
         <item>FSR 3.1 (tajam, stabil)</item>
+        <item>FSR 4.1 Lite</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>Tetangga terdekat</item>
@@ -1643,5 +1645,46 @@
     <string name="companion_trust">Paket ini berisi kode native yang berjalan dengan izin akses file aplikasi. Instal hanya jika Anda memercayai sumbernya.</string>
     <string name="companion_newer">Pendamping ini memerlukan versi aplikasi yang lebih baru.</string>
     <string name="companion_invalid">Tidak dapat menginstal pendamping ini. Periksa paket dan ruang penyimpanan yang tersedia.</string>
+    <string name="npu_gpu">GPU</string>
+    <string name="npu_fsr">FSR 4.1 Lite</string>
     <string name="game_fg_unavailable">FG tidak tersedia</string>
+    <string name="npu_motion">Estimasi gerakan LSFG</string>
+    <string name="npu_dsp">Hexagon DSP</string>
+    <string name="npu_kit">Aplikasi pendamping</string>
+    <string name="npu_auto">NPU · Otomatis</string>
+    <string name="npu_burst">NPU · Burst</string>
+    <string name="npu_motion_note">Eksperimental. Memerlukan mode Performa dan file Lossless.dll Anda. Frame tambahan dapat memperhalus gerakan tetapi memperlambat game.</string>
+    <string name="npu_kit_note">Membuka aplikasi pilihan Anda sekali setelah perangkat dinyalakan untuk semua game. Aplikasi mungkin meminta persetujuan.</string>
+    <string name="npu_first">Sebelum game pertama</string>
+    <string name="npu_refused">Jika sesi DSP ditolak</string>
+    <string name="npu_kit_auto">Membuka Thor NPU Kit terverifikasi saat diperlukan. Setelah perangkat dimulai ulang, konfirmasikan aktivasi di Kit.</string>
+    <string name="npu_missing">Asterwake tidak dapat memverifikasi salinan %1$s ini. Unduh rilis resmi (0.10.0 atau lebih baru) dari GitHub.</string>
+    <string name="npu_confirm">Android menyembunyikan status DSP. Konfirmasikan hanya jika perangkat menampilkan “NPU on” sejak terakhir dimulai ulang. Pilihan yang salah dapat membuat perangkat dimulai ulang.</string>
+    <string name="npu_stopped">DSP berhenti.</string>
+    <string name="npu_local">Hanya bawaan</string>
+    <string name="npu_other">Aplikasi lain…</string>
+    <string name="npu_trusted">Pilih aplikasi pendamping NPU tepercaya</string>
+    <string name="npu_get">Dapatkan Kit</string>
+    <string name="npu_open">Buka Kit</string>
+    <string name="npu_absent">NPU perlu disiapkan\n\nUntuk menggunakan NPU di perangkat ini, instal %1$s 0.10.0 atau lebih baru dari GitHub. Aplikasi ini opsional.</string>
+    <string name="npu_switch">%1$s sudah terinstal. Jalankan pemeriksaannya, lalu pilih “Switch on”. Konfirmasikan di Asterwake hanya setelah Kit menampilkan “NPU on”.</string>
+    <string name="npu_warning">Simpan game terlebih dahulu. Mengaktifkan NPU dapat membuat perangkat dimulai ulang.</string>
+    <string name="npu_graphics">Pustaka DSP Qualcomm dimuat. Game masih perlu memverifikasi akses.</string>
+    <string name="npu_picture_check">Pilih fitur di %1$s. Untuk pembuatan frame, periksa pemrosesan gerakan di panel dalam game.</string>
+    <string name="npu_enable">Gunakan NPU untuk game ini</string>
+    <string name="npu_enable_note">Saat game dimulai, Asterwake meminta akses NPU untuk tugas yang didukung. Setelan tetap tersimpan saat dinonaktifkan.</string>
+    <string name="npu_test">Penyiapan dan pengujian NPU</string>
+    <string name="npu_builtin">Asterwake langsung menggunakan akselerator yang tersedia. Periksa dukungan atau pilih aplikasi pendamping untuk semua game.</string>
+    <string name="npu_result">%1$d dari %2$d driver NNAPI lolos uji penjumlahan</string>
+    <string name="npu_test_failed">Asterwake tidak dapat memeriksa driver akselerator Android.</string>
+    <string name="npu_no_driver">Driver NNAPI khusus tidak ditemukan. Runtime lain mungkin masih dapat digunakan.</string>
+    <string name="npu_test_guard">Android tidak dapat memastikan NPU aktif. Pengujian dijeda. Pilih aplikasi pendamping yang kompatibel atau lanjutkan bermain dengan CPU dan GPU.</string>
+    <string name="npu_included">Asterwake menyertakan %1$s 0.10.0 sebagai aplikasi terpisah. Jika diminta, izinkan instalasi dari Asterwake lalu setujui di Android. Izin dapat dicabut setelahnya.</string>
+    <string name="npu_risk">Kit memerlukan akses root dan perlindungan sistem yang lebih rendah. Lanjutkan hanya jika Check berhasil. Setelah aktivasi, jalankan Self-test dan Check QNN.</string>
+    <string name="npu_support_note">Instal dukungan NPU opsional (%1$s) sekali untuk semua game. Anda bisa terus bermain dengan GPU.</string>
+    <string name="npu_support_invalid">Asterwake NPU tidak dapat diverifikasi. Anda bisa terus bermain dengan GPU.</string>
+    <string name="npu_install_failed">Instalasi belum selesai. Coba lagi atau tutup pengaturan.</string>
+    <string name="npu_return">Aktifkan NPU di aplikasi bantuan, lalu kembali untuk memeriksa akses.</string>
+    <string name="npu_open_helper">Buka aplikasi bantuan</string>
+    <string name="npu_manual">Sudah diaktifkan manual…</string>
 </resources>

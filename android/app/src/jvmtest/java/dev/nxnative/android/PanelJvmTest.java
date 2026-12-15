@@ -30,7 +30,9 @@ public final class PanelJvmTest {
         // Its Upscaler row (dlss_mode): GSR 2 the default, then FSR 1, bilinear -> DM_VK_DLSS 3 / 2 / 1; unset or unknown -> 3; the sliders shown by mode
         check(DlssTune.MODE_NAMES.length == 4 && DlssTune.MODE_DEFAULT == 0 && DlssTune.MODE_DLSS[0] == 3 && DlssTune.MODE_DLSS[1] == 2 && DlssTune.MODE_DLSS[2] == 1 && DlssTune.MODE_DLSS[3] == 4, "upscaler modes");
         check(DlssTune.lines(3, 2, 3, 4, 0.25f).get(0).equals("DM_VK_DLSS=4") && !DlssTune.showsClarity(3) && DlssTune.showsSharp(3), "dlss_mode FSR 3.1: the sharpness slider alone");
-        for (int m : new int[] {-1, 4, 7}) check(DlssTune.lines(m, 2, 3, 4, 0.25f).get(0).equals("DM_VK_DLSS=3"), "dlss_mode unknown " + m + ": GSR 2");
+        check(DlssTune.lines(DlssTune.MODE_FSR4, 2, 3, 4, 0.25f).get(0).equals("DM_VK_DLSS=5")
+                && !DlssTune.showsClarity(4) && !DlssTune.showsSharp(4), "experimental FSR 4.1 Lite");
+        for (int m : new int[] {-1, 5, 7}) check(DlssTune.lines(m, 2, 3, 4, 0.25f).get(0).equals("DM_VK_DLSS=3"), "dlss_mode unknown " + m + ": GSR 2");
         check(DlssTune.lines(1, 2, 3, 4, 0.25f).get(0).equals("DM_VK_DLSS=2") && DlssTune.lines(2, 2, 3, 4, 0.25f).get(0).equals("DM_VK_DLSS=1"), "dlss_mode FSR 1, bilinear");
         check(DlssTune.showsClarity(0) && !DlssTune.showsClarity(1) && !DlssTune.showsClarity(2) && DlssTune.showsClarity(7), "clarity only with GSR 2 (out of range reads as GSR 2)");
         check(DlssTune.showsSharp(0) && DlssTune.showsSharp(1) && !DlssTune.showsSharp(2), "sharpness with GSR 2 and FSR 1");
@@ -78,7 +80,16 @@ public final class PanelJvmTest {
                 && DlssTune.SCREEN_NAMES[DlssTune.SCREEN_BICUBIC].equals("Bicubic") && DlssTune.SCREEN_NAMES[DlssTune.SCREEN_SGSR1].equals("SGSR 1"), "screen names, in order");
         // Every other game: the Upscaler choice is also the present's stretch of the window to the screen (GameUpscaler.lines), SGSR 1 included
         String[] stretch = {"nearest", "bilinear", "fsr1", "bilinear", "sgsr1", "sgsr1", "sgsr1"};
-        for (int c = 0; c < 7; c++) check(DlssTune.presentScaleLine(c == 6 ? -1 : c).equals("DM_VK_PRESENT_SCALE=" + stretch[c]), "Upscaler choice " + c + ": the present's stretch " + DlssTune.presentScaleLine(c));
+        for (int c = 0; c < 7; c++) {
+            int mode = c == 6 ? -1 : c;
+            for (Integer override : new Integer[] {null, -1, 0, 1, 2, 3, 4, 5, 6}) {
+                String expected = override != null && override >= 0 && override < 6 ? DlssTune.SCREEN_KEYS[override] : stretch[c];
+                check(DlssTune.screenLines(DlssTune.screen(override, mode), 0.5f).equals(java.util.List.of(
+                        "DM_VK_FSR=" + ("fsr1".equals(expected) ? 1 : 0), "DM_VK_FSR_SHARP=0.5",
+                        "DM_VK_PRESENT_NEAREST=" + ("nearest".equals(expected) ? 1 : 0), "DM_VK_PRESENT_SCALE=" + expected)),
+                        "game choice " + mode + ", screen " + override + ": " + expected);
+            }
+        }
         String[][] screen = {{"DM_VK_FSR=0", "DM_VK_PRESENT_NEAREST=1", "nearest"}, {"DM_VK_FSR=0", "DM_VK_PRESENT_NEAREST=0", "bilinear"}, {"DM_VK_FSR=0", "DM_VK_PRESENT_NEAREST=0", "bicubic"},
                              {"DM_VK_FSR=1", "DM_VK_PRESENT_NEAREST=0", "fsr1"}, {"DM_VK_FSR=0", "DM_VK_PRESENT_NEAREST=0", "sgsr1"}, {"DM_VK_FSR=0", "DM_VK_PRESENT_NEAREST=0", "device"}};
         for (int s = 0; s < 6; s++) for (int c : new int[] {0, 1, 4}) {   // set: the stored Upscaler choice no longer matters

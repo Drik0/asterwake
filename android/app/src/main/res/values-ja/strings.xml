@@ -807,6 +807,7 @@
         <item>FSR 1（鮮明、高速。Qualcommのドライバでは一部のゲームで明るすぎる場合あり）</item>
         <item>ネイティブ（最も鮮明、最も低速）</item>
         <item>SGSR 1（鮮明、高速、1パス）</item>
+        <item>FSR 4.1 Lite</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>オフ</item>
@@ -820,6 +821,7 @@
         <item>FSR 1（鮮明、高速）</item>
         <item>バイリニア（最速、最もぼやける）</item>
         <item>FSR 3.1（鮮明、安定）</item>
+        <item>FSR 4.1 Lite</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>最近傍</item>
@@ -1643,5 +1645,46 @@
     <string name="companion_trust">このパッケージにはアプリのファイルアクセス権限で動作するネイティブコードが含まれます。提供元を信頼できる場合のみインストールしてください。</string>
     <string name="companion_newer">このコンパニオンにはより新しいバージョンのアプリが必要です。</string>
     <string name="companion_invalid">コンパニオンをインストールできませんでした。パッケージと空き容量を確認してください。</string>
+    <string name="npu_gpu">GPU</string>
+    <string name="npu_fsr">FSR 4.1 Lite</string>
     <string name="game_fg_unavailable">フレーム生成不可</string>
+    <string name="npu_motion">LSFG の動き推定</string>
+    <string name="npu_dsp">Hexagon DSP</string>
+    <string name="npu_kit">補助アプリ</string>
+    <string name="npu_auto">NPU · 自動</string>
+    <string name="npu_burst">NPU · バースト</string>
+    <string name="npu_motion_note">試験機能です。パフォーマンスモードとお手持ちの Lossless.dll が必要です。補間で動きが滑らかになっても、ゲーム自体は遅くなることがあります。</string>
+    <string name="npu_kit_note">端末の起動後に一度だけ、選択したアプリを開きます。全ゲーム共通です。承認を求められる場合があります。</string>
+    <string name="npu_first">最初のゲームの起動前</string>
+    <string name="npu_refused">DSP セッションが拒否された場合</string>
+    <string name="npu_kit_auto">必要に応じて検証済みの Thor NPU Kit を開きます。再起動後は Kit で有効化を確認してください。</string>
+    <string name="npu_missing">この %1$s を検証できません。GitHub から公式版（0.10.0 以降）を入手してください。</string>
+    <string name="npu_confirm">Android が DSP の状態を非公開にしています。最後の再起動後に端末で「NPU on」と表示された場合のみ確認してください。誤って確認すると端末が再起動する場合があります。</string>
+    <string name="npu_stopped">DSP は停止しています。</string>
+    <string name="npu_local">内蔵機能のみ</string>
+    <string name="npu_other">他のアプリ…</string>
+    <string name="npu_trusted">信頼できる NPU 補助アプリを選択</string>
+    <string name="npu_get">Kit を入手</string>
+    <string name="npu_open">Kit を開く</string>
+    <string name="npu_absent">NPU の設定が必要です\n\nこの端末で NPU を使うには GitHub から %1$s 0.10.0 以降をインストールしてください。アプリの追加は任意です。</string>
+    <string name="npu_switch">%1$s はインストール済みです。チェックを実行し、「Switch on」を選択してください。Kit で「NPU on」と表示されてから Asterwake で確認してください。</string>
+    <string name="npu_warning">先にゲームを保存してください。NPU をオンにすると端末が再起動する場合があります。</string>
+    <string name="npu_graphics">Qualcomm の DSP ライブラリを読み込みました。ゲーム内でアクセスの確認が必要です。</string>
+    <string name="npu_picture_check">%1$sで機能を選択してください。フレーム生成時はゲーム内パネルで動きの処理を確認できます。</string>
+    <string name="npu_enable">このゲームで NPU を使用</string>
+    <string name="npu_enable_note">起動時に対応する処理で NPU の使用をリクエストします。オフにしても設定は保持されます。</string>
+    <string name="npu_test">NPU の設定とテスト</string>
+    <string name="npu_builtin">Asterwake は利用可能なアクセラレータを直接使用します。対応状況を確認するか、全ゲーム共通の補助アプリを選択してください。</string>
+    <string name="npu_result">加算テストに合格した NNAPI ドライバは %2$d 件中 %1$d 件です</string>
+    <string name="npu_test_failed">Android のアクセラレータドライバを確認できませんでした。</string>
+    <string name="npu_no_driver">専用の NNAPI ドライバが見つかりません。他のランタイムは使用できる可能性があります。</string>
+    <string name="npu_test_guard">Android で NPU がオンか確認できないためテストを一時停止しました。対応する補助アプリを選ぶか、CPU と GPU でプレイを続けてください。</string>
+    <string name="npu_included">Asterwake には別アプリとして %1$s 0.10.0 が含まれます。求められたら Asterwake からのインストールを許可し、Android で承認してください。権限は後で取り消せます。</string>
+    <string name="npu_risk">Kit には root 権限とシステム保護の緩和が必要です。Check に合格した場合のみ進み、有効化後に Self-test と Check QNN を実行してください。</string>
+    <string name="npu_support_note">オプションの NPU サポート（%1$s）を一度インストールすると、すべてのゲームで使えます。GPU でも引き続きプレイできます。</string>
+    <string name="npu_support_invalid">Asterwake NPU を確認できませんでした。GPU で引き続きプレイできます。</string>
+    <string name="npu_install_failed">インストール未完了です。再試行するか設定を閉じてください。</string>
+    <string name="npu_return">補助アプリで NPU を有効にし、ここに戻ってアクセスを確認してください。</string>
+    <string name="npu_open_helper">補助アプリを開く</string>
+    <string name="npu_manual">手動で有効化済み…</string>
 </resources>

@@ -70,7 +70,16 @@ final class Overlay {
             {"app_ram", Tx.s(R.string.ready_memory) + " · " + Tx.s(R.string.game_game)},
             {"system_ram", Tx.s(R.string.ready_memory) + " · " + Tx.s(R.string.common_system)},
         };
-        return items;
+        if (!BuildConfig.NX_FSR4) return items;
+        String[][] lite = {
+            {"fsr4_mode", Tx.s(R.string.npu_fsr) + (BuildConfig.NX_HTP ? " · NPU / GPU" : " · GPU")},
+            {"fsr4_size", Tx.s(R.string.npu_fsr) + " · " + Tx.s(R.string.common_resolution)},
+            {"fsr4_time", Tx.s(R.string.npu_fsr) + " · NPU (ms)"},
+        };
+        int count = BuildConfig.NX_HTP ? lite.length : lite.length - 1;
+        String[][] all = java.util.Arrays.copyOf(items, items.length + count);
+        System.arraycopy(lite, 0, all, items.length, count);
+        return all;
     }
 
     private static String[][] lowerItems() {

@@ -479,12 +479,15 @@ public final class MainActivity extends Activity {
         logo.setContentDescription(getString(R.string.app_name));
         logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         top.addView(logo);
-        LinearLayout.LayoutParams wl = Ui.wrap();
-        wl.setMarginStart(dp(8));
-        top.addView(Ui.wordmark(this, 20), wl);
+        LinearLayout brand = Ui.row(this);
         TextView kindChip = buildKindChip();   // Preview or Hotfix: this build is not a weekly release
-        if (kindChip != null) { LinearLayout.LayoutParams kl = Ui.wrap(); kl.setMarginStart(dp(10)); top.addView(kindChip, kl); }
-        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        if (getResources().getConfiguration().screenWidthDp >= (kindChip == null ? 440 : 520)) {
+            LinearLayout.LayoutParams wl = Ui.wrap();
+            wl.setMarginStart(dp(8));
+            brand.addView(Ui.wordmark(this, 20), wl);
+        }
+        if (kindChip != null) { LinearLayout.LayoutParams kl = Ui.wrap(); kl.setMarginStart(dp(10)); brand.addView(kindChip, kl); }
+        top.addView(brand, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(dock(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
         content.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
         accessCard = accessCard();
@@ -548,6 +551,28 @@ public final class MainActivity extends Activity {
         dockRow.addView(userButton, up);
         dockRow.addView(dockButton(R.drawable.ic_key, Tx.s(R.string.home_import_keys_file), false, v -> pickNspKeys(null)));
         dockRow.addView(dockButton(R.drawable.ic_wiki, Tx.s(R.string.settings_project_page), false, v -> openLink(PROJECT_URL)));
+        if (NpuSettings.AVAILABLE) {
+            boolean wide = getResources().getConfiguration().screenWidthDp >= 600;
+            String chip = NpuDevice.soc();
+            String label = Tx.s(R.string.npu_short) + (wide ? " · " + chip : "");
+            TextView npu = Ui.text(this, label, 12, R.color.bn_on_banana, 800);
+            npu.setIncludeFontPadding(false);
+            npu.setSingleLine(true);
+            npu.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            npu.setMaxWidth(dp(wide ? 158 : 56));
+            npu.setGravity(Gravity.CENTER);
+            npu.setPadding(dp(10), 0, dp(10), 0);
+            npu.setBackground(Ui.round(Ui.col(this, R.color.bn_banana), dp(999), 0, 0));
+            npu.setForeground(ring(999, false));
+            String hint = Tx.s(R.string.npu_test) + " · " + chip;
+            npu.setContentDescription(hint);
+            npu.setTooltipText(hint);
+            npu.setFocusable(true);
+            npu.setOnClickListener(v -> NpuDevice.home(this));
+            LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+            np.leftMargin = np.rightMargin = dp(3);
+            dockRow.addView(npu, np);
+        }
         settingsButton = dockButton(R.drawable.ic_settings, Tx.s(R.string.home_settings), false, v -> page(true));
         FrameLayout sb = new FrameLayout(this);   // the button with the update dot in its corner
         sb.setLayoutParams(settingsButton.getLayoutParams());
@@ -2428,6 +2453,14 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == NpuSetup.FEATURE) {
+            if (settingsGame != null) gameSettingsAgain();
+            return;
+        }
+        if (request == NpuSetup.REQUEST) {
+            if (result == RESULT_OK) NpuDevice.home(this);
+            return;
+        }
         if (request == PICK_NX) { nxPicked(result, data); return; }
         if (request == PICK_NSP_BASE) {
             File update = pendingNsp;

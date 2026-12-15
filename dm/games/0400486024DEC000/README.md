@@ -161,6 +161,8 @@ For a run past the opening, copy the committed save folder to the new run's `DM_
 
 ## Found on this game
 
+- Resolved in code (2026-12-12). [The FSR 4.1 Lite size check skipped small scenes](../../../docs/reference/rendering.md#fsr-41-lite-skipped-small-scenes-on-android). Confirm the actual scene dimensions and processor on hardware using the [low-resolution comparison](../../../android/NPU.md#comparing-low-resolution-fsr-runs).
+
 - Open (2026-12-12). [Complete memory stalls during area loads](../../../docs/reference/memory.md#complete-memory-stalls-during-area-loads-android) on a 16 GB AYN Thor with about 7.7 GB pinned. Before pacing, about 3.7% of loads ended in a kill. On the 12-load route, even surviving loads reached 340–400 ms of full stalls in the worst second. Both trials with allocation pacing ended in kills despite 17 s of waiting and 16 MiB of staging released. Load-time block compaction awaits device validation.
 
 - Resolved in code (2026-12-09). Eviction without memory pressure brought the plaid floor back in Hyrule Field by discarding a terrain map baked before its first read. A stricter version freed two images on the route, and the rule was removed. [GPU-written image eviction](../../../docs/reference/rendering.md#a-gpu-written-image-evicted-and-made-again-empty-android).

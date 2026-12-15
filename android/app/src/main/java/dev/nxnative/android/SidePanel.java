@@ -91,7 +91,7 @@ final class SidePanel extends FrameLayout {
     }
 
     // The ids of the choices a rebuild gives the focus back to (restyle)
-    private static final int ID_SIZE = 5000, ID_TEXT = 5100, ID_FIT = 5200, ID_MAP = 5300, ID_ONE = 5400, ID_LABEL = 5450, ID_RES = 5500, ID_RES_PRESET = 5590;
+    private static final int ID_SIZE = 5000, ID_TEXT = 5100, ID_FIT = 5200, ID_MAP = 5300, ID_ONE = 5400, ID_LABEL = 5450, ID_RES = 5500, ID_MODE = 5560, ID_RES_PRESET = 5590;
 
     SidePanel(Activity a, Rows rows) {
         super(a);
@@ -732,16 +732,17 @@ final class SidePanel extends FrameLayout {
         }
         fpsNow = note("");
         boolean simple = Prefs.simpleRes(act, game());   // a game with Resolution presets, tester rows off: no Dynamic resolution here (Settings › Help › Tester settings); the Upscaler is there for every game
-        if (Prefs.dlssGame(game()) || GameUpscaler.shown(act, game())) {   // right under the frame rate cap: the Upscaler (the game's own upscaler and the window's scaling to the screen), for games whose network it replaces; for a game on the DLSS stand-in (no network to replace), the stand-in's modes with Motion clarity / sharpness
-            GameUpscaler.rows(act, game(), box);
-            note(act instanceof GameActivity && ((GameActivity) act).live() ? Tx.s(R.string.game_applies_from_the_next_frame)
-                    : Tx.s(R.string.game_applies_at_the_next_start));
-            if (Prefs.dlssGame(game())) {   // a game on the DLSS stand-in: Screen scaling (the window to the screen) right under its Game upscaler, the two stages together
-                GameUpscaler.screenRows(act, game(), box);
-                note(act instanceof GameActivity && ((GameActivity) act).live() ? Tx.s(R.string.game_applies_from_the_next_frame_2)
-                        : Tx.s(R.string.game_applies_at_the_next_start));
-            }
+        boolean gameScaler = Prefs.dlssGame(game()) || GameUpscaler.shown(act, game());
+        if (gameScaler) {
+            GameUpscaler.rows(act, game(), box, this::restyle);
+            boolean live = act instanceof GameActivity && ((GameActivity) act).live();
+            if (live && BuildConfig.NX_FSR4 && !((GameActivity) act).liteReady())
+                note(Tx.s(R.string.npu_fsr) + " · " + Tx.s(R.string.game_applies_at_the_next_start_3));
+            else note(Tx.s(live ? R.string.game_applies_from_the_next_frame : R.string.game_applies_at_the_next_start));
         }
+        GameUpscaler.screenRows(act, game(), box, gameScaler);
+        note(act instanceof GameActivity && ((GameActivity) act).live() ? Tx.s(R.string.game_applies_from_the_next_frame_2)
+                : Tx.s(R.string.game_applies_at_the_next_start));
         Profile rp = Profile.of(game());
         if (rp != null && rp.renderCfg()) renderQuality(rp);   // a render_cfg game: Upscaling quality and Graphics quality under the Upscaler (Resolution is on Display)
         if (Prefs.drsGame(game()) && !simple) {
@@ -917,6 +918,12 @@ final class SidePanel extends FrameLayout {
         box.addView(ret);
     }
 
+    /** Read the same effective window and mode at launch and after any live selection. */
+    private void applyResolution(Profile p) {
+        int[] m = p.resolutionLive(p.inMode(Prefs.startWindow(act, game()), Prefs.opMode(act, game())));
+        if (m != null && !Native.graphicsSet(m)) Native.note("Resolution: this host cannot change the window live. It applies at the next start.");
+    }
+
     /**
      * Resolution: this game's Game resolution (the same choices and the same setting as Game settings › Game resolution), only for a game whose profile has a lever
      * (Profile.hasResolution). A game with graphics_scale rows changes now: the host takes the choice's graphics scale and operation mode and posts the console's change
@@ -927,10 +934,30 @@ final class SidePanel extends FrameLayout {
      */
     private void resolutionRow() {
         Profile p = Profile.of(game());
+        boolean now = p != null && p.resolutionLive() && act instanceof GameActivity;
+        if (p == null || p.modes() == null) {
+            // When Resolution already offers Docked and Handheld the separate choice would conflict.
+            head(Tx.s(R.string.game_console_mode));
+            RadioGroup g = new RadioGroup(act);
+            int mode = Prefs.opMode(act, game());
+            int def = p == null ? 1 : p.startMode(Prefs.startWindow(act, game()));
+            for (int i = -1; i < 2; i++) {
+                RadioButton b = new RadioButton(act);
+                b.setId(ID_MODE + 1 + i);
+                b.setText(i < 0 ? Tx.s(R.string.game_default_value, Profile.modeName(1 - def)) : Profile.modeName(i));
+                g.addView(b);
+            }
+            g.check(mode < 0 ? ID_MODE : ID_MODE + 2 - mode);
+            g.setOnCheckedChangeListener((gr, id) -> {
+                Prefs.opMode(act, game(), id == ID_MODE ? -1 : ID_MODE + 2 - id);
+                if (now) applyResolution(p);
+            });
+            box.addView(g);
+            note(Tx.s(now ? R.string.game_applies_now_resizes_picture : R.string.game_applies_at_the_next_start_3));
+        }
         if (p != null && p.renderCfg()) { renderResolution(p); return; }
         if (p == null || !p.hasResolution()) return;
         head(Tx.s(R.string.render_res_title));
-        boolean now = p.resolutionLive() && act instanceof GameActivity;
         java.util.List<ResPresets.Preset> ps = ResPresets.presets(p);
         if (!ps.isEmpty()) {
             String rc = Prefs.resolutionChoice(act, game());
@@ -944,10 +971,7 @@ final class SidePanel extends FrameLayout {
                 ResPresets.Preset cur0 = ResPresets.of(ps, Prefs.resolutionChoice(act, game()));
                 new AlertDialog.Builder(act).setTitle(Tx.s(R.string.common_resolution)).setSingleChoiceItems(labels, cur0 != null ? ps.indexOf(cur0) : simple ? -1 : ps.size(), (d, w) -> {
                     Prefs.resPreset(act, game(), w < ps.size() ? ps.get(w).id : ResPresets.ADVANCED);   // the game's own setting: the next start takes it too
-                    if (now) {
-                        int[] m = p.resolutionLive(p.inMode(Prefs.startWindow(act, game()), Prefs.opMode(act, game())));   // in Console mode's mode, as the next start
-                        if (m != null && !Native.graphicsSet(m)) Native.note("Resolution: this host cannot change the window live; it applies at the next start");
-                    }
+                    if (now) applyResolution(p);
                     d.dismiss();
                     restyle(ID_RES_PRESET);
                 }).setNegativeButton(Tx.s(R.string.common_cancel), null).show();
@@ -965,10 +989,7 @@ final class SidePanel extends FrameLayout {
             g.setOnCheckedChangeListener((gr, id) -> {
                 Prefs.gameWindow(act, game(), modes[id - ID_RES - 1]);   // the game's own setting: the next start takes it too
                 if (!ps.isEmpty()) Prefs.resPreset(act, game(), ResPresets.ADVANCED);   // a window chosen under Advanced keeps Advanced
-                if (now) {
-                    int[] m = p.resolutionLive(Prefs.gameWindow(act, game()));
-                    if (m != null && !Native.graphicsSet(m)) Native.note("Game resolution: this host cannot change it live; it applies at the next start");
-                }
+                if (now) applyResolution(p);
                 restyle(id);
             });
             box.addView(g);
@@ -983,10 +1004,7 @@ final class SidePanel extends FrameLayout {
             new AlertDialog.Builder(act).setTitle(winTitle).setSingleChoiceItems(labels, checked, (d, w) -> {
                 Prefs.gameWindow(act, game(), w == 0 ? null : Prefs.WINDOWS[w - 1]);   // the game's own setting: the next start takes it too
                 if (!ps.isEmpty()) Prefs.resPreset(act, game(), ResPresets.ADVANCED);   // a window chosen under Advanced keeps Advanced
-                if (now) {
-                    int[] m = p.resolutionLive(Prefs.gameWindow(act, game()));
-                    if (m != null && !Native.graphicsSet(m)) Native.note("Game resolution: this host cannot change it live; it applies at the next start");
-                }
+                if (now) applyResolution(p);
                 d.dismiss();
                 restyle(ID_RES);
             }).setNegativeButton(Tx.s(R.string.common_cancel), null).show();

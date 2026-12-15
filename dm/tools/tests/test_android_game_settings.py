@@ -129,7 +129,8 @@ class GameSettingsPage(unittest.TestCase):
         self.assertIn('Recommend.UPSCALER', rows)
         self.assertNotRegex(code(rows), r'\bsimple\b', 'Game settings: the Upscaler rows hang on simpleRes again')
         sp = (SRC / 'SidePanel.java').read_text(encoding='utf-8')
-        for call in ('GameUpscaler.rows(act, game(), box);', 'GameUpscaler.screenRows(act, game(), box);'):
+        for call in ('GameUpscaler.rows(act, game(), box, this::restyle);', 'GameUpscaler.screenRows(act, game(), box, gameScaler);'):
+            self.assertIn(call, sp)
             gate = code(sp.split(call)[0].rstrip().rsplit('\n', 1)[1])
             self.assertNotRegex(gate, r'\bsimple|simpleRes', f'the in-game panel: {call} hangs on simpleRes again')
 

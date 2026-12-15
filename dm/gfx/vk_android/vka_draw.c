@@ -3668,7 +3668,7 @@ static VkPipeline cs_pipe(vka_shader *cs, const vka_layout *lay) {
 // (Qualcomm's driver: no B10G11R11 storage). sq: the input holds sqrt(colour) (agl's light upscaler): the passes run on it and the last one squares. kernel: 0 EASU (with RCAS),
 // 1 a bilinear sample, 2 the nearest texel. 0 = not done (no push descriptors, another output format, no view): the caller blits or lets the network run
 #include "vka_ndsr_fsr.h"
-enum { NF_EASU, NF_EASU_MID, NF_EASU_PACKED, NF_RCAS, NF_RCAS_PACKED, NF_N };
+enum { NF_EASU, NF_EASU_MID, NF_EASU_PACKED, NF_RCAS, NF_RCAS_PACKED, NF_RCAS_UNORM, NF_N };
 static struct { int state; VkDescriptorSetLayout dsl; VkPipelineLayout lay; VkSampler samp; VkPipeline p[NF_N][2][3]; signed char bad[NF_N][2][3];
                 VkImage mid; VkDeviceMemory mem; VkImageView mv; uint32_t mw, mh; } g_nf;
 static void nf_mid_free(void *p) { VkImage *a = p; vk.vkDestroyImageView(V.dev, (VkImageView)(uintptr_t)a[1], NULL); vk.vkDestroyImage(V.dev, a[0], NULL); vk.vkFreeMemory(V.dev, (VkDeviceMemory)(uintptr_t)a[2], NULL); free(p); }
@@ -3691,8 +3691,8 @@ static int nf_ready(void) {
 static VkPipeline nf_pipe(int which, int sq, int kernel) {   // made at first use, by module, input encoding and kernel (specialization constants 0 and 1)
     VkPipeline *out = &g_nf.p[which][sq][kernel];
     if (*out || g_nf.bad[which][sq][kernel]) return *out;
-    static const uint32_t *const code[NF_N] = {vka_ndsr_easu, vka_ndsr_easu_mid, vka_ndsr_easu_packed, vka_ndsr_rcas, vka_ndsr_rcas_packed};
-    static const size_t size[NF_N] = {sizeof vka_ndsr_easu, sizeof vka_ndsr_easu_mid, sizeof vka_ndsr_easu_packed, sizeof vka_ndsr_rcas, sizeof vka_ndsr_rcas_packed};
+    static const uint32_t *const code[NF_N] = {vka_ndsr_easu, vka_ndsr_easu_mid, vka_ndsr_easu_packed, vka_ndsr_rcas, vka_ndsr_rcas_packed, vka_ndsr_rcas_unorm};
+    static const size_t size[NF_N] = {sizeof vka_ndsr_easu, sizeof vka_ndsr_easu_mid, sizeof vka_ndsr_easu_packed, sizeof vka_ndsr_rcas, sizeof vka_ndsr_rcas_packed, sizeof vka_ndsr_rcas_unorm};
     VkShaderModuleCreateInfo mi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = size[which], .pCode = code[which]}; VkShaderModule m = VK_NULL_HANDLE;
     VkResult r = vk.vkCreateShaderModule(V.dev, &mi, NULL, &m);
     uint32_t sv[2] = {(uint32_t)sq, (uint32_t)kernel}; VkSpecializationMapEntry se[2] = {{0, 0, 4}, {1, 4, 4}};   // (RCAS has no constant 1: an entry for an absent ID is allowed)
@@ -3766,6 +3766,9 @@ static int ndsr_fsr(int tin, int tout, vka_img *a, vka_img *b, VkFormat fb, int 
              packed ? "packed words (R32_UINT view)" : "floats"); }
     return 1;
 }
+#ifdef NX_FSR4_LITE
+#include "vka_ndsr_fsr4.inc"
+#endif
 // agl's NDSR network by its interface (the upscaler networks of agl_ndsr.pck, agl_ndsr_vr.pck and agl_ndsr_vr_light.pck in every library seen: Donkey Kong Bananza 24,
 // Ocarina of Time 52, Mario Kart World 30, Splatoon Raiders 20): HMMA lowered in the module, one combined 2D texture (the input), one written 2D storage image (the output), one
 // read-only storage buffer (the weights) and the push bank (the rectangles); nothing else but the support buffer and driver segments. A purely spatial network: no history,
@@ -3798,6 +3801,17 @@ static int ndsr_iface(const vka_shader *s) {
 // and the RGB10A2 path keeps the game's network.
 #include "vka_ndsr_sgsr.h"
 #include "vka_ndsr_sgsr_format.h"
+static int ndsr_rgb10a2_supported(void) {
+    static int support = -1;
+    if (support < 0) {
+        VkFormatProperties fp;
+        VkPhysicalDeviceFeatures2 features = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        vk.vkGetPhysicalDeviceFeatures2(V.pd, &features);
+        vk.vkGetPhysicalDeviceFormatProperties(V.pd, VK_FORMAT_A2B10G10R10_UNORM_PACK32, &fp);
+        support = vka_ndsr_sgsr_unorm_support(fp.optimalTilingFeatures, features.features.shaderStorageImageExtendedFormats, V.push_desc);
+    }
+    return support;
+}
 enum { SG_FLOAT, SG_PACKED_FLOAT, SG_UNORM, SG_N };
 static struct { VkPipeline p[SG_N][2]; signed char bad[SG_N][2]; } g_sg;   // [store][sq]
 static int ndsr_sgsr(int tin, int tout, vka_img *a, vka_img *b, VkFormat fb, int sq, int unorm_mode) {   // fb: the output texture's format (vka_tex_id_vkfmt)
@@ -3805,20 +3819,7 @@ static int ndsr_sgsr(int tin, int tout, vka_img *a, vka_img *b, VkFormat fb, int
     if (!(a->usage & VK_IMAGE_USAGE_SAMPLED_BIT) || (!unorm && fb != VK_FORMAT_B10G11R11_UFLOAT_PACK32)) return 0;
     static int st_ok = -1;
     int store = SG_UNORM;
-    if (unorm) {
-        static int support = -1;
-        if (support < 0) {
-            VkFormatProperties fp;
-            VkPhysicalDeviceFeatures2 features = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
-            vk.vkGetPhysicalDeviceFeatures2(V.pd, &features);
-            vk.vkGetPhysicalDeviceFormatProperties(V.pd, fb, &fp);
-            support = vka_ndsr_sgsr_unorm_support(fp.optimalTilingFeatures, features.features.shaderStorageImageExtendedFormats, V.push_desc);
-        }
-        if (!support) {
-            VRED_ONCE("NDSR SGSR: RGB10A2 needs linear sampling, extended storage image support and push descriptors: the network runs");
-            return 0;
-        }
-    } else {
+    if (!unorm) {
         if (st_ok < 0) { VkFormatProperties fp; vk.vkGetPhysicalDeviceFormatProperties(V.pd, fb, &fp); st_ok = (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT) != 0; }
         store = st_ok ? SG_FLOAT : SG_PACKED_FLOAT;
     }
@@ -4112,8 +4113,8 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
       // overrides what the input is taken to hold, for every network replaced
       int net = known || ndsr_iface(sh[5]);
       if (net && mode != last) {   // a change of choice: logged once, the blit's line again
-        static const char *const name[] = {"the game's network", "a bilinear stretch", "FSR 1", "the nearest texel", "SGSR 1"};
-        VLOGQ(present, "NDSR upscaler: DM_VK_NDSR=%d (%s) from network %016llx's next dispatch on%s", mode, mode >= 0 && mode <= 4 ? name[mode] : "the game's network (unknown value)",
+        static const char *const name[] = {"the game's network", "a bilinear stretch", "FSR 1", "the nearest texel", "SGSR 1", "FSR 4.1 Lite"};
+        VLOGQ(present, "NDSR upscaler: DM_VK_NDSR=%d (%s) from network %016llx's next dispatch on%s", mode, mode >= 0 && mode <= 5 ? name[mode] : "the game's network (unknown value)",
              (unsigned long long)sh[5]->key, last < 0 ? "" : " (a live change)");
         last = mode; noted = 0;
       }
@@ -4135,12 +4136,24 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
                    && !unorm_pair && (known || fb == VK_FORMAT_B10G11R11_UFLOAT_PACK32);
         if (fits || unorm_spatial) atomic_store_explicit(&g_ndsr_fits, 1, memory_order_relaxed);
         if (!on) goto ndsr_net;   // DM_VK_NDSR=0: the network itself
-        if ((mode == 1 || mode == 3 || mode == 4) && unorm_spatial) {
+        if ((mode == 1 || mode == 3 || mode >= 4) && unorm_spatial) {
           if (!vka_ndsr_sgsr_unorm_geometry(a, b, sq)) {
               VRED_ONCE("NDSR SGSR: RGB10A2 requires a single-level 2D upscale without a transfer override: the network runs");
-          } else if (ndsr_sgsr(tin, tout, a, b, fb, 0, mode)) {
+          } else if (!ndsr_rgb10a2_supported()) {
+              VRED_ONCE("NDSR: RGB10A2 needs linear sampling, extended storage image support and push descriptors: the network runs");
+#ifdef NX_FSR4_LITE
+          } else if (mode == 5 && ndsr_fsr4(tin, tout, a, b, fb, 2)) {
+              vka_img_drawn(b); crash_dispatch("upscaler replacement", sh[5]->key); g_dispatches++; return;
+#endif
+          } else if (ndsr_sgsr(tin, tout, a, b, fb, 0, mode > 4 ? 4 : mode)) {
+#ifdef NX_FSR4_LITE
+              if (mode == 5) f4_done(a->w, a->h, b->w, b->h, F4_SGSR, 0, NULL);
+#endif
               crash_dispatch("upscaler replacement", sh[5]->key); g_dispatches++; return;
           }
+#ifdef NX_FSR4_LITE
+          if (mode == 5) f4_done(a->w, a->h, b->w, b->h, F4_GAME, 0, NULL);
+#endif
           goto ndsr_net;
         }
         if (a && b && !fits) { static uint64_t seen[16]; int k = 0; for (; k < 16 && seen[k] && seen[k] != sh[5]->key; k++) {}
@@ -4152,7 +4165,10 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
                 && (fb.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_DST_BIT);
           if (!fmt_ok) VRED("NDSR blit: format %d -> %d cannot be blitted with a linear filter on this device: FSR or the network (DM_VK_NDSR)", a->f.vk, b->f.vk);
         }
-        if (fits && mode == 4 && (ndsr_sgsr(tin, tout, a, b, fb, sq, 0) || ndsr_fsr(tin, tout, a, b, fb, sq, 0))) { vka_img_drawn(b); crash_dispatch("upscaler replacement", sh[5]->key); g_dispatches++; return; }   // SGSR 1, else FSR 1
+#ifdef NX_FSR4_LITE
+        if (fits && mode == 5 && ndsr_fsr4(tin, tout, a, b, fb, sq)) { vka_img_drawn(b); crash_dispatch("upscaler replacement", sh[5]->key); g_dispatches++; return; }   // FSR 4.1 Lite (DM_VK_NDSR=5); where it is not done, SGSR 1
+#endif
+        if (fits && mode >= 4 && (ndsr_sgsr(tin, tout, a, b, fb, sq, 0) || ndsr_fsr(tin, tout, a, b, fb, sq, 0))) { vka_img_drawn(b); crash_dispatch("upscaler replacement", sh[5]->key); g_dispatches++; return; }   // SGSR 1, else FSR 1
         // FSR 1, or for sqrt(colour) every mode (a blit cannot square), as compute passes; then the blit; else the network
         if (fits && (mode == 2 || sq) && ndsr_fsr(tin, tout, a, b, fb, sq, mode == 2 ? 0 : mode == 3 ? 2 : 1)) { vka_img_drawn(b); crash_dispatch("upscaler replacement", sh[5]->key); g_dispatches++; return; }
         if (fits && !sq && fmt_ok > 0 && a->f.vk == fa && b->f.vk == fb &&   // (a blit copies the images' own formats: only where they are the textures')

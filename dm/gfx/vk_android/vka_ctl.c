@@ -93,6 +93,11 @@ double vka_env_slow(vka_envc *c, const char *key, double def) {
 
 
 void dm_gfx_ctl_env(const char *key, const char *val) {   // the control thread
+    // Only the launcher checks DSP readiness. Live control must never start an unapproved session.
+    if (!strcmp(key, "DM_VK_FSR4_NPU") || !strcmp(key, "DM_LSFG_NPU") || !strcmp(key, "DM_FG_ENGINE")) {
+        VLOG("ctl: %s requires an accelerator check at game start", key);
+        return;
+    }
     if (!*key || strlen(key) >= sizeof g_pend[0].key || strlen(val) >= sizeof g_pend[0].val) { VLOG("ctl: env %s: key or value too long", key); return; }
     if (!strncmp(key, "DM_VK_", 6) && sw_find(key) < 0) VLOG("ctl: env %s: warning: no such switch (not in vka_switches.h): nothing reads it, a typo?", key);
     pthread_mutex_lock(&g_emu);

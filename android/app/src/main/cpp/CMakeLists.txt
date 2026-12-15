@@ -21,6 +21,12 @@ foreach(g generic ${games})
   target_link_libraries(nxlaunch_${g} PRIVATE nxhost_${g} android log)
 endforeach()
 
+# Independent of game profiles so the launcher can test the installed drivers.
+add_library(nxaccelerator SHARED npu_device.c)
+target_include_directories(nxaccelerator PRIVATE ${NX_REPO_ROOT}/dm/host/android)
+target_compile_options(nxaccelerator PRIVATE -Wall -Wextra)
+target_link_libraries(nxaccelerator PRIVATE neuralnetworks dl)
+
 add_library(nximport_zstd SHARED nsp_zstd.c)
 target_include_directories(nximport_zstd PRIVATE ${NX_REPO_ROOT}/dm/third_party/zstd-zbic/lib)
 target_link_libraries(nximport_zstd PRIVATE zstddec)

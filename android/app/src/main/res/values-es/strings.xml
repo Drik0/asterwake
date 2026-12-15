@@ -787,6 +787,7 @@
         <item>FSR 1 (nítido, rápido; demasiado brillante en el controlador de Qualcomm en algunos juegos)</item>
         <item>Nativo (el más nítido, el más lento)</item>
         <item>SGSR 1 (nítido, rápido, una pasada)</item>
+        <item>FSR 4.1 Lite</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>Desactivado</item>
@@ -800,6 +801,7 @@
         <item>FSR 1 (nítido, rápido)</item>
         <item>Bilineal (el más rápido, el más suave)</item>
         <item>FSR 3.1 (nítido, estable)</item>
+        <item>FSR 4.1 Lite</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>Vecino más cercano</item>
@@ -1660,5 +1662,46 @@
     <string name="nx_build_ids">Para jugar desde un archivo NX se necesita un paquete preparado con un ID de compilación para cada módulo. Vuelve a preparar el juego si es necesario.</string>
     <string name="nx_read_failed">No se ha podido usar este archivo NX. %1$s</string>
     <string name="nx_file_missing">No se ha podido abrir el archivo NX.</string>
+    <string name="npu_gpu">GPU</string>
+    <string name="npu_fsr">FSR 4.1 Lite</string>
     <string name="game_fg_unavailable">FG no disponible</string>
+    <string name="npu_motion">Estimación de movimiento de LSFG</string>
+    <string name="npu_dsp">Hexagon DSP</string>
+    <string name="npu_kit">Apps auxiliares</string>
+    <string name="npu_auto">NPU · Auto</string>
+    <string name="npu_burst">NPU · Burst</string>
+    <string name="npu_motion_note">Experimental. Requiere el modo Rendimiento y tu archivo Lossless.dll. Los fotogramas adicionales pueden suavizar el movimiento y ralentizar el juego.</string>
+    <string name="npu_kit_note">Abre la aplicación elegida una vez por reinicio para todos los juegos. Puede solicitar confirmación.</string>
+    <string name="npu_first">Antes del primer juego</string>
+    <string name="npu_refused">Si se deniega la sesión DSP</string>
+    <string name="npu_kit_auto">Abre Thor NPU Kit verificado cuando hace falta. Confirma la activación en el Kit después de reiniciar.</string>
+    <string name="npu_missing">Asterwake no puede verificar esta copia de %1$s. Descarga la versión oficial 0.10.0 o posterior de GitHub.</string>
+    <string name="npu_confirm">Android oculta el estado del DSP. Confirma solo si el dispositivo indica «NPU on» desde el último reinicio. Un error puede reiniciar el dispositivo.</string>
+    <string name="npu_stopped">El DSP está detenido.</string>
+    <string name="npu_local">Solo Asterwake</string>
+    <string name="npu_other">Otra app…</string>
+    <string name="npu_trusted">Elige una app de NPU de confianza</string>
+    <string name="npu_get">Obtener Kit</string>
+    <string name="npu_open">Abrir Kit</string>
+    <string name="npu_absent">Falta configurar la NPU\n\nPara este dispositivo, instala %1$s 0.10.0 o posterior desde GitHub. La app es opcional.</string>
+    <string name="npu_switch">%1$s está instalado. Ejecuta la comprobación y pulsa «Switch on». Confirma en Asterwake solo cuando el Kit muestre «NPU on».</string>
+    <string name="npu_warning">Guarda la partida primero. Activar la NPU puede reiniciar el dispositivo.</string>
+    <string name="npu_graphics">Se cargó la biblioteca DSP de Qualcomm. El juego aún debe verificar el acceso.</string>
+    <string name="npu_picture_check">Elige una función en %1$s. Para la generación de fotogramas, comprueba el procesamiento del movimiento en el panel del juego.</string>
+    <string name="npu_enable">Usar la NPU para este juego</string>
+    <string name="npu_enable_note">Al iniciar, Asterwake solicita acceso a la NPU para tareas compatibles. Al desactivar se conservan los ajustes.</string>
+    <string name="npu_test">Configurar y probar la NPU</string>
+    <string name="npu_builtin">Asterwake usa directamente los aceleradores disponibles. Comprueba la compatibilidad o elige una app auxiliar para todos los juegos.</string>
+    <string name="npu_result">Controladores NNAPI que superaron la prueba de suma — %1$d de %2$d</string>
+    <string name="npu_test_failed">Asterwake no pudo comprobar los controladores de aceleración de Android.</string>
+    <string name="npu_no_driver">No se encontró un controlador NNAPI dedicado. Otros entornos podrían funcionar.</string>
+    <string name="npu_test_guard">Android no confirma que la NPU esté activa. Pruebas en pausa. Elige una app compatible o sigue jugando con CPU y GPU.</string>
+    <string name="npu_included">Asterwake incluye %1$s 0.10.0 como app independiente. Si se solicita, permite instalar desde Asterwake y confirma en Android. Puedes revocar el permiso después.</string>
+    <string name="npu_risk">El Kit requiere acceso root y menor protección del sistema. Continúa solo si pasa Check. Tras la activación, ejecuta Self-test y Check QNN.</string>
+    <string name="npu_support_note">Instala la compatibilidad opcional con NPU (%1$s) una vez para todos los juegos. Puedes seguir jugando con la GPU.</string>
+    <string name="npu_support_invalid">No se pudo verificar Asterwake NPU. Puedes seguir jugando con la GPU.</string>
+    <string name="npu_install_failed">La instalación no se completó. Reintenta o cierra la configuración.</string>
+    <string name="npu_return">Activa la NPU en la app auxiliar y vuelve para verificar el acceso.</string>
+    <string name="npu_open_helper">Abrir app auxiliar</string>
+    <string name="npu_manual">Ya la activé manualmente…</string>
 </resources>

@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.asterwake.support" android:versionCode="2" android:versionName="2">
+    <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36"/>
+    <permission android:name="dev.asterwake.support.CONNECT" android:protectionLevel="signature"/>
+    <application android:label="Asterwake NPU" android:allowBackup="false" android:extractNativeLibs="true">
+        <uses-native-library android:name="libcdsprpc.so" android:required="false"/>
+        <service android:name=".Engine" android:exported="true" android:permission="dev.asterwake.support.CONNECT"/>
+    </application>
+</manifest>

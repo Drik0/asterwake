@@ -75,6 +75,7 @@ DM_ENV_FILE_KEYS	internal	Input			text			both						Mac or iOS only
 DM_ENV_LAUNCH_KEYS	internal	Input			text			both						Mac or iOS only	
 DM_FASTBOOT	developer	Game			text			both							
 DM_FD_LOG	developer	Diagnostics			text			both							
+DM_FG_ENGINE	internal	Performance			text			both						Selected by the launcher	
 DM_FIXED_TIME	developer	Game			text			both							
 DM_FONT_DIR	developer	Diagnostics			text			both							
 DM_FORCE_STRICT	developer	Diagnostics			text			both							
@@ -97,6 +98,8 @@ DM_FPS_TARGET	advanced	Performance	Frame rate cap		toggle			game		Game settings 
 DM_FS	developer	Diagnostics			text			both							
 DM_FSLOG	developer	Diagnostics			text			both							
 DM_FSLOG_HASH	developer	Diagnostics			text			both							
+DM_FSR4_DIR	internal	Graphics			text			both						set by the launcher	
+DM_FSR4_NPU_UNAVAILABLE	internal	Graphics			text			both						set by the launcher	
 DM_FULLSCREEN	internal	Game			text			both						Mac or iOS only	
 DM_GAME	developer	Game			text			both							
 DM_GAMES_DIR	developer	Diagnostics			text			both							
@@ -154,6 +157,9 @@ DM_LSFG_GEN_PREWAIT	developer	Performance			text			both
 DM_LSFG_GPUTIME	developer	Diagnostics			text			both							
 DM_LSFG_MIN_FPS	advanced	Performance	Frame generation floor	generated frames look bad when the game runs slowly (raise it); 0 always generates	number	0..120 fps|0,30,45,60	30 fps	game							
 DM_LSFG_MULT	developer	Performance			text			both							
+DM_LSFG_NPU	developer	Performance			text			both							
+DM_LSFG_NPU_ASYNC	internal	Performance			text			both						Experimental Hexagon motion scheduling	
+DM_LSFG_NPU_SHARED	internal	Performance			text			both						Experimental Hexagon motion scheduling	
 DM_LSFG_PACE_GAME	developer	Performance			text			both							
 DM_LSFG_PCACHE	developer	Diagnostics			text			both							
 DM_LSFG_QUALITY	developer	Performance			text			both							
@@ -590,6 +596,21 @@ DM_VK_FSR3_OUT_W	developer	Graphics			text			both
 DM_VK_FSR3_RESET	developer	Diagnostics			text			both							
 DM_VK_FSR3_SHARP	developer	Graphics			text			both							
 DM_VK_FSR3_WAVE	developer	Diagnostics			text		1 (quad shuffles) with Turnip, 0 with other drivers	both							
+DM_VK_FSR4_720	developer	Graphics			text			both							
+DM_VK_FSR4_AHB	developer	Graphics			text			both							
+DM_VK_FSR4_ASYNC	developer	Graphics			text			both							
+DM_VK_FSR4_FG_LOG	internal	Performance			text			both						Experimental frame generation	
+DM_VK_FSR4_JX	developer	Diagnostics			text			both							
+DM_VK_FSR4_JY	developer	Diagnostics			text			both							
+DM_VK_FSR4_MX	developer	Diagnostics			text			both							
+DM_VK_FSR4_MY	developer	Diagnostics			text			both							
+DM_VK_FSR4_NODISP	developer	Diagnostics			text			both							
+DM_VK_FSR4_NPU	developer	Graphics			text			both							
+DM_VK_FSR4_ONLY	developer	Diagnostics			text			both							
+DM_VK_FSR4_PASSES	developer	Diagnostics			text			both							
+DM_VK_FSR4_POWER	developer	Graphics			text			both							
+DM_VK_FSR4_RCAS	developer	Diagnostics			text			both							
+DM_VK_FSR4_SHARP	developer	Diagnostics			text			both							
 DM_VK_FSR_SHARP	developer	Graphics			text			both							
 DM_VK_FS_NAN_ZERO	developer	Graphics			text			both							
 DM_VK_GATE_AFTER_PRESENT	developer	Performance			text			both							
