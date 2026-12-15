@@ -86,10 +86,15 @@ static void battery_to_runtime(void) {
     if (percent >= 0) nxhost_companion_battery(percent, state == SDL_POWERSTATE_CHARGING || state == SDL_POWERSTATE_CHARGED);
 }
 
-// The newest page onto the panel, when there is a new one. page, pw, ph: the buffer the page is copied into, made again when the page's size changes
+// The newest page onto the panel, when there is a new one, and black when the runtime has cleared its page. page, pw, ph: the buffer the page is copied into, made again when the page's size changes
 static int show_page(uint8_t **page, int *pw, int *ph, uint32_t *pic) {
     uint64_t size = nxhost_companion_frame_size();
     int w = (int)(size >> 32), h = (int)(uint32_t)size, refresh = 0, changed = 0;
+    if ((w <= 0 || h <= 0) && *page) {   // the runtime cleared its page (clear_ui): the panel goes black, as CompanionPage drops its bitmap
+        free(*page); *page = NULL; *pw = *ph = 0;
+        memset(pic, 0, (size_t)g_up_w * g_up_h * 4);
+        changed = 1;
+    }
     if (w > 0 && h > 0 && (w != *pw || h != *ph)) {
         uint8_t *p = realloc(*page, (size_t)w * h * 4);
         if (p) { *page = p; *pw = w; *ph = h; refresh = 1; }   // a new buffer holds nothing yet: the frame there is, again

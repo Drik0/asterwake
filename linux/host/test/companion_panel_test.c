@@ -1,6 +1,7 @@
 // companion_panel.c against a panel in memory (NX_COMPANION_PANEL_TEST) and stand-ins of the host's companion functions (dm/host/companion.h): the package is
 // opened with the panel's upright size once the host stops answering "not yet", the runtime is ticked and told at the end that the page is not shown, the page
-// goes on the panel turned by its orientation, and a page of another shape is fitted and centred with black around it.
+// goes on the panel turned by its orientation, a page the runtime clears leaves the panel black and a later page is drawn, and a page of another shape is
+// fitted and centred with black around it.
 // Run by dm/tools/tests/test_linux_companion_panel.py: companion_panel_test <png path>
 #include "companion_panel.h"
 #include "companion.h"
@@ -33,15 +34,26 @@ void nxhost_companion_tick(void) { CHECK(g_open_asks >= 3, "the runtime was tick
 void nxhost_companion_present(int shown) { if (!shown) g_present_off++; }
 void nxhost_companion_touch(int finger, int x, int y, int down) { (void)finger; (void)x; (void)y; (void)down; }
 void nxhost_companion_battery(int percent, int charging) { (void)percent; (void)charging; }
-uint64_t nxhost_companion_frame_size(void) { return (uint64_t)PAGE_W << 32 | PAGE_H; }
-// the page: a red left half, a green right half, a blue 10x10 square at its top left corner (R, G, B, A bytes)
+// What the runtime publishes, by the number of the page poll: one page that stays (PAGE_STAYS), a page that is cleared after its first poll (PAGE_CLEARED),
+// or a page, a clear, then a second page that is blue all over (PAGE_CLEARED_THEN_NEW)
+enum { PAGE_STAYS, PAGE_CLEARED, PAGE_CLEARED_THEN_NEW };
+static int g_script, g_polls, g_published;   // g_published: the page there is (0 none, 1 the first, 2 the second), g_fresh: not copied yet
+static int g_fresh;
+uint64_t nxhost_companion_frame_size(void) {
+    int poll = g_polls++, page = 1;
+    if (g_script != PAGE_STAYS && poll >= 1) page = 0;
+    if (g_script == PAGE_CLEARED_THEN_NEW && poll >= 3) page = 2;
+    if (page != g_published) { g_published = page; g_fresh = page != 0; }
+    return page ? (uint64_t)PAGE_W << 32 | PAGE_H : 0;
+}
+// the first page: a red left half, a green right half, a blue 10x10 square at its top left corner (R, G, B, A bytes)
 int nxhost_companion_frame(void *out, size_t bytes, int w, int h, int refresh) {
-    (void)refresh;
-    if (bytes < (size_t)w * h * 4 || g_frames_given++) return 0;   // one frame, then nothing new
+    if (bytes < (size_t)w * h * 4 || !g_published || !(g_fresh || refresh)) return 0;
+    g_fresh = 0; g_frames_given++;
     uint8_t *p = out;
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
         uint8_t *q = p + ((size_t)y * w + x) * 4;
-        int blue = x < 10 && y < 10, left = x < w / 2;
+        int blue = g_published == 2 || (x < 10 && y < 10), left = x < w / 2;
         q[0] = blue ? 0 : left ? 255 : 0; q[1] = blue ? 0 : left ? 0 : 255; q[2] = blue ? 255 : 0; q[3] = 255;
     }
     return 1;
@@ -49,24 +61,52 @@ int nxhost_companion_frame(void *out, size_t bytes, int w, int h, int refresh) {
 
 static unsigned rgb(const uint8_t *png, int w, int x, int y) { const uint8_t *q = png + ((size_t)y * w + x) * 4; return (unsigned)q[0] << 16 | q[1] << 8 | q[2]; }
 
-// The lease, the page and the panel: the upright page's point (u, v) is on the panel at (PANEL_W - 1 - v, u) for Right Side Up
-static void test_run(const char *png_path) {
+// The panel after a run of the script, as its PNG (the caller frees it)
+static uint8_t *run_script(int script, const char *png_path, int *shown) {
     char spec[300]; snprintf(spec, sizeof spec, "%dx%d,270,%s", PANEL_W, PANEL_H, png_path);
     setenv("NX_COMPANION_PANEL_TEST", spec, 1);
-    int shown = companion_panel_run("package", TICKS);
+    g_script = script; g_open_asks = g_ticks = g_present_off = g_frames_given = g_polls = g_published = g_fresh = 0;
+    *shown = companion_panel_run("package", TICKS);
+    int w, h, n;
+    uint8_t *png = stbi_load(png_path, &w, &h, &n, 4);
+    CHECK(png && w == PANEL_W && h == PANEL_H, "the panel's PNG: %dx%d", png ? w : 0, png ? h : 0);
+    return png;
+}
+
+// The lease, the page and the panel: the upright page's point (u, v) is on the panel at (PANEL_W - 1 - v, u) for Right Side Up
+static void test_run(const char *png_path) {
+    int shown;
+    uint8_t *png = run_script(PAGE_STAYS, png_path, &shown);
     CHECK(shown == 1, "frames shown: %d, wanted 1", shown);
     CHECK(g_open_w == PAGE_W && g_open_h == PAGE_H, "the package was opened for a %dx%d panel, wanted the upright %dx%d", g_open_w, g_open_h, PAGE_W, PAGE_H);
     CHECK(g_open_title == strtoull(DM_GAME_ID, NULL, 16), "the package was opened for title %016llx, wanted " DM_GAME_ID, (unsigned long long)g_open_title);
     CHECK(g_ticks == TICKS, "ticks: %d, wanted %d", g_ticks, TICKS);
     CHECK(g_present_off == 1, "the runtime was told %d times that the page is not shown, wanted 1", g_present_off);
-    int w, h, n;
-    uint8_t *png = stbi_load(png_path, &w, &h, &n, 4);
-    CHECK(png && w == PANEL_W && h == PANEL_H, "the panel's PNG: %dx%d", png ? w : 0, png ? h : 0);
     if (!png) return;
+    int w = PANEL_W;
     CHECK(rgb(png, w, PANEL_W - 1 - 5, 5) == 0x0000ff, "the page's top left corner (blue) at panel %d,5: %06x", PANEL_W - 1 - 5, rgb(png, w, PANEL_W - 1 - 5, 5));
     CHECK(rgb(png, w, PANEL_W - 1 - 500, 300) == 0xff0000, "the page's left half (red) at panel %d,300: %06x", PANEL_W - 1 - 500, rgb(png, w, PANEL_W - 1 - 500, 300));
     CHECK(rgb(png, w, PANEL_W - 1 - 500, 900) == 0x00ff00, "the page's right half (green) at panel %d,900: %06x", PANEL_W - 1 - 500, rgb(png, w, PANEL_W - 1 - 500, 900));
     stbi_image_free(png);
+}
+
+// A page the runtime clears leaves the panel black, not the old page; a page published after the clear is drawn
+static void test_clear(const char *png_path) {
+    int shown;
+    uint8_t *png = run_script(PAGE_CLEARED, png_path, &shown);
+    CHECK(shown == 2, "a page and its clear: %d changes of the panel, wanted 2", shown);
+    if (png) {
+        CHECK(rgb(png, PANEL_W, PANEL_W - 1 - 500, 300) == 0 && rgb(png, PANEL_W, PANEL_W - 1 - 500, 900) == 0 && rgb(png, PANEL_W, PANEL_W - 1 - 5, 5) == 0,
+              "the cleared page is still on the panel: %06x, %06x", rgb(png, PANEL_W, PANEL_W - 1 - 500, 300), rgb(png, PANEL_W, PANEL_W - 1 - 500, 900));
+        stbi_image_free(png);
+    }
+    png = run_script(PAGE_CLEARED_THEN_NEW, png_path, &shown);
+    CHECK(shown == 3, "a page, its clear and a new page: %d changes of the panel, wanted 3", shown);
+    if (png) {
+        CHECK(rgb(png, PANEL_W, PANEL_W - 1 - 500, 300) == 0x0000ff && rgb(png, PANEL_W, PANEL_W - 1 - 500, 900) == 0x0000ff,
+              "the page published after the clear (blue) is not on the panel: %06x, %06x", rgb(png, PANEL_W, PANEL_W - 1 - 500, 300), rgb(png, PANEL_W, PANEL_W - 1 - 500, 900));
+        stbi_image_free(png);
+    }
 }
 
 // A page of another shape: fitted to the picture's width or height, centred, black around it
@@ -85,6 +125,7 @@ int main(int argc, char **argv) {
     if (argc < 2) { fprintf(stderr, "usage: companion_panel_test <png path>\n"); return 2; }
     test_fit();
     test_run(argv[1]);
+    test_clear(argv[1]);
     if (failures) { fprintf(stderr, "%d failed\n", failures); return 1; }
     printf("companion_panel: ok\n");
     return 0;
