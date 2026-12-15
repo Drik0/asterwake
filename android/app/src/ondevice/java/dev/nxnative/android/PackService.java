@@ -175,7 +175,7 @@ public final class PackService extends Service {
         } finally {
             // Keep the progress dialog on top through startForeground, including refusal and stale-job paths.
             if (intent != null && intent.hasExtra(EXTRA_RESUME_REPLY)) {
-                android.os.ResultReceiver reply = intent.getParcelableExtra(EXTRA_RESUME_REPLY, android.os.ResultReceiver.class);
+                android.os.ResultReceiver reply = replyReceiver(intent, EXTRA_RESUME_REPLY);
                 if (reply != null) reply.send(0, null);
             }
         }
@@ -243,7 +243,7 @@ public final class PackService extends Service {
         }
         if (worker != null) {
             if (ACTION_GPU_RECHECK.equals(action)) {
-                android.os.ResultReceiver reply = recheckReply(intent);
+                android.os.ResultReceiver reply = replyReceiver(intent, EXTRA_RECHECK_REPLY);
                 if (reply != null) reply.send(0, null);
             }
             startForeground(job);
@@ -260,7 +260,7 @@ public final class PackService extends Service {
         // chain, in a pack whose library was kept for this one (a known transition or a sampled keep), is settled by that library; whatever the start was for goes on
         if (j != null) settleKept(j);
         boolean receiptOnly = ACTION_GPU_RECHECK.equals(action);
-        android.os.ResultReceiver reply = receiptOnly ? recheckReply(intent) : null;
+        android.os.ResultReceiver reply = receiptOnly ? replyReceiver(intent, EXTRA_RECHECK_REPLY) : null;
         // A queued home tile can be stale by the time the service receives it.
         boolean go = receiptOnly ? acceptGpuRecheck(j) && waiting.isEmpty() : j != null && (recovering
                 ? recoverable(j, remembered != null)
@@ -307,9 +307,9 @@ public final class PackService extends Service {
         return restartWithQueue();
     }
 
-    private android.os.ResultReceiver recheckReply(Intent intent) {
-        return android.os.Build.VERSION.SDK_INT >= 33 ? intent.getParcelableExtra(EXTRA_RECHECK_REPLY, android.os.ResultReceiver.class)
-                : (android.os.ResultReceiver) intent.getParcelableExtra(EXTRA_RECHECK_REPLY);
+    private static android.os.ResultReceiver replyReceiver(Intent intent, String key) {
+        return android.os.Build.VERSION.SDK_INT >= 33 ? intent.getParcelableExtra(key, android.os.ResultReceiver.class)
+                : (android.os.ResultReceiver) intent.getParcelableExtra(key);
     }
 
     private static boolean recoverable(Job j, boolean remembered) {
