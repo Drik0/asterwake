@@ -2,7 +2,8 @@
 // opened with the panel's upright size once the host stops answering "not yet", the runtime is ticked and told at the end that the page is not shown, the page
 // goes on the panel turned by its orientation, a page the runtime clears leaves the panel black and a later page is drawn, and a page of another shape is
 // fitted and centred with black around it. Touches that wait reach the runtime one press or release a tick, at the page's pixels;
-// a long drag keeps its press, its last position and its release, and the tap after it arrives whole; of more taps than can wait, whole taps arrive.
+// a long drag keeps its press, its last position and its release, and the tap after it arrives whole; of more taps than can wait, whole taps arrive; a lifted finger
+// that was up already (the touchscreen going away) is not kept, with every slot taken or not.
 // Run by dm/tools/tests/test_linux_companion_panel.py: companion_panel_test <png path>
 #include "companion_panel.h"
 #include "companion.h"
@@ -175,6 +176,38 @@ static void test_too_many_taps(const char *png_path) {
         CHECK(g_touches[i].down == (i % 2 == 0), "200 taps waiting, touch %d is %s", i, g_touches[i].down ? "a press after a press" : "a release after a release");
 }
 
+// The touchscreen going away with every slot taken: its thread lifts the finger although it is up already, and that release must not be kept (there is
+// no slot for it). 63 taps and 22 drags of a press, a position and a release are 192 changes, every slot; the runtime gets them all and nothing more
+static void test_disconnect_full(const char *png_path) {
+    enum { TAPS = 63, DRAGS = 22, CHANGES = 2 * TAPS + 3 * DRAGS, GIVEN = 2 * TAPS + 3 * DRAGS, RUN_TICKS = 2 * (TAPS + DRAGS) };
+    const struct dsl_touch_point down = {true, 0.5f, 0.5f}, moved = {true, 0.5f, 0.75f}, up = {false, 0.5f, 0.75f};
+    for (int i = 0; i < TAPS; i++) { companion_panel_on_touch(&down, NULL); companion_panel_on_touch(&up, NULL); }
+    for (int i = 0; i < DRAGS; i++) { companion_panel_on_touch(&down, NULL); companion_panel_on_touch(&moved, NULL); companion_panel_on_touch(&up, NULL); }
+    for (int i = 0; i < 3; i++) companion_panel_on_touch(&(struct dsl_touch_point){0}, NULL);   // the device is gone: a lifted finger, again and again
+    g_touch_count = 0;
+    char spec[300]; snprintf(spec, sizeof spec, "%dx%d,270,%s", PANEL_W, PANEL_H, png_path);
+    setenv("NX_COMPANION_PANEL_TEST", spec, 1);
+    g_script = PAGE_STAYS; g_open_asks = g_ticks = g_present_off = g_frames_given = g_polls = g_published = g_fresh = 0;
+    companion_panel_run("package", RUN_TICKS + 4);
+    CHECK(CHANGES == 192, "the test's changes are %d, not the queue's 192 slots", CHANGES);
+    CHECK(g_touch_count == GIVEN, "a full queue and a disconnect: %d touches given to the runtime, wanted %d", g_touch_count, GIVEN);
+    int ups = 0, bad = 0;
+    for (int i = 0, was_down = 0; i < g_touch_count; was_down = g_touches[i++].down)
+        if (!g_touches[i].down) { ups++; if (!was_down) bad++; }
+    CHECK(ups == TAPS + DRAGS && bad == 0, "a full queue and a disconnect: %d releases (%d of a finger that was up), wanted %d and 0", ups, bad, TAPS + DRAGS);
+}
+
+// The touchscreen going away while the finger is down: the thread's lifted finger is the touch's one release, and a second one changes nothing
+static void test_disconnect_held(const char *png_path) {
+    companion_panel_on_touch(&(struct dsl_touch_point){true, 0.5f, 0.5f}, NULL);
+    companion_panel_on_touch(&(struct dsl_touch_point){0}, NULL);
+    companion_panel_on_touch(&(struct dsl_touch_point){0}, NULL);
+    g_touch_count = 0;
+    int shown;
+    stbi_image_free(run_script(PAGE_STAYS, png_path, &shown));
+    CHECK(g_touch_count == 2 && g_touches[0].down && !g_touches[1].down, "a disconnect with the finger down: %d touches given to the runtime, wanted a press and one release", g_touch_count);
+}
+
 // A page of another shape: fitted to the picture's width or height, centred, black around it
 static void test_fit(void) {
     int w = 100, h = 100, pw = 300, ph = 200;
@@ -193,6 +226,8 @@ int main(int argc, char **argv) {
     test_run(argv[1]);
     test_clear(argv[1]);
     test_drag_then_tap(argv[1]);
+    test_disconnect_full(argv[1]);
+    test_disconnect_held(argv[1]);
     test_too_many_taps(argv[1]);
     test_touch(argv[1]);   // (last: it leaves the finger down)
     if (failures) { fprintf(stderr, "%d failed\n", failures); return 1; }

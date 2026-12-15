@@ -39,6 +39,9 @@ static struct { pthread_mutex_t mu; struct touch_change q[TOUCH_QUEUE]; int n; b
 void companion_panel_on_touch(const struct dsl_touch_point *point, void *data) {
     (void)data;
     pthread_mutex_lock(&g_touch.mu);
+    // a release of a finger that is up changes nothing: the touchscreen's thread lifts the finger when the device goes away, whether it was down or not,
+    // and no room was kept for such a change
+    if (!point->down && !g_touch.down) { pthread_mutex_unlock(&g_touch.mu); return; }
     bool press = point->down && !g_touch.down, move = point->down && !press;
     g_touch.down = point->down;
     if (press) g_touch.left_out = g_touch.n > TOUCH_QUEUE - TOUCH_CHANGES;

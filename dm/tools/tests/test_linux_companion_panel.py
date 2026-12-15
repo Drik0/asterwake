@@ -4,7 +4,8 @@ opened for the panel's upright size and the game's title once the host stops ans
 page is not shown, the page is on the panel turned by its orientation (the AYN Thor's bottom panel, 1080x1240, Right Side Up), a page the runtime
 clears leaves the panel black and a later page is drawn, a page of another shape is fitted and centred with black around it, and touches that wait
 reach the runtime one press or release a tick at the page's pixels. A drag of 62 positions that waits keeps its press, its last position and its
-release, and the tap after it arrives whole. Of more taps than can wait, whole taps arrive. Skipped where there is no Linux, no cc, or no libdrm, wayland-client and SDL3 for pkg-config."""
+release, and the tap after it arrives whole. Of more taps than can wait, whole taps arrive. The touchscreen going away gives one release when the finger was
+down and none when it was up, also with every slot of the queue taken. Skipped where there is no Linux, no cc, or no libdrm, wayland-client and SDL3 for pkg-config."""
 import os
 import shutil
 import subprocess
