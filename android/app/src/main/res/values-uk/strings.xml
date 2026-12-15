@@ -194,13 +194,22 @@
     </string-array>
     <string name="lower_screen_waiting">Очікування кадрів…</string>
     <string name="lower_screen_stale">Дані про кадри недоступні</string>
-    <string name="lower_screen_rates">Гра: %1$.1f fps · На екрані: %2$.1f fps</string>
-    <string name="lower_screen_times">Час кадру: %1$s · GPU: %2$s</string>
+    <string name="lower_screen_game_fps">FPS гри</string>
+    <string name="lower_screen_presented">На екрані</string>
+    <string name="lower_screen_fps">%1$s кадр/с</string>
+    <string name="lower_screen_frame">Час кадру</string>
+    <string name="lower_screen_gpu">Час GPU</string>
+    <string name="lower_screen_history">За 60 с</string>
+    <string name="lower_screen_cpu">ЦП гри</string>
+    <string name="lower_screen_cap">Ліміт ЦП</string>
+    <string name="lower_screen_soc">SoC</string>
+    <string name="lower_screen_fg_on">FG увімк.</string>
+    <string name="lower_screen_fg_off">FG вимк.</string>
+    <string name="lower_screen_fg_idle">FG очікує</string>
+    <string name="lower_screen_fg_unavailable">FG —</string>
     <string name="lower_screen_ms">%1$.1f мс</string>
     <string name="lower_screen_graph">Час кадру · Останні 60 с · Лінія на рівні 33 мс</string>
-    <string name="lower_screen_device">SoC: %1$s · Навантаження гри на CPU: %2$s · Батарея: %3$s</string>
     <string name="lower_screen_celsius">%1$d °C</string>
-    <string name="lower_screen_cpu_cap">Обмеження частоти CPU: %1$s</string>
     <string name="lower_screen_driver">Драйвер GPU: %1$s</string>
     <string name="lower_screen_hold">Утримуйте, щоб відкрити застосунок</string>
     <string name="lower_screen_unknown">—</string>
@@ -310,7 +319,7 @@
     <string name="game_cover_could_not_be_read">Не вдалося прочитати це зображення.</string>
     <string name="game_gpu_driver_takes_effect_at">Драйвер GPU (набуде чинності з наступного запуску гри)</string>
     <string name="game_gpu_timing">Вимірювання часу GPU</string>
-    <string name="game_hidden_layers_off">Вимкнути приховані шари</string>
+    <string name="game_hidden_layers_off">Пропускати приховані шари</string>
     <string name="game_hide_advanced">Сховати розширені</string>
     <string name="game_hold_60_fps">Утримувати 60 fps</string>
     <string name="game_hold_60_fps_never_drop">Утримувати 60 fps: ніколи не скидати до 30, без затримки кадрів</string>
@@ -435,7 +444,7 @@
     <string name="game_window">Вікно</string>
     <string name="game_with_the_device_save">, зі збереженням на пристрої</string>
     <string name="game_xbox_button_labels">Позначення кнопок Xbox</string>
-    <string name="game_your_own_values_stay_change">Ваші власні значення зберігаються: змініть будь-який параметр нижче.</string>
+    <string name="game_custom_summary">Зміни стосуються лише цієї гри.</string>
     <string name="prepare_build_shaders">Зібрати шейдери</string>
     <string name="prepare_copy_and_use">Скопіювати та використати</string>
     <string name="prepare_copy_the_save">Скопіювати збереження?</string>
@@ -827,7 +836,7 @@
     <string name="err_not_copied">Не скопійовано: %1$s. Жодної частини копії не збережено.</string>
     <string name="game_show_overlay">Показувати оверлей поверх гри</string>
     <string name="game_default_value">За замовчуванням (%1$s)</string>
-    <string name="game_recommended_puts_them_back">«Рекомендовані» поверне їх назад.</string>
+    <string name="game_recommended_summary">Налаштування підібрано для цієї гри й пристрою.</string>
     <string name="prepare_old_pack_folder_kept">Обрану раніше папку паку (%1$s) залишено без змін; тепер гра використовує цю.</string>
     <string name="game_environment_lines">Рядки оточення: %1$s</string>
     <plurals name="game_n_lines">
@@ -1492,8 +1501,8 @@
     <string name="game_fast_fp16_shader_math">Швидка математика шейдерів FP16</string>
     <string name="game_fp16_on_turnip_faster">16-бітна половинна точність на Turnip: швидші шейдери, менше тепла</string>
     <string name="thor_preparing_driver">Підготовка графічного драйвера…</string>
-    <string name="thor_quiet_screen">Затемнити нижній екран</string>
-    <string name="thor_quiet_detail">Під час гри нижній екран залишається чорним.</string>
+    <string name="thor_quiet_screen">Використовувати нижній екран</string>
+    <string name="thor_quiet_detail">Показувати статистику, обкладинку або чорний екран залежно від налаштувань.</string>
     <string name="thor_lower_screen_default">Показувати звичну програму на нижньому екрані.</string>
     <string name="building_pipelines">Створення конвеєрів · %1$s</string>
     <string name="building_libraries">Створення бібліотек шейдерів · %1$s</string>
@@ -1659,4 +1668,5 @@
     <string name="nx_build_ids">Для запуску з архіву NX потрібен підготовлений пакет з ідентифікатором збірки для кожного модуля. За потреби підготуйте гру ще раз.</string>
     <string name="nx_read_failed">Не вдалося використати цей архів NX. %1$s</string>
     <string name="nx_file_missing">Не вдалося відкрити архів NX.</string>
+    <string name="game_fg_unavailable">FG недоступна</string>
 </resources>

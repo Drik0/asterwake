@@ -209,13 +209,22 @@
     </string-array>
     <string name="lower_screen_waiting">Waiting for frames…</string>
     <string name="lower_screen_stale">Frame data unavailable</string>
-    <string name="lower_screen_rates">Game %1$.1f fps · Presented %2$.1f fps</string>
-    <string name="lower_screen_times">Frame %1$s · GPU %2$s</string>
+    <string name="lower_screen_game_fps">Game FPS</string>
+    <string name="lower_screen_presented">Presented</string>
+    <string name="lower_screen_fps">%1$s fps</string>
+    <string name="lower_screen_frame">Frame time</string>
+    <string name="lower_screen_gpu">GPU time</string>
+    <string name="lower_screen_history">Last 60 s</string>
+    <string name="lower_screen_cpu">Game CPU</string>
+    <string name="lower_screen_cap">CPU cap</string>
+    <string name="lower_screen_soc">SoC</string>
+    <string name="lower_screen_fg_on">FG on</string>
+    <string name="lower_screen_fg_off">FG off</string>
+    <string name="lower_screen_fg_idle">FG idle</string>
+    <string name="lower_screen_fg_unavailable">FG —</string>
     <string name="lower_screen_ms">%1$.1f ms</string>
     <string name="lower_screen_graph">Frame time · Last 60 s · Line at 33 ms</string>
-    <string name="lower_screen_device">SoC %1$s · Game CPU %2$s · Battery %3$s</string>
     <string name="lower_screen_celsius">%1$d °C</string>
-    <string name="lower_screen_cpu_cap">CPU clock cap %1$s</string>
     <string name="lower_screen_driver">GPU driver %1$s</string>
     <string name="lower_screen_unknown">—</string>
     <string name="lower_screen_hold">Hold to open an app</string>
@@ -325,7 +334,7 @@
     <string name="game_cover_could_not_be_read">That picture could not be read.</string>
     <string name="game_gpu_driver_takes_effect_at">GPU driver (takes effect at the next game start)</string>
     <string name="game_gpu_timing">GPU timing</string>
-    <string name="game_hidden_layers_off">Hidden layers off</string>
+    <string name="game_hidden_layers_off">Skip hidden layers</string>
     <string name="game_hide_advanced">Hide Advanced</string>
     <string name="game_hold_60_fps">Hold 60 fps</string>
     <string name="game_hold_60_fps_never_drop">Hold 60 fps: never drop to 30, no frame holds</string>
@@ -450,7 +459,7 @@
     <string name="game_window">Window</string>
     <string name="game_with_the_device_save">, with the device save</string>
     <string name="game_xbox_button_labels">Xbox button labels</string>
-    <string name="game_your_own_values_stay_change">Your own values stay: change any setting below.</string>
+    <string name="game_custom_summary">Your changes apply only to this game.</string>
 
     <!-- Prepare, packs, folders, the on-device preparation -->
     <string name="prepare_build_shaders">Build shaders</string>
@@ -896,7 +905,7 @@
     <string name="err_not_copied">Not copied: %1$s. Nothing of the copy is kept.</string>
     <string name="game_show_overlay">Show the overlay over the game</string>
     <string name="game_default_value">Default (%1$s)</string>
-    <string name="game_recommended_puts_them_back">Recommended puts them back.</string>
+    <string name="game_recommended_summary">Settings chosen for this game and device.</string>
     <string name="prepare_old_pack_folder_kept">The pack folder picked before (%1$s) is kept as it was; the game now uses this one.</string>
     <string name="game_environment_lines">Environment lines %1$s</string>
     <plurals name="game_n_lines">
@@ -1588,8 +1597,8 @@
     <string name="game_fp16_on_turnip_faster">16-bit half precision on Turnip: faster shader math, lower heat</string>
     <string name="game_fp16_default_precision">Default precision</string>
     <string name="thor_preparing_driver">Preparing the graphics driver…</string>
-    <string name="thor_quiet_screen">Quiet lower screen</string>
-    <string name="thor_quiet_detail">Keep the lower display quiet while the game is open.</string>
+    <string name="thor_quiet_screen">Use lower screen</string>
+    <string name="thor_quiet_detail">Show stats, cover art or a black screen, as set in Settings.</string>
     <string name="thor_lower_screen_default">Show the usual lower screen app.</string>
     <string name="building_pipelines">Building pipelines · %1$s</string>
     <string name="building_libraries">Building shader libraries · %1$s</string>
@@ -1727,4 +1736,6 @@
     <string name="companion_trust">This package contains native code that runs with the app’s access to files. Install it only if you trust its source.</string>
     <string name="companion_newer">This companion needs a newer version of the app.</string>
     <string name="companion_invalid">Could not install this companion. Check the package and available storage.</string>
+    <string name="game_fg_extra" translatable="false">FG +%1$d fps</string>
+    <string name="game_fg_unavailable">FG unavailable</string>
 </resources>

@@ -119,10 +119,11 @@ public final class RecommendJvmTest {
         List<Recommend.State> st = Arrays.asList(new Recommend.State("driver", "GPU driver", "b-turnip", false, "b-turnip"),
                 new Recommend.State("upscaler", "Upscaler", "fsr1", true, "sgsr1"), new Recommend.State("drs", "Dynamic resolution", "40", false, null));
         check(Recommend.logLine(st).equals("[nxlaunch] settings: GPU driver b-turnip (recommended), Upscaler fsr1 (yours), Dynamic resolution 40 (default)"), Recommend.logLine(st));
-        check(Recommend.line(st, (s, x) -> s.equals("driver") ? "Turnip V39" : "SGSR 1").equals("Turnip V39 · SGSR 1"), Recommend.line(st, (s, x) -> x));
-        check(Recommend.line(st.subList(2, 3), (s, x) -> x) == null, "nothing recommended: no card");
+        check(Recommend.hasRecommendations(st), "show the card with recommendations");
+        check(Recommend.hasRecommendations(st.subList(1, 2)), "keep the card when all recommendations were changed");
+        check(!Recommend.hasRecommendations(st.subList(2, 3)), "nothing recommended: no card");
         check(st.get(1).changed() && !st.get(0).changed() && st.get(1).source().equals("yours"), "a state");
-        check(Recommend.changedCount(st) == 1 && Recommend.changedLine(1).equals("You changed 1 of these.") && Recommend.changedLine(0) == null, "the card's changed line, none at 0");
+        check(Recommend.changedCount(st) == 1, "confirm before resetting a changed setting");
         check(Recommend.changedCount(st.subList(0, 1)) == 0, "nothing changed");
         check("Recommended".equals(Recommend.tag(st.get(0))) && "Changed".equals(Recommend.tag(st.get(1))) && Recommend.tag(st.get(2)) == null && Recommend.tag(null) == null,
               "the tags: Recommended, Changed, none without a recommendation");
@@ -145,8 +146,10 @@ public final class RecommendJvmTest {
         Map<String, String> thorTurnip = Map.of("gpu.vendor", "0x5143", "gpu.device", "0x43050a01", "driver.id", "18");
         Map<String, String> thorSettings = Recommend.values(oot, thorTurnip);
         check(thorSettings.entrySet().containsAll(Map.of("res_preset", "performance", "upscaler", "sgsr1", "fps_cap", "60", "vegetation", "on",
-                "keep_gpu_up", "on", "pso_async", "on", "predict_pipelines", "on").entrySet()), "Ocarina of Time on Thor with Turnip: " + thorSettings);
+                "hold60", "off", "skip_layers", "off", "keep_gpu_up", "on", "pso_async", "on", "predict_pipelines", "on").entrySet()), "Ocarina of Time on Thor with Turnip: " + thorSettings);
         check(Integer.valueOf(0).equals(Recommend.cap(thorSettings.get("fps_cap"), true)), "no host cap on Thor with Turnip");
+        check(Recommend.prefKeys(Recommend.HOLD60, false).equals(List.of("hold60")) &&
+                Recommend.prefKeys(Recommend.SKIP_LAYERS, false).equals(List.of("vk_skip_layers")), "reset frame hold and hidden layer choices");
         check(Recommend.prefKeys(Recommend.RAM_SAVER, false).equals(List.of("ram_saver_level", "ram_saver2")), "reset current and legacy RAM saver choices");
         check(Recommend.changedCount(List.of(Recommend.ramSaver(0, true, 2))) == 1, "a manual RAM saver change alone enables Use recommended");
         check(!Recommend.ramSaver(1, true, 1).changed() && !Recommend.ramSaver(2, false, 2).changed(), "matching and automatic RAM saver levels");

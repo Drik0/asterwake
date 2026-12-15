@@ -20,4 +20,5 @@
     <color name="bn_danger">#FFC2243F</color>        <!-- problems: the drone's eye red -->
     <color name="bn_danger_tint">#FFF9DCE2</color>
     <color name="bn_warn_tint">#FFFBE3B4</color>
+    <color name="panel_accent">#FFEE97FF</color>
 </resources>

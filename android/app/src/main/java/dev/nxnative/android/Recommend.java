@@ -250,7 +250,7 @@ final class Recommend {
             case KEEP_GPU_UP: return "Keep GPU clock up";
             case PSO_ASYNC: return "Background pipelines";
             case PREDICT_PIPELINES: return "Predict unseen pipelines";
-            case SKIP_LAYERS: return "Speedhack";
+            case SKIP_LAYERS: return "Skip hidden layers";
             default: return setting;
         }
     }
@@ -277,21 +277,15 @@ final class Recommend {
         return s.toString();
     }
 
-    /** The line of Game settings' "Recommended for this phone" card: each recommended value's short name (name: setting, value → "Performance", "Hold 60 off"), joined by " · "; null when nothing is recommended */
-    static String line(List<State> states, java.util.function.BiFunction<String, String, String> name) {
-        StringBuilder s = new StringBuilder();
-        for (State st : states) if (st.recommended != null) s.append(s.length() == 0 ? "" : " · ").append(name.apply(st.setting, st.recommended));
-        return s.length() == 0 ? null : s.toString();
+    static boolean hasRecommendations(List<State> states) {
+        for (State st : states) if (st.recommended != null) return true;
+        return false;
     }
 
-    /** How many recommended settings the player set to another value for this game (the card's "You changed N of these.") */
     static int changedCount(List<State> states) { int n = 0; for (State st : states) if (st.changed()) n++; return n; }
 
     /** Whether the card shows Custom: the player picked it (kept per game) or changed a recommended setting */
     static boolean showsCustom(boolean picked, int changed) { return picked || changed > 0; }
-
-    /** The card's muted line, null when nothing was changed (no line, no button) */
-    static String changedLine(int n) { return n <= 0 ? null : "You changed " + n + " of these."; }
 
     /** A row's tag: "Changed" (warning tint) where the player's value is not the recommended one, else "Recommended" (the value is the recommended one); none without a recommendation */
     static String tag(State st) { return st == null || st.recommended == null ? null : st.changed() ? Words.s("game_changed", "Changed") : Words.s("game_recommended", "Recommended"); }

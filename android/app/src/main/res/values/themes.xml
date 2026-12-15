@@ -33,4 +33,17 @@
         <item name="android:textStyle">bold</item>
         <item name="android:textSize">15sp</item>
     </style>
+    <!-- The in-game drawer is always dark. Keep the game's fullscreen window flags. -->
+    <style name="Theme.Asterwake.Game" parent="android:Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:colorAccent">@color/panel_accent</item>
+        <item name="android:colorControlActivated">@color/panel_accent</item>
+        <item name="android:alertDialogTheme">@style/Theme.Asterwake.GameDialog</item>
+    </style>
+    <style name="Theme.Asterwake.GameDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/panel_accent</item>
+        <item name="android:colorControlActivated">@color/panel_accent</item>
+        <item name="android:colorBackground">#FF221D2E</item>
+        <item name="android:textColorPrimary">#FFF3EEF8</item>
+        <item name="android:textColorSecondary">#FFB5ABC6</item>
+    </style>
 </resources>

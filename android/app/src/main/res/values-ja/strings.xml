@@ -194,13 +194,22 @@
     </string-array>
     <string name="lower_screen_waiting">フレームを待っています…</string>
     <string name="lower_screen_stale">フレームデータを取得できません</string>
-    <string name="lower_screen_rates">ゲーム %1$.1f fps · 表示 %2$.1f fps</string>
-    <string name="lower_screen_times">フレーム %1$s · GPU %2$s</string>
+    <string name="lower_screen_game_fps">ゲーム FPS</string>
+    <string name="lower_screen_presented">表示 FPS</string>
+    <string name="lower_screen_fps">%1$s fps</string>
+    <string name="lower_screen_frame">フレーム時間</string>
+    <string name="lower_screen_gpu">GPU 時間</string>
+    <string name="lower_screen_history">直近 60 秒</string>
+    <string name="lower_screen_cpu">ゲーム CPU</string>
+    <string name="lower_screen_cap">CPU 上限</string>
+    <string name="lower_screen_soc">SoC</string>
+    <string name="lower_screen_fg_on">FG 有効</string>
+    <string name="lower_screen_fg_off">FG 無効</string>
+    <string name="lower_screen_fg_idle">FG 待機中</string>
+    <string name="lower_screen_fg_unavailable">FG —</string>
     <string name="lower_screen_ms">%1$.1f ms</string>
     <string name="lower_screen_graph">フレーム時間 · 過去60秒 · 基準線 33 ms</string>
-    <string name="lower_screen_device">SoC %1$s · ゲームCPU %2$s · バッテリー %3$s</string>
     <string name="lower_screen_celsius">%1$d °C</string>
-    <string name="lower_screen_cpu_cap">CPUクロック上限 %1$s</string>
     <string name="lower_screen_driver">GPUドライバ %1$s</string>
     <string name="lower_screen_unknown">—</string>
     <string name="lower_screen_hold">長押しでアプリを開きます</string>
@@ -307,7 +316,7 @@
     <string name="game_cover_could_not_be_read">画像を読み込めませんでした。</string>
     <string name="game_gpu_driver_takes_effect_at">GPUドライバ（次回のゲーム起動時に反映）</string>
     <string name="game_gpu_timing">GPUタイミング</string>
-    <string name="game_hidden_layers_off">隠れたレイヤーを無効化</string>
+    <string name="game_hidden_layers_off">隠れたレイヤーをスキップ</string>
     <string name="game_hide_advanced">詳細設定を隠す</string>
     <string name="game_hold_60_fps">60 fpsを維持</string>
     <string name="game_hold_60_fps_never_drop">60 fpsを維持：30 fpsに落とさず、同じフレームを保持しません</string>
@@ -432,7 +441,7 @@
     <string name="game_window">ウィンドウ</string>
     <string name="game_with_the_device_save">、端末のセーブを含む</string>
     <string name="game_xbox_button_labels">Xboxのボタン表記</string>
-    <string name="game_your_own_values_stay_change">独自の値は保持されます。以下の設定は自由に変更できます。</string>
+    <string name="game_custom_summary">変更はこのゲームにのみ適用されます。</string>
     <string name="prepare_build_shaders">シェーダーをビルド</string>
     <string name="prepare_copy_and_use">コピーして使用</string>
     <string name="prepare_copy_the_save">セーブをコピーしますか？</string>
@@ -843,7 +852,7 @@
     <string name="err_not_copied">コピーできませんでした：%1$s。コピーの内容は残りません。</string>
     <string name="game_show_overlay">ゲーム上にオーバーレイを表示</string>
     <string name="game_default_value">デフォルト（%1$s）</string>
-    <string name="game_recommended_puts_them_back">「推奨」で元に戻せます。</string>
+    <string name="game_recommended_summary">このゲームと端末に合わせた設定です。</string>
     <string name="prepare_old_pack_folder_kept">以前選択したパックフォルダ（%1$s）はそのまま残り、ゲームはこのフォルダを使用します。</string>
     <string name="game_environment_lines">環境変数の行 %1$s</string>
     <plurals name="game_n_lines">
@@ -1497,8 +1506,8 @@
     <string name="game_fp16_on_turnip_faster">Turnipで16ビット半精度を使用し、シェーダー演算を高速化して発熱を抑えます</string>
     <string name="game_fp16_default_precision">デフォルトの精度</string>
     <string name="thor_preparing_driver">グラフィックスドライバを準備しています…</string>
-    <string name="thor_quiet_screen">下画面の表示を抑える</string>
-    <string name="thor_quiet_detail">ゲームを開いている間は下画面の表示を抑えます。</string>
+    <string name="thor_quiet_screen">下画面を使う</string>
+    <string name="thor_quiet_detail">設定に応じて、統計情報、パッケージ画像、黒い画面のいずれかを表示します。</string>
     <string name="thor_lower_screen_default">通常の下画面アプリを表示します。</string>
     <string name="building_pipelines">パイプラインをビルド中 · %1$s</string>
     <string name="building_libraries">シェーダーライブラリをビルド中 · %1$s</string>
@@ -1634,4 +1643,5 @@
     <string name="companion_trust">このパッケージにはアプリのファイルアクセス権限で動作するネイティブコードが含まれます。提供元を信頼できる場合のみインストールしてください。</string>
     <string name="companion_newer">このコンパニオンにはより新しいバージョンのアプリが必要です。</string>
     <string name="companion_invalid">コンパニオンをインストールできませんでした。パッケージと空き容量を確認してください。</string>
+    <string name="game_fg_unavailable">フレーム生成不可</string>
 </resources>

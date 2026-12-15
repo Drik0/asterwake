@@ -194,13 +194,22 @@
     </string-array>
     <string name="lower_screen_waiting">In attesa dei fotogrammi…</string>
     <string name="lower_screen_stale">Dati sui fotogrammi non disponibili</string>
-    <string name="lower_screen_rates">Gioco: %1$.1f fps · A schermo: %2$.1f fps</string>
-    <string name="lower_screen_times">Tempo per fotogramma: %1$s · GPU: %2$s</string>
+    <string name="lower_screen_game_fps">FPS di gioco</string>
+    <string name="lower_screen_presented">Visualizzati</string>
+    <string name="lower_screen_fps">%1$s fps</string>
+    <string name="lower_screen_frame">Tempo frame</string>
+    <string name="lower_screen_gpu">Tempo GPU</string>
+    <string name="lower_screen_history">Ultimi 60 s</string>
+    <string name="lower_screen_cpu">CPU gioco</string>
+    <string name="lower_screen_cap">Limite CPU</string>
+    <string name="lower_screen_soc">SoC</string>
+    <string name="lower_screen_fg_on">FG attiva</string>
+    <string name="lower_screen_fg_off">FG disattivata</string>
+    <string name="lower_screen_fg_idle">FG in attesa</string>
+    <string name="lower_screen_fg_unavailable">FG —</string>
     <string name="lower_screen_ms">%1$.1f ms</string>
     <string name="lower_screen_graph">Tempo per fotogramma · Ultimi 60 s · Linea a 33 ms</string>
-    <string name="lower_screen_device">SoC: %1$s · Uso della CPU da parte del gioco: %2$s · Batteria: %3$s</string>
     <string name="lower_screen_celsius">%1$d °C</string>
-    <string name="lower_screen_cpu_cap">Limite di frequenza della CPU: %1$s</string>
     <string name="lower_screen_driver">Driver GPU: %1$s</string>
     <string name="lower_screen_hold">Tieni premuto per aprire un\'app</string>
     <string name="lower_screen_unknown">—</string>
@@ -309,7 +318,7 @@
     <string name="game_cover_could_not_be_read">Impossibile leggere questa immagine.</string>
     <string name="game_gpu_driver_takes_effect_at">Driver GPU (ha effetto al prossimo avvio del gioco)</string>
     <string name="game_gpu_timing">Temporizzazione GPU</string>
-    <string name="game_hidden_layers_off">Livelli nascosti disattivati</string>
+    <string name="game_hidden_layers_off">Salta livelli nascosti</string>
     <string name="game_hide_advanced">Nascondi Avanzate</string>
     <string name="game_hold_60_fps">Mantieni 60 fps</string>
     <string name="game_hold_60_fps_never_drop">Mantieni 60 fps: mai sotto i 30, nessun fotogramma trattenuto</string>
@@ -434,7 +443,7 @@
     <string name="game_window">Finestra</string>
     <string name="game_with_the_device_save">, con il salvataggio del dispositivo</string>
     <string name="game_xbox_button_labels">Etichette dei tasti Xbox</string>
-    <string name="game_your_own_values_stay_change">I tuoi valori restano: cambia qualsiasi impostazione qui sotto.</string>
+    <string name="game_custom_summary">Le modifiche valgono solo per questo gioco.</string>
     <string name="prepare_build_shaders">Crea shader</string>
     <string name="prepare_copy_and_use">Copia e usa</string>
     <string name="prepare_copy_the_save">Copiare il salvataggio?</string>
@@ -823,7 +832,7 @@
     <string name="err_not_copied">Non copiato: %1$s. Della copia non viene conservato nulla.</string>
     <string name="game_show_overlay">Mostra l\'overlay sopra il gioco</string>
     <string name="game_default_value">Predefinito (%1$s)</string>
-    <string name="game_recommended_puts_them_back">«Consigliato» li rimette a posto.</string>
+    <string name="game_recommended_summary">Impostazioni scelte per questo gioco e dispositivo.</string>
     <string name="prepare_old_pack_folder_kept">La cartella di pacchetto scelta prima (%1$s) resta com\'era; ora il gioco usa questa.</string>
     <string name="game_environment_lines">Righe dell\'ambiente %1$s</string>
     <plurals name="game_n_lines">
@@ -1485,8 +1494,8 @@
     <string name="game_fp16_on_turnip_faster">Mezza precisione a 16 bit su Turnip: calcolo shader più veloce, meno calore</string>
     <string name="game_fp16_default_precision">Precisione predefinita</string>
     <string name="thor_preparing_driver">Preparazione del driver grafico…</string>
-    <string name="thor_quiet_screen">Oscura lo schermo inferiore</string>
-    <string name="thor_quiet_detail">Lo schermo inferiore rimane nero durante il gioco.</string>
+    <string name="thor_quiet_screen">Usa schermo inferiore</string>
+    <string name="thor_quiet_detail">Mostra statistiche, copertina o schermo nero in base alle impostazioni.</string>
     <string name="thor_lower_screen_default">Mostra la solita app sullo schermo inferiore.</string>
     <string name="building_pipelines">Creazione pipeline · %1$s</string>
     <string name="building_libraries">Creazione librerie shader · %1$s</string>
@@ -1651,4 +1660,5 @@
     <string name="nx_build_ids">Per giocare da un archivio NX serve un pacchetto preparato con un ID build per ogni modulo. Se necessario, prepara di nuovo il gioco.</string>
     <string name="nx_read_failed">Impossibile usare questo archivio NX. %1$s</string>
     <string name="nx_file_missing">Impossibile aprire l’archivio NX.</string>
+    <string name="game_fg_unavailable">FG non disponibile</string>
 </resources>

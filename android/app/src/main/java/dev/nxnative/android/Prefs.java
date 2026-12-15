@@ -80,8 +80,19 @@ final class Prefs {
     static boolean clean(Context c) { return of(c).getBoolean("clean", false); }
     static void clean(Context c, boolean on) { of(c).edit().putBoolean("clean", on).commit(); }
 
-    /** One item of the overlay (Overlay.ITEMS); all on by default, shown only while the overlay is on */
-    static boolean overlayItem(Context c, String key) { return of(c).getBoolean("overlay_" + key, true); }
+    /** Split readings inherit the previous group until the user changes them. Lower-screen keys are independent. */
+    static boolean overlayItem(Context c, String key) { return overlayItem(of(c), key); }
+    static boolean overlayItem(SharedPreferences p, String key) {
+        String name = "overlay_" + key;
+        if (p.contains(name)) return p.getBoolean(name, true);
+        switch (key) {
+            case "game_fps": case "presented": case "frame": case "fg": return p.getBoolean("overlay_fps", true);
+            case "charge": case "temp": return p.getBoolean("overlay_battery", true);
+            case "app_ram": case "system_ram": return p.getBoolean("overlay_memory", true);
+            case "fsr4_mode": case "fsr4_time": case "fsr4_size": return p.getBoolean("overlay_fsr4", true);
+            default: return true;
+        }
+    }
     static void overlayItem(Context c, String key, boolean on) { of(c).edit().putBoolean("overlay_" + key, on).commit(); }
 
     /**
@@ -441,24 +452,6 @@ final class Prefs {
         return v;
     }
 
-    /** A recommended value's name in the "Recommended for this phone" card, where it stands without its row: on / off and numbers say what they are ("Hold 60 off", "30 fps cap") */
-    static String recCardName(Context c, String titleId, String setting, String v) {
-        String n = recName(c, titleId, setting, v);
-        if (setting.equals(Recommend.RAM_SAVER)) return Tx.s(R.string.game_ram_saver) + " " + n;
-        if (v.equals("on") || v.equals("off")) {
-            String what = setting.equals(Recommend.HOLD60) ? "Hold 60" : setting.startsWith(Recommend.OPTION) ? optionLabel(titleId, setting) : Recommend.label(setting);
-            return what + " " + v;
-        }
-        if (setting.equals(Recommend.FPS_CAP)) return n.equals(Tx.s(R.string.game_uncapped)) ? n : n + " cap";
-        if (setting.equals(Recommend.DRS)) return "Dynamic resolution " + n;
-        return n;
-    }
-    private static String optionLabel(String titleId, String setting) {
-        Profile p = Profile.of(titleId);
-        if (p != null) for (Profile.Option o : p.options) if (setting.equals(Recommend.OPTION + o.env)) return o.label;
-        return setting;
-    }
-
     /** Dynamic resolution, for games whose profile has drs_ctl rows (the host steers them: probe.c drs_install): the range the render size moves in, as % of the window,
      *  always up to 100 %; {100, 100} is off: the full size and no upscaling. Stored as an index into DRS, the main screen's default then each game's own */
     static boolean drsGame(String titleId) { Profile p = Profile.of(titleId); return p != null && p.drs; }
@@ -613,7 +606,7 @@ final class Prefs {
     }
     static boolean pauseOnReturn(Context c, String titleId) { return of(c).getBoolean(gameKey("pause_return", titleId), true); }
     static void pauseOnReturn(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("pause_return", titleId), on).commit(); }
-    /** Game settings › Speedhack: Turn off hidden layers (experimental), for a game whose profile names such layers (game.tsv skip_layers): draws of those pixel shaders are
+    /** Game settings › Skip hidden layers (experimental), for a game whose profile names such layers (game.tsv skip_layers): draws of those pixel shaders are
      *  dropped (DM_VK_SKIP_FS). Off by default: the layers were judged hidden by eye in a few places only */
     static boolean skipLayersGame(String titleId) { Profile p = Profile.of(titleId); return p != null && !p.skipLayers.isEmpty(); }
     static String skipLayersKeys(String titleId) { Profile p = Profile.of(titleId); return p == null ? "" : p.skipLayers; }

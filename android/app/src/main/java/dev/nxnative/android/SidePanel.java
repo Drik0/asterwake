@@ -36,7 +36,7 @@ import android.widget.TextView;
  * and the left stick move (held: repeated): in the menu up / down select a row and A (or right, on a section) picks it; in a section they move the focus (left with nothing
  * more to the left goes back to the menu), and moving never
  * changes a setting: A presses (on a slider it starts adjusting: left / right change it, A keeps, B undoes: adjustEnd), L / R switch sections. A and B are the buttons that are
- * the Switch's A and B in this game (PadPanel.confirmBack, the game's Button mapping). The focused row has a yellow frame (focusMoved): the theme's own focus highlight is hard
+ * the Switch's A and B in this game (PadPanel.confirmBack, the game's Button mapping). The focused row has a lilac frame (focusMoved): the theme's own focus highlight is hard
  * to see on the panel.
  */
 final class SidePanel extends FrameLayout {
@@ -63,15 +63,16 @@ final class SidePanel extends FrameLayout {
     private final View menuSink;
     // The icon of each section's row in the menu
     private static final int[] TAB_ICONS = {R.drawable.ic_speed, R.drawable.ic_display, R.drawable.ic_gamepad, R.drawable.ic_tune};
-    private static final int MENU_TEXT = 0xFFE6E1E5, MENU_TEXT2 = 0xFFCAC4D0;   // Material 3's dark on-surface and on-surface-variant, as Eden's drawer
-    private static final int MENU_ACTIVE = 0x3DFFD54F;   // the section that shows: a faint banana pill (a controller's selection is the full one)
+    // The drawer always uses the launcher's night palette, including over bright games.
+    private static final int MENU_TEXT = 0xFFF3EEF8, MENU_TEXT2 = 0xFFB5ABC6;
+    private static final int MENU_ACTIVE = 0x33EE97FF;
     private final Runnable tick = this::refresh;
 
     // The sections: each a builder of its own (build); Performance's rows refresh twice a second while it shows
     static final String[] TAB_NAMES = {"Performance", "Display", "Controls", "General"};
     private static final int TAB_PERF = 0, TAB_DISPLAY = 1, TAB_CONTROLS = 2, TAB_GENERAL = 3;
     private int tab = TAB_PERF;
-    private static final int FOCUS = 0xFFFFD54F;   // a controller's selection in the menu and the focus frame: a banana yellow, dark text on it
+    private static final int FOCUS = 0xFFEE97FF;
     private static final int FRAME_RADIUS_DP = 14;   // the focus frame's corners, and the press highlight's of a row (rowRipple): one shape
 
     // A controller: its confirm and back keys (padButtons), the held direction and its repeat
@@ -106,7 +107,7 @@ final class SidePanel extends FrameLayout {
         drawer.setClickable(true);   // a tap on the drawer's empty parts is not the scrim's
         final float rad = 24 * dp;   // the launcher's card corner: the drawer is a rounded card whose left side is off screen
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setColor(0xF81C1C1F);
+        bg.setColor(0xF815121D);
         bg.setCornerRadii(new float[]{0, 0, rad, rad, rad, rad, 0, 0});
         drawer.setBackground(bg);
         drawer.setOutlineProvider(new android.view.ViewOutlineProvider() {
@@ -125,7 +126,7 @@ final class SidePanel extends FrameLayout {
         sheet = new LinearLayout(a);   // the section's column: a hairline against the menu, then its rows
         sheet.setOrientation(LinearLayout.HORIZONTAL);
         View rule = new View(a);
-        rule.setBackgroundColor(0x1FFFFFFF);
+        rule.setBackgroundColor(0xFF342C45);
         sheet.addView(rule, new LinearLayout.LayoutParams(Math.max(1, Math.round(dp)), LinearLayout.LayoutParams.MATCH_PARENT));
         box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -380,7 +381,7 @@ final class SidePanel extends FrameLayout {
             LinearLayout r = (LinearLayout) menuRows.get(k);
             boolean sel = k == menuSel, shows = open && menuSection.get(k) == tab;
             ((android.graphics.drawable.GradientDrawable) r.getTag()).setColor(sel ? FOCUS : shows ? MENU_ACTIVE : 0);
-            int fg = sel ? 0xFF000000 : shows ? FOCUS : 0;
+            int fg = sel ? 0xFF2A1236 : shows ? FOCUS : 0;
             ((android.widget.ImageView) r.getChildAt(0)).setImageTintList(android.content.res.ColorStateList.valueOf(fg != 0 ? fg : MENU_TEXT2));
             ((TextView) r.getChildAt(1)).setTextColor(fg != 0 ? fg : MENU_TEXT);
             r.setSelected(sel || shows);
@@ -550,7 +551,7 @@ final class SidePanel extends FrameLayout {
         return !l.isEmpty() ? l.get(0) : null;
     }
 
-    /** The focus frame: a yellow outline on the focused row of the section (not in touch mode, where nothing has the focus) */
+    /** The focus frame: a lilac outline on the focused row of the section (not in touch mode, where nothing has the focus) */
     private void focusMoved(View old, View now) {
         if (now != adjusting) adjusting = null;
         if (lit != null) { lit.setForeground(null); lit = null; }
@@ -563,7 +564,7 @@ final class SidePanel extends FrameLayout {
         float dp = getResources().getDisplayMetrics().density;
         boolean adj = now == adjusting;
         android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
-        d.setColor(adj ? 0x55FFD54F : 0x26FFD54F);
+        d.setColor(adj ? 0x55EE97FF : 0x26EE97FF);
         d.setStroke(Math.round((adj ? 4f : 2.5f) * dp), FOCUS);
         d.setCornerRadius(FRAME_RADIUS_DP * dp);
         now.setDefaultFocusHighlightEnabled(false);   // Android's own (square) focus highlight would show past the frame's corners
@@ -640,6 +641,7 @@ final class SidePanel extends FrameLayout {
     private TextView head(String t) {
         TextView h = new TextView(act);
         h.setText(t);
+        h.setTextColor(FOCUS);
         h.setTypeface(Typeface.DEFAULT_BOLD);
         h.setTextSize(15);
         h.setPadding(0, Math.round(18 * getResources().getDisplayMetrics().density), 0, 0);
@@ -651,7 +653,7 @@ final class SidePanel extends FrameLayout {
         TextView n = new TextView(act);
         n.setText(t);
         n.setTextSize(12);
-        n.setTextColor(Color.LTGRAY);
+        n.setTextColor(MENU_TEXT2);
         box.addView(n);
         return n;
     }
@@ -814,7 +816,11 @@ final class SidePanel extends FrameLayout {
         picture();
 
         head(Tx.s(R.string.settings_overlay));
-        Overlay.rows(act, box, null);
+        Overlay.rows(act, box, false);
+        if (ThorLowerScreen.presentationDisplay(act) != null) {
+            head(Overlay.lowerTitle());
+            Overlay.rows(act, box, true);
+        }
     }
 
     /** Controls: Player 1, the on-screen controls, rumble, the phone's Motion sensitivity and the Button mapping shortcut */
@@ -1176,7 +1182,7 @@ final class SidePanel extends FrameLayout {
         android.text.SpannableStringBuilder t = new android.text.SpannableStringBuilder(label + "  ");
         int from = t.length();
         t.append(value).append("  ›");
-        t.setSpan(new android.text.style.ForegroundColorSpan(Color.LTGRAY), from, t.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        t.setSpan(new android.text.style.ForegroundColorSpan(MENU_TEXT2), from, t.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         map.setText(t);
         box.addView(map, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return map;

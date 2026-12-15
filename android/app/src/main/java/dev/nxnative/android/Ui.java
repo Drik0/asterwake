@@ -636,7 +636,7 @@ final class Ui {
     }
 
     /** A nodpi sprite bitmap that scales by repeating pixels (no filtering) */
-    private static android.graphics.drawable.BitmapDrawable pixelArt(Context c, int res) {
+    static android.graphics.drawable.BitmapDrawable pixelArt(Context c, int res) {
         android.graphics.drawable.BitmapDrawable d = (android.graphics.drawable.BitmapDrawable) c.getDrawable(res).mutate();
         d.setFilterBitmap(false);
         d.setAntiAlias(false);

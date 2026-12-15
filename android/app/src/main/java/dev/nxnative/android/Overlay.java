@@ -2,6 +2,7 @@ package dev.nxnative.android;
 
 import android.app.ActivityManager;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Bitmap;
@@ -54,39 +55,74 @@ import java.util.concurrent.Executors;
  */
 final class Overlay {
     /** The items: the Prefs key and the switch's label */
-    static final String[][] ITEMS = {
-            {"fps", Tx.s(R.string.game_frame_rate_and_frame_time)},
+    static String[][] items() {
+        String[][] items = {
+            {"game_fps", Tx.s(R.string.lower_screen_game_fps)},
+            {"presented", Tx.s(R.string.lower_screen_presented) + " FPS"},
+            {"frame", Tx.s(R.string.lower_screen_frame)},
+            {"fg", Tx.s(R.string.settings_frame_generation) + " (+FPS)"},
             {"throttle", Tx.s(R.string.game_throttle_dot_green_yellow_red)},
             {"gpu", Tx.s(R.string.game_gpu_time_a_frame)},
             {"cpu", Tx.s(R.string.game_cpu_clock_caps)},
-            {"battery", Tx.s(R.string.game_battery_temperature_and_level)},
+            {"charge", Tx.s(R.string.ready_battery) + " (%)"},
+            {"temp", Tx.s(R.string.ready_battery) + " (°C)"},
             {"tag", Tx.s(R.string.game_build_tag)},
-            {"memory", Tx.s(R.string.game_memory_the_game_s_and)},
-    };
+            {"app_ram", Tx.s(R.string.ready_memory) + " · " + Tx.s(R.string.game_game)},
+            {"system_ram", Tx.s(R.string.ready_memory) + " · " + Tx.s(R.string.common_system)},
+        };
+        return items;
+    }
+
+    private static String[][] lowerItems() {
+        return new String[][] {
+            {"lower_driver", Tx.s(R.string.common_gpu_driver)},
+            {"lower_fg", Tx.s(R.string.settings_frame_generation)},
+            {"lower_game_fps", Tx.s(R.string.lower_screen_game_fps)},
+            {"lower_graph", Tx.s(R.string.lower_screen_graph)},
+            {"lower_presented", Tx.s(R.string.lower_screen_presented) + " FPS"},
+            {"lower_frame", Tx.s(R.string.lower_screen_frame)},
+            {"lower_gpu", Tx.s(R.string.lower_screen_gpu)},
+            {"lower_cpu", Tx.s(R.string.lower_screen_cpu)},
+            {"lower_cap", Tx.s(R.string.lower_screen_cap)},
+            {"lower_soc", Tx.s(R.string.lower_screen_soc) + " (°C)"},
+            {"lower_charge", Tx.s(R.string.ready_battery) + " (%)"},
+            {"lower_temp", Tx.s(R.string.ready_battery) + " (°C)"},
+        };
+    }
+
+    static String lowerTitle() {
+        return Tx.s(R.string.settings_lower_screen) + " · " + Tx.arr(R.array.arr_lower_screen)[Prefs.LOWER_STATS];
+    }
 
     /** The three choices of the "Building shaders" label (Prefs.layerLabel, LayerStatus.LABEL_*), in that order */
     static String[] labelChoices() { return Tx.arr(R.array.arr_layer_label); }
 
-    /** The master switch and, below it, one switch per item (main screen dialog, in-game settings) */
-    static void rows(Context c, LinearLayout box, String masterNote) {
-        CheckBox master = new CheckBox(c);
-        master.setText(Tx.s(R.string.game_show_overlay) + (masterNote != null ? masterNote : ""));
-        master.setChecked(Prefs.overlay(c));
-        box.addView(master);
+    /** The upper master switch has no effect on the lower screen. */
+    static void rows(Context c, LinearLayout box, boolean lower) {
+        CheckBox master = lower ? null : new CheckBox(c);
+        if (master != null) {
+            master.setText(R.string.game_show_overlay);
+            master.setChecked(Prefs.overlay(c));
+            box.addView(master);
+        }
+        SharedPreferences p = Prefs.of(c);
         List<CheckBox> items = new ArrayList<>();
         int indent = Math.round(24 * c.getResources().getDisplayMetrics().density);
-        for (String[] it : ITEMS) {
+        for (String[] it : lower ? lowerItems() : items()) {
             CheckBox b = new CheckBox(c);
             b.setText(it[1]);
-            b.setChecked(Prefs.overlayItem(c, it[0]));
-            b.setEnabled(master.isChecked());
-            b.setOnCheckedChangeListener((v, on) -> Prefs.overlayItem(c, it[0], on));
+            b.setChecked(Prefs.overlayItem(p, it[0]));
+            b.setEnabled(master == null || master.isChecked());
+            b.setOnCheckedChangeListener((v, on) -> {
+                Prefs.overlayItem(c, it[0], on);
+                if (lower) ThorLowerScreen.refreshStats();
+            });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.leftMargin = indent;
+            lp.setMarginStart(lower ? 0 : indent);
             box.addView(b, lp);
             items.add(b);
         }
-        master.setOnCheckedChangeListener((v, on) -> { Prefs.overlay(c, on); for (CheckBox b : items) b.setEnabled(on); });
+        if (master != null) master.setOnCheckedChangeListener((v, on) -> { Prefs.overlay(c, on); for (CheckBox b : items) b.setEnabled(on); });
     }
 
     // ---- Readings ----
@@ -174,10 +210,10 @@ final class Overlay {
     }
 
     /** The lower screen samples the same device readings once a second. */
-    void sampleDevice() {
-        readCpu();
-        readThermal(false);
-        readBattery(true);
+    void sampleDevice(boolean cap, boolean soc, boolean battery) {
+        if (cap) readCpu();
+        if (soc) readThermal(false);
+        if (battery) readBattery(true);
     }
 
     boolean thermalWarning() { return thermal >= PowerManager.THERMAL_STATUS_MODERATE; }
@@ -200,9 +236,17 @@ final class Overlay {
 
     private static void line(SpannableStringBuilder s, String t) { s.append(s.length() > 0 ? "\n" : "").append(t); }
 
-    String batteryText() {
-        return batLevel < 0 ? null
-                : (Float.isNaN(batTemp) ? "" : String.format(Locale.ROOT, "%.0f°C ", batTemp)) + batLevel + (charging ? "% ⚡\uFE0E" : "%");
+    private String batteryText(boolean charge, boolean temperature) {
+        String temp = temperature && !Float.isNaN(batTemp) ? String.format(Locale.ROOT, "%.0f°C", batTemp) : null;
+        if (!charge || batLevel < 0) return temp;
+        return (temp == null ? "" : temp + " ") + batLevel + (charging ? "% ⚡\uFE0E" : "%");
+    }
+
+    String lowerBatteryText(java.text.NumberFormat percent, boolean charge, boolean temperature) {
+        String temp = temperature && !Float.isNaN(batTemp) ? ctx.getString(R.string.lower_screen_celsius, Math.round(batTemp)) : null;
+        if (!charge || batLevel < 0) return temp;
+        String level = percent.format(batLevel / 100.0) + (charging ? " ⚡\uFE0E" : "");
+        return temp == null ? level : level + " " + temp;
     }
 
     /** "CPU 2.7/3.6" and a line per further cluster ("3.1/4.6 GHz"): cap / top clock in GHz, main cluster first */
@@ -250,8 +294,13 @@ final class Overlay {
     ComputeProgress offline;
     CharSequence tick(String layerMessage) {
         ticks++;
-        boolean fps = Prefs.overlayItem(ctx, "fps"), dot = Prefs.overlayItem(ctx, "throttle"), gpu = Prefs.overlayItem(ctx, "gpu"),
-                cpu = Prefs.overlayItem(ctx, "cpu"), bat = Prefs.overlayItem(ctx, "battery"), mem = Prefs.overlayItem(ctx, "memory");
+        SharedPreferences p = Prefs.of(ctx);
+        boolean game = Prefs.overlayItem(p, "game_fps"), presented = Prefs.overlayItem(p, "presented");
+        boolean frame = Prefs.overlayItem(p, "frame"), fg = Prefs.overlayItem(p, "fg");
+        boolean dot = Prefs.overlayItem(p, "throttle"), gpu = Prefs.overlayItem(p, "gpu"), cpu = Prefs.overlayItem(p, "cpu");
+        boolean charge = Prefs.overlayItem(p, "charge"), temp = Prefs.overlayItem(p, "temp");
+        boolean app = Prefs.overlayItem(p, "app_ram"), system = Prefs.overlayItem(p, "system_ram");
+        boolean fps = game || presented, bat = charge || temp, mem = app || system;
         pollPipelines();
         boolean labels = Prefs.layerLabel(ctx) != LayerStatus.LABEL_OFF;
         String warm = labels && ((pipelines >= 0 && pipelines < 100) || android.os.SystemClock.elapsedRealtime() < pipelinesUntil)
@@ -259,12 +308,12 @@ final class Overlay {
         int libs = labels ? Native.psoLibsProgress() : -1;
         String libsText = libs >= 0 ? Tx.s(R.string.building_libraries, java.text.NumberFormat.getPercentInstance().format(libs / 100.0)) : null;
         boolean pausedCompute = labels && offline != null && offline.done < offline.total;
-        if (!fps && !dot && !gpu && !cpu && !bat && !mem && warm == null && libsText == null && !pausedCompute && layerMessage == null) return null;
+        if (!fps && !frame && !fg && !dot && !gpu && !cpu && !bat && !mem && warm == null && libsText == null && !pausedCompute && layerMessage == null) return null;
         if (mem) askMemory();
         if (dot || cpu) readCpu();
         if (dot) { readThermal(ticks % 4 == 1); level = level(); note(); }
         if (bat) readBattery(ticks % 4 == 1);
-        boolean fresh = (fps || gpu) && Native.fps(rate);
+        boolean fresh = (fps || frame || fg || gpu) && Native.fps(rate);
 
         // One short item a line, so that the block fits in the black bar right of the game's 16:9 picture on a wide phone and stays off the game's own HUD
         SpannableStringBuilder s = new SpannableStringBuilder();
@@ -275,18 +324,26 @@ final class Overlay {
             if (fps) s.append(" ");
         }
         if (fps) {
+            if (!game) s.append(Tx.s(R.string.lower_screen_presented)).append(" ");
             if (!fresh) s.append("-- fps");
-            else if (rate[3] == 1 || rate[3] == 2) s.append(String.format(Locale.ROOT, "%.0f→%.0f fps", rate[0], rate[1]));
-            else s.append(String.format(Locale.ROOT, "%.0f fps", rate[0]));
+            else if (game && presented && (rate[3] == 1 || rate[3] == 2))
+                s.append(String.format(Locale.ROOT, "%.0f→%.0f fps", rate[0], rate[1]));
+            else s.append(String.format(Locale.ROOT, "%.0f fps", game ? rate[0] : rate[1]));
         }
-        if (fps && fresh) line(s, String.format(Locale.ROOT, "%.1f ms", rate[2]));
-        if (fps && (rate[3] == 1 || rate[3] == 2)) line(s, "LSFG");
-        if (fps && rate[3] < 0) line(s, "no LSFG");
+        if (frame && fresh) line(s, String.format(Locale.ROOT, "%.1f ms", rate[2]));
+        // The instantaneous state can change within the published FPS interval.
+        // Use the two presentation counts from that interval for either engine.
+        if (fg && fresh && (rate[3] == 1 || rate[3] == 2))
+            line(s, Tx.s(R.string.game_fg_extra, Math.round(Math.max(0, rate[1] - rate[0]))));
+        if (fg && fresh && rate[3] < 0) line(s, Tx.s(R.string.game_fg_unavailable));
         if (gpu && fresh && rate[5] >= 0) line(s, String.format(Locale.ROOT, "GPU %.1f ms", rate[5]));
         if (cpu) caps(s);
-        if (bat && batLevel >= 0) line(s, batteryText());
-        if (mem && memTotal > 0) {   // two short lines, as the others: the game process's resident set, then the phone's RAM in use / total, "low" in red when Android says so
-            line(s, MemText.app(rss));
+        if (bat) {
+            String battery = batteryText(charge, temp);
+            if (battery != null) line(s, battery);
+        }
+        if (app && rss >= 0) line(s, MemText.app(rss));
+        if (system && memTotal > 0) {
             line(s, MemText.system(memTotal, memAvail));
             if (memLow) {
                 s.append(" low");
@@ -297,7 +354,7 @@ final class Overlay {
         if (libsText != null) line(s, libsText);
         if (pausedCompute) line(s, Tx.s(R.string.compute_paused, offline.percent()));
         if (layerMessage != null) line(s, layerMessage);
-        return s;   // every line at the overlay's one size (GameActivity.OVERLAY_SP): at 8 sp a smaller second size would no longer read
+        return s.length() == 0 ? null : s;   // every line at the overlay's one size (GameActivity.OVERLAY_SP): at 8 sp a smaller second size would no longer read
     }
 
     /** The text with its colours (the dot's, "low"), so that a change of colour alone counts as a change of the text */

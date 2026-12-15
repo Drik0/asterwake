@@ -363,13 +363,11 @@ final class GameSettings {
         TextView hint = Ui.add(content, Ui.small(a, Tx.s(R.string.game_for_this_game_only_default)), 6);
         hint.setPadding(Ui.dp(a, 4), 0, Ui.dp(a, 4), 0);
 
-        // Recommended settings for this phone (game.tsv recommend rows: Recommend, Prefs.recommended): Recommended / Custom over the recommended values in a line, and on each
-        // row of such a setting a tag (Recommended, or Changed with a "Recommended: …" line), kept current by refresh after every toggle. Without a recommendation, no choice
+        // Keep the summary short. Each setting shows its own recommendation.
         java.util.Map<String, Ui.Setting> recRows = new java.util.HashMap<>();
         Runnable[] refresh = {() -> {}};
-        List<Recommend.State> states = Prefs.recStates(a, id);
-        String recLine = Recommend.line(states, (s, v) -> Prefs.recCardName(a, id, s, v));
-        if (recLine != null) {
+        boolean hasRecommendations = Recommend.hasRecommendations(Prefs.recStates(a, id));
+        if (hasRecommendations) {
             // the card shows on Performance; on Game it is built off the page, so the rows it tags (Full vegetation) keep their Recommended / Changed tags
             LinearLayout card = Ui.add(perf ? content : new LinearLayout(a), Ui.card(a), 12);
             card.setPadding(Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 12));
@@ -383,19 +381,15 @@ final class GameSettings {
                         .setPositiveButton(Tx.s(R.string.game_use_recommended), (x, w) -> { Prefs.backToRecommended(a, id); custom = false; again.run(); })
                         .setNegativeButton(Tx.s(R.string.common_cancel), (x, w) -> seg[0].select(1)).setOnCancelListener(x -> seg[0].select(1)).show();
             }), 10);
-            TextView values = Ui.add(card, Ui.body(a, recLine), 8);
-            values.setTextSize(14);
-            TextView changed = Ui.add(card, Ui.small(a, ""), 2);
+            TextView summary = Ui.add(card, Ui.small(a, ""), 8);
             refresh[0] = () -> {
                 List<Recommend.State> now = Prefs.recStates(a, id);
                 for (Recommend.State st : now) { Ui.Setting r = recRows.get(st.setting); if (r != null) decorate(a, id, r, st); }
                 int n = Recommend.changedCount(now);
-                String l = Recommend.line(now, (s, v) -> Prefs.recCardName(a, id, s, v)), c = Recommend.changedLine(n);
                 if (n > 0 && !custom) { custom = true; Prefs.customPicked(a, id, true); }   // a changed recommended setting is a Custom choice too, kept
-                seg[0].select(Recommend.showsCustom(custom, n) ? 1 : 0);   // Custom stays until the player picks Recommended (kept per game: Prefs.customPicked)
-                if (l != null) values.setText(l);
-                changed.setText(c != null ? c + " " + Tx.s(R.string.game_recommended_puts_them_back) : custom ? Tx.s(R.string.game_your_own_values_stay_change) : "");
-                changed.setVisibility(changed.length() == 0 ? View.GONE : View.VISIBLE);
+                boolean useCustom = Recommend.showsCustom(custom, n);
+                seg[0].select(useCustom ? 1 : 0);
+                summary.setText(Tx.s(useCustom ? R.string.game_custom_summary : R.string.game_recommended_summary));
             };
         }
 
@@ -491,7 +485,7 @@ final class GameSettings {
         }
         if (Prefs.skipLayersGame(id)) {   // a game whose profile names layers the picture covers anyway (game.tsv skip_layers)
             Ui.Setting hid = new Ui.Setting(a, "🚀", Tx.s(R.string.game_hidden_layers_off), null).toggle(a, Prefs.skipLayers(a, id), (b, on) -> { Prefs.skipLayers(a, id, on); refresh[0].run(); });
-            if (Prefs.rec(a, id, Recommend.SKIP_LAYERS) == null) hid.badge(Tx.s(R.string.game_experimental));
+            hid.badge(Tx.s(R.string.game_experimental));
             hid.says(Tx.s(R.string.game_skips_layers_drawn_over_later), Tx.s(R.string.game_draws_every_layer));
             options.add(track(recRows, Recommend.SKIP_LAYERS, hid));
         }
@@ -606,11 +600,11 @@ final class GameSettings {
                 .value(envLines == 0 ? Tx.s(R.string.game_none) : Tx.n(R.plurals.game_n_lines, envLines, envLines, env.replace('\n', ' '))).chevron(a));
 
         Section[] all = perf ? new Section[] {picture, speed, advanced} : new Section[] {options, controls};   // Performance: what changes speed and picture; Game: the game's own options, language and controls
-        View reset = recLine != null ? null : Ui.button(a, Tx.s(R.string.game_reset_to_defaults), Ui.Kind.SOFT, v -> new PadFocus.Builder(a).setTitle(Tx.s(R.string.game_title_for, Tx.s(R.string.game_reset_to_defaults), g.name))
+        View reset = hasRecommendations ? null : Ui.button(a, Tx.s(R.string.game_reset_to_defaults), Ui.Kind.SOFT, v -> new PadFocus.Builder(a).setTitle(Tx.s(R.string.game_title_for, Tx.s(R.string.game_reset_to_defaults), g.name))
                 .setMessage(Tx.s(R.string.game_the_game_will_follow_global))
                 .setPositiveButton(Tx.s(R.string.game_reset), (x, w) -> { Prefs.resetGame(a, id); again.run(); }).setNegativeButton(Tx.s(R.string.common_cancel), null).show());
         column(a, content, all, reset);
-        refresh[0].run();   // the tags, the Recommended: lines and the choice's changed line
+        refresh[0].run();   // the tags, the Recommended: lines and the card summary
     }
 
     /** A phone: the sections one under the other, each a label over its card and its line; Advanced folded under its label until opened (Show / Hide) */

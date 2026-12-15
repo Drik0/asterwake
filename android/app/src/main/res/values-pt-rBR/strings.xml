@@ -194,13 +194,22 @@
     </string-array>
     <string name="lower_screen_waiting">Aguardando quadros…</string>
     <string name="lower_screen_stale">Dados dos quadros indisponíveis</string>
-    <string name="lower_screen_rates">Jogo %1$.1f fps · Exibição %2$.1f fps</string>
-    <string name="lower_screen_times">Quadro %1$s · GPU %2$s</string>
+    <string name="lower_screen_game_fps">FPS do jogo</string>
+    <string name="lower_screen_presented">Exibidos</string>
+    <string name="lower_screen_fps">%1$s fps</string>
+    <string name="lower_screen_frame">Por quadro</string>
+    <string name="lower_screen_gpu">Tempo da GPU</string>
+    <string name="lower_screen_history">Últimos 60 s</string>
+    <string name="lower_screen_cpu">CPU do jogo</string>
+    <string name="lower_screen_cap">Limite CPU</string>
+    <string name="lower_screen_soc">SoC</string>
+    <string name="lower_screen_fg_on">FG ativo</string>
+    <string name="lower_screen_fg_off">FG desligado</string>
+    <string name="lower_screen_fg_idle">FG em espera</string>
+    <string name="lower_screen_fg_unavailable">FG —</string>
     <string name="lower_screen_ms">%1$.1f ms</string>
     <string name="lower_screen_graph">Tempo por quadro · Últimos 60 s · Linha em 33 ms</string>
-    <string name="lower_screen_device">SoC %1$s · CPU do jogo %2$s · Bateria %3$s</string>
     <string name="lower_screen_celsius">%1$d °C</string>
-    <string name="lower_screen_cpu_cap">Limite de frequência da CPU %1$s</string>
     <string name="lower_screen_driver">Driver da GPU %1$s</string>
     <string name="lower_screen_unknown">—</string>
     <string name="lower_screen_hold">Mantenha pressionado para abrir um app</string>
@@ -309,7 +318,7 @@
     <string name="game_cover_could_not_be_read">Não foi possível ler a imagem.</string>
     <string name="game_gpu_driver_takes_effect_at">Driver da GPU (aplicado na próxima inicialização do jogo)</string>
     <string name="game_gpu_timing">Temporização da GPU</string>
-    <string name="game_hidden_layers_off">Camadas ocultas desativadas</string>
+    <string name="game_hidden_layers_off">Pular camadas ocultas</string>
     <string name="game_hide_advanced">Ocultar Avançado</string>
     <string name="game_hold_60_fps">Manter 60 fps</string>
     <string name="game_hold_60_fps_never_drop">Manter 60 fps: sem cair para 30 nem repetir quadros</string>
@@ -434,7 +443,7 @@
     <string name="game_window">Janela</string>
     <string name="game_with_the_device_save">, com os dados salvos do dispositivo</string>
     <string name="game_xbox_button_labels">Rótulos dos botões do Xbox</string>
-    <string name="game_your_own_values_stay_change">Seus valores são mantidos. Altere qualquer configuração abaixo.</string>
+    <string name="game_custom_summary">As alterações valem apenas para este jogo.</string>
     <string name="prepare_build_shaders">Compilar shaders</string>
     <string name="prepare_copy_and_use">Copiar e usar</string>
     <string name="prepare_copy_the_save">Copiar os dados salvos?</string>
@@ -851,7 +860,7 @@
     <string name="err_not_copied">Não copiado: %1$s. Nenhuma parte da cópia foi mantida.</string>
     <string name="game_show_overlay">Mostrar sobreposição no jogo</string>
     <string name="game_default_value">Padrão (%1$s)</string>
-    <string name="game_recommended_puts_them_back">Recomendado restaura esses valores.</string>
+    <string name="game_recommended_summary">Configurações para este jogo e este dispositivo.</string>
     <string name="prepare_old_pack_folder_kept">A pasta de pacote escolhida antes (%1$s) foi mantida intacta. O jogo agora usa esta pasta.</string>
     <string name="game_environment_lines">Linhas de variáveis de ambiente %1$s</string>
     <plurals name="game_n_lines">
@@ -1513,8 +1522,8 @@
     <string name="game_fp16_on_turnip_faster">Meia precisão de 16 bits no Turnip: cálculos de shaders mais rápidos e menos aquecimento</string>
     <string name="game_fp16_default_precision">Precisão padrão</string>
     <string name="thor_preparing_driver">Preparando o driver gráfico…</string>
-    <string name="thor_quiet_screen">Tela inferior discreta</string>
-    <string name="thor_quiet_detail">Manter a tela inferior discreta enquanto o jogo estiver aberto.</string>
+    <string name="thor_quiet_screen">Usar a tela inferior</string>
+    <string name="thor_quiet_detail">Mostra estatísticas, a capa ou uma tela preta conforme as configurações.</string>
     <string name="thor_lower_screen_default">Mostrar o app habitual da tela inferior.</string>
     <string name="building_pipelines">Compilando pipelines · %1$s</string>
     <string name="building_libraries">Criando bibliotecas de shaders · %1$s</string>
@@ -1650,4 +1659,5 @@
     <string name="companion_trust">Este pacote contém código nativo executado com as permissões de acesso a arquivos do app. Instale-o apenas se confiar na origem.</string>
     <string name="companion_newer">Este complemento requer uma versão mais recente do app.</string>
     <string name="companion_invalid">Não foi possível instalar este complemento. Verifique o pacote e o espaço disponível.</string>
+    <string name="game_fg_unavailable">FG indisponível</string>
 </resources>

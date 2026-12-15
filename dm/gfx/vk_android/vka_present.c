@@ -883,7 +883,7 @@ uint64_t nxhost_game_present(void) { return atomic_load_explicit(&g_last_game_pr
 // A frame whose submissions are all on the queue already, with DM_VK_PRESENT_ORDER on (the default): its copy (and frame generation's work) need no wait for it (see present_one)
 // (Not with the test switch DM_VK_TEST_HANG set: its copy must wait for a timeline value)
 static int present_order(uint64_t fence) { return VKA_ENV("DM_VK_PRESENT_ORDER", 1) && !getenv("DM_VK_TEST_HANG") && fence <= __atomic_load_n(&V.tl_queued, __ATOMIC_ACQUIRE); }
-static int present_one(const pq_item *it) {
+static int present_one(const pq_item *it, int generated) {
     if (!g_surf || vka_hung()) return 0;
     { static int rw = -1; int w = rot_wanted(); if (rw >= 0 && w != rw) { VLOG("DM_VK_PRETRANSFORM=%d: new swapchain", w); g_recreate = 1; } rw = w; }
     if (!g_swap || g_recreate) { if (g_swap) { swap_destroy(0); } if (!swap_create()) return 0; }
@@ -1063,7 +1063,8 @@ static int present_one(const pq_item *it) {
         VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .pNext = V.display_timing ? &ptv : NULL, .waitSemaphoreCount = 1, .pWaitSemaphores = &g_sdone[idx], .swapchainCount = 1, .pSwapchains = &g_swap, .pImageIndices = &idx};
         pr = vk.vkQueuePresentKHR(V.q, &pi);
     }
-    if (it->ticket && (pr == VK_SUCCESS || pr == VK_SUBOPTIMAL_KHR))
+    int accepted = pr == VK_SUCCESS || pr == VK_SUBOPTIMAL_KHR;
+    if (it->ticket && accepted)
         atomic_store_explicit(&g_last_game_present, it->ticket, memory_order_relaxed);
     vka_qhold_add(0, th1 - th0); vka_qhold_add(1, now_ns() - th1);
     pthread_mutex_unlock(&V.qmu);
@@ -1075,6 +1076,7 @@ static int present_one(const pq_item *it) {
     else if (pr == VK_SUBOPTIMAL_KHR) suboptimal();
     else if (pr) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("vkQueuePresentKHR %d", pr); }
     timing_poll();
+    vka_fps_note(accepted, generated);   // Count accepted images only. Game pacing still follows submission.
     return 1;
 }
 
@@ -1097,14 +1099,13 @@ static void *present_main(void *arg) {
         if (out_period > 0) it.period = out_period;
         // The generated image is presented only after its source frame reaches the timeline.
         uint64_t gen_fence = ng && VKA_ENV("DM_LSFG_GEN_PREWAIT", 1) ? it.fence : 0;
-        for (int g = 0; g < ng; g++) { pq_item gi = it; gi.src = gen[g]; gi.fit_w = it.has_crop && it.crop[2] > 0 && it.crop[3] > 0 ? it.crop[2] : (int)it.t.d.width; gi.fit_h = it.has_crop && it.crop[2] > 0 && it.crop[3] > 0 ? it.crop[3] : (int)it.t.d.height; gi.has_crop = 0; gi.ticket = 0; gi.fence = gen_fence; gi.hold = hold; gi.first = !g; vka_fps_note(present_one(&gi), 1); }
+        for (int g = 0; g < ng; g++) { pq_item gi = it; gi.src = gen[g]; gi.fit_w = it.has_crop && it.crop[2] > 0 && it.crop[3] > 0 ? it.crop[2] : (int)it.t.d.width; gi.fit_h = it.has_crop && it.crop[2] > 0 && it.crop[3] > 0 ? it.crop[3] : (int)it.t.d.height; gi.has_crop = 0; gi.ticket = 0; gi.fence = gen_fence; gi.hold = hold; gi.first = !g; present_one(&gi, 1); }
         it.first = !ng;
         it.hold = ng ? hold : game_period;
-        int shown = present_one(&it);
+        int shown = present_one(&it, 0);
         vka_tex_drop(it.window);   // each submitted reader now holds its own reference through its fence
         if (shown) { dm_guest_frame_tick(); audio_sync_frame(nvn_game_fps()); }   // the game's pace, for its sound (audio_sync.c)
         if (!shown || !V.display_timing) pres_note(it.ticket, shown ? now_ns() / 1e9 : -1);
-        vka_fps_note(shown, 0);
         pthread_mutex_lock(&g_pmu);
         if (it.ticket > g_pq_done) g_pq_done = it.ticket;
         pthread_cond_broadcast(&g_pcv);

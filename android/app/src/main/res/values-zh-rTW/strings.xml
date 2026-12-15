@@ -194,13 +194,22 @@
     </string-array>
     <string name="lower_screen_waiting">正在等待影格資料…</string>
     <string name="lower_screen_stale">無法取得影格資料</string>
-    <string name="lower_screen_rates">遊戲 %1$.1f fps · 顯示 %2$.1f fps</string>
-    <string name="lower_screen_times">影格時間 %1$s · GPU %2$s</string>
+    <string name="lower_screen_game_fps">遊戲幀率</string>
+    <string name="lower_screen_presented">顯示幀率</string>
+    <string name="lower_screen_fps">%1$s 幀/秒</string>
+    <string name="lower_screen_frame">幀時間</string>
+    <string name="lower_screen_gpu">GPU 時間</string>
+    <string name="lower_screen_history">最近 60 秒</string>
+    <string name="lower_screen_cpu">遊戲 CPU</string>
+    <string name="lower_screen_cap">CPU 上限</string>
+    <string name="lower_screen_soc">SoC</string>
+    <string name="lower_screen_fg_on">補幀開啟</string>
+    <string name="lower_screen_fg_off">補幀關閉</string>
+    <string name="lower_screen_fg_idle">補幀待命</string>
+    <string name="lower_screen_fg_unavailable">補幀 —</string>
     <string name="lower_screen_ms">%1$.1f ms</string>
     <string name="lower_screen_graph">影格時間 · 最近 60 秒 · 33 ms 參考線</string>
-    <string name="lower_screen_device">SoC %1$s · 遊戲 CPU 使用率 %2$s · 電池 %3$s</string>
     <string name="lower_screen_celsius">%1$d °C</string>
-    <string name="lower_screen_cpu_cap">CPU 時脈上限 %1$s</string>
     <string name="lower_screen_driver">GPU 驅動：%1$s</string>
     <string name="lower_screen_hold">長按即可開啟應用程式</string>
     <string name="lower_screen_unknown">—</string>
@@ -307,7 +316,7 @@
     <string name="game_cover_could_not_be_read">無法讀取該圖片。</string>
     <string name="game_gpu_driver_takes_effect_at">GPU 驅動（下次啟動遊戲時生效）</string>
     <string name="game_gpu_timing">GPU 計時</string>
-    <string name="game_hidden_layers_off">關閉隱藏層</string>
+    <string name="game_hidden_layers_off">略過隱藏圖層</string>
     <string name="game_hide_advanced">隱藏高級選項</string>
     <string name="game_hold_60_fps">保持 60 fps</string>
     <string name="game_hold_60_fps_never_drop">保持 60 fps：不降到 30，不停影格</string>
@@ -432,7 +441,7 @@
     <string name="game_window">窗口</string>
     <string name="game_with_the_device_save">，包括裝置存檔</string>
     <string name="game_xbox_button_labels">Xbox 按鍵標籤</string>
-    <string name="game_your_own_values_stay_change">你自己的數值會保留：可更改下方任意設定。</string>
+    <string name="game_custom_summary">變更只會套用至這款遊戲。</string>
     <string name="prepare_build_shaders">生成著色器</string>
     <string name="prepare_copy_and_use">複製並使用</string>
     <string name="prepare_copy_the_save">複製存檔？</string>
@@ -815,7 +824,7 @@
     <string name="err_not_copied">未複製：%1$s。不會保留任何已複製的內容。</string>
     <string name="game_show_overlay">在遊戲上方顯示浮層</string>
     <string name="game_default_value">預設（%1$s）</string>
-    <string name="game_recommended_puts_them_back">“推薦”會將它們恢復。</string>
+    <string name="game_recommended_summary">為這款遊戲和這台裝置選用的設定。</string>
     <string name="prepare_old_pack_folder_kept">之前選擇的遊戲包資料夾（%1$s）保持原樣；遊戲現在使用此資料夾。</string>
     <string name="game_environment_lines">環境變量行 %1$s</string>
     <plurals name="game_n_lines">
@@ -1473,8 +1482,8 @@
     <string name="game_checking_shaders_in_the_background">正在背景檢查著色器：剩餘 %1$s 個</string>
     <string name="game_shaders_checked">著色器已檢查</string>
     <string name="thor_preparing_driver">正在準備圖形驅動…</string>
-    <string name="thor_quiet_screen">下方螢幕保持黑屏</string>
-    <string name="thor_quiet_detail">遊戲執行時讓下方螢幕保持黑屏。</string>
+    <string name="thor_quiet_screen">使用下螢幕</string>
+    <string name="thor_quiet_detail">依設定顯示統計資訊、遊戲封面或黑畫面。</string>
     <string name="thor_lower_screen_default">在下方螢幕顯示平時使用的應用程式。</string>
     <string name="building_pipelines">建置管線 · %1$s</string>
     <string name="building_libraries">建置著色器庫 · %1$s</string>
@@ -1636,4 +1645,5 @@
     <string name="nx_build_ids">使用 NX 執行時，已準備的套件必須包含每個模組的組建 ID。如有需要，請重新準備此遊戲。</string>
     <string name="nx_read_failed">無法使用此 NX 封存檔。%1$s</string>
     <string name="nx_file_missing">無法開啟 NX 封存檔。</string>
+    <string name="game_fg_unavailable">影格生成無法使用</string>
 </resources>

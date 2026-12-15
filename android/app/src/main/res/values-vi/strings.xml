@@ -194,13 +194,22 @@
     </string-array>
     <string name="lower_screen_waiting">Đang chờ khung hình…</string>
     <string name="lower_screen_stale">Không có dữ liệu khung hình</string>
-    <string name="lower_screen_rates">Trò chơi %1$.1f fps · Hiển thị %2$.1f fps</string>
-    <string name="lower_screen_times">Khung hình %1$s · GPU %2$s</string>
+    <string name="lower_screen_game_fps">FPS trò chơi</string>
+    <string name="lower_screen_presented">Hiển thị</string>
+    <string name="lower_screen_fps">%1$s fps</string>
+    <string name="lower_screen_frame">Thời gian khung</string>
+    <string name="lower_screen_gpu">Thời gian GPU</string>
+    <string name="lower_screen_history">60 giây qua</string>
+    <string name="lower_screen_cpu">CPU trò chơi</string>
+    <string name="lower_screen_cap">Giới hạn CPU</string>
+    <string name="lower_screen_soc">SoC</string>
+    <string name="lower_screen_fg_on">Bật FG</string>
+    <string name="lower_screen_fg_off">Tắt FG</string>
+    <string name="lower_screen_fg_idle">FG chờ</string>
+    <string name="lower_screen_fg_unavailable">FG —</string>
     <string name="lower_screen_ms">%1$.1f ms</string>
     <string name="lower_screen_graph">Thời gian khung hình · 60 giây qua · Đường mốc 33 ms</string>
-    <string name="lower_screen_device">SoC %1$s · CPU trò chơi %2$s · Pin %3$s</string>
     <string name="lower_screen_celsius">%1$d °C</string>
-    <string name="lower_screen_cpu_cap">Giới hạn xung nhịp CPU %1$s</string>
     <string name="lower_screen_driver">Trình điều khiển GPU %1$s</string>
     <string name="lower_screen_unknown">—</string>
     <string name="lower_screen_hold">Nhấn giữ để mở ứng dụng</string>
@@ -307,7 +316,7 @@
     <string name="game_cover_could_not_be_read">Không đọc được ảnh này.</string>
     <string name="game_gpu_driver_takes_effect_at">Trình điều khiển GPU (có hiệu lực từ lần khởi động trò chơi tiếp theo)</string>
     <string name="game_gpu_timing">Đo thời gian GPU</string>
-    <string name="game_hidden_layers_off">Tắt các lớp bị che</string>
+    <string name="game_hidden_layers_off">Bỏ qua lớp bị che</string>
     <string name="game_hide_advanced">Ẩn mục Nâng cao</string>
     <string name="game_hold_60_fps">Giữ 60 fps</string>
     <string name="game_hold_60_fps_never_drop">Giữ 60 fps: không chuyển xuống 30, không giữ lại khung hình</string>
@@ -432,7 +441,7 @@
     <string name="game_window">Cửa sổ</string>
     <string name="game_with_the_device_save">, gồm cả dữ liệu lưu trên thiết bị</string>
     <string name="game_xbox_button_labels">Nhãn nút Xbox</string>
-    <string name="game_your_own_values_stay_change">Giá trị của bạn được giữ nguyên. Bạn có thể thay đổi bất kỳ cài đặt nào bên dưới.</string>
+    <string name="game_custom_summary">Thay đổi chỉ áp dụng cho trò chơi này.</string>
     <string name="prepare_build_shaders">Tạo shader</string>
     <string name="prepare_copy_and_use">Sao chép và dùng</string>
     <string name="prepare_copy_the_save">Sao chép dữ liệu lưu?</string>
@@ -843,7 +852,7 @@
     <string name="err_not_copied">Chưa sao chép: %1$s. Không giữ lại phần nào của bản sao.</string>
     <string name="game_show_overlay">Hiện lớp phủ trên trò chơi</string>
     <string name="game_default_value">Mặc định (%1$s)</string>
-    <string name="game_recommended_puts_them_back">Chọn Đề xuất để khôi phục các giá trị đó.</string>
+    <string name="game_recommended_summary">Cài đặt phù hợp với trò chơi và thiết bị này.</string>
     <string name="prepare_old_pack_folder_kept">Thư mục gói đã chọn trước đó (%1$s) được giữ nguyên. Trò chơi hiện dùng thư mục này.</string>
     <string name="game_environment_lines">Dòng biến môi trường %1$s</string>
     <plurals name="game_n_lines">
@@ -1497,8 +1506,8 @@
     <string name="game_fp16_on_turnip_faster">Dùng độ chính xác một nửa 16 bit trên Turnip để tính toán shader nhanh hơn và giảm nhiệt</string>
     <string name="game_fp16_default_precision">Độ chính xác mặc định</string>
     <string name="thor_preparing_driver">Đang chuẩn bị trình điều khiển đồ họa…</string>
-    <string name="thor_quiet_screen">Hạn chế hiển thị ở màn hình dưới</string>
-    <string name="thor_quiet_detail">Giảm nội dung hiển thị trên màn hình dưới khi trò chơi đang mở.</string>
+    <string name="thor_quiet_screen">Dùng màn hình dưới</string>
+    <string name="thor_quiet_detail">Hiển thị số liệu, ảnh bìa hoặc màn hình đen theo cài đặt.</string>
     <string name="thor_lower_screen_default">Hiện ứng dụng thường dùng trên màn hình dưới.</string>
     <string name="building_pipelines">Đang tạo pipeline · %1$s</string>
     <string name="building_libraries">Đang tạo thư viện shader · %1$s</string>
@@ -1634,4 +1643,5 @@
     <string name="companion_trust">Gói này chứa mã gốc chạy với quyền truy cập tệp của ứng dụng. Chỉ cài đặt nếu bạn tin tưởng nguồn cung cấp.</string>
     <string name="companion_newer">Tiện ích đồng hành này cần phiên bản ứng dụng mới hơn.</string>
     <string name="companion_invalid">Không cài được tiện ích đồng hành này. Hãy kiểm tra gói và dung lượng trống.</string>
+    <string name="game_fg_unavailable">Không có FG</string>
 </resources>

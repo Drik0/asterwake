@@ -42,7 +42,7 @@ At the top of **Storage · NX**, tap **Original format** or **NX** to choose the
 - **When to toggle:** turn it off if the game is too slow. The game's page recommends it off on a phone with Qualcomm's driver (see the Recommended card).
 - **Default:** on, unless the recommendation says otherwise.
 
-### Hidden layers off (Experimental)
+### Skip hidden layers (Experimental)
 - **What it does:** skips drawing layers that the picture covers anyway ("Skips layers drawn over later"). Off: "Draws every layer".
 - **What to expect:** the layers were judged hidden by eye in a few places only; expect mistakes. Shown for Ocarina of Time.
 - **Default:** off.

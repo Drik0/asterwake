@@ -194,13 +194,22 @@
     </string-array>
     <string name="lower_screen_waiting">Menunggu frame…</string>
     <string name="lower_screen_stale">Data frame tidak tersedia</string>
-    <string name="lower_screen_rates">Game %1$.1f fps · Ditampilkan %2$.1f fps</string>
-    <string name="lower_screen_times">Frame %1$s · GPU %2$s</string>
+    <string name="lower_screen_game_fps">FPS game</string>
+    <string name="lower_screen_presented">Ditampilkan</string>
+    <string name="lower_screen_fps">%1$s fps</string>
+    <string name="lower_screen_frame">Waktu frame</string>
+    <string name="lower_screen_gpu">Waktu GPU</string>
+    <string name="lower_screen_history">60 dtk terakhir</string>
+    <string name="lower_screen_cpu">CPU game</string>
+    <string name="lower_screen_cap">Batas CPU</string>
+    <string name="lower_screen_soc">SoC</string>
+    <string name="lower_screen_fg_on">FG aktif</string>
+    <string name="lower_screen_fg_off">FG mati</string>
+    <string name="lower_screen_fg_idle">FG siaga</string>
+    <string name="lower_screen_fg_unavailable">FG —</string>
     <string name="lower_screen_ms">%1$.1f ms</string>
     <string name="lower_screen_graph">Waktu frame · 60 dtk terakhir · Garis pada 33 ms</string>
-    <string name="lower_screen_device">SoC %1$s · CPU game %2$s · Baterai %3$s</string>
     <string name="lower_screen_celsius">%1$d °C</string>
-    <string name="lower_screen_cpu_cap">Batas frekuensi CPU %1$s</string>
     <string name="lower_screen_driver">Driver GPU %1$s</string>
     <string name="lower_screen_unknown">—</string>
     <string name="lower_screen_hold">Tekan lama untuk membuka aplikasi</string>
@@ -307,7 +316,7 @@
     <string name="game_cover_could_not_be_read">Gambar tidak dapat dibaca.</string>
     <string name="game_gpu_driver_takes_effect_at">Driver GPU (berlaku saat game dimulai lagi)</string>
     <string name="game_gpu_timing">Pengukuran waktu GPU</string>
-    <string name="game_hidden_layers_off">Lapisan tersembunyi dinonaktifkan</string>
+    <string name="game_hidden_layers_off">Lewati lapisan tersembunyi</string>
     <string name="game_hide_advanced">Sembunyikan Lanjutan</string>
     <string name="game_hold_60_fps">Pertahankan 60 fps</string>
     <string name="game_hold_60_fps_never_drop">Pertahankan 60 fps: tidak turun ke 30 atau menahan frame</string>
@@ -432,7 +441,7 @@
     <string name="game_window">Jendela</string>
     <string name="game_with_the_device_save">, dengan data simpanan perangkat</string>
     <string name="game_xbox_button_labels">Label tombol Xbox</string>
-    <string name="game_your_own_values_stay_change">Nilai Anda tetap tersimpan. Ubah setelan apa pun di bawah.</string>
+    <string name="game_custom_summary">Perubahan hanya berlaku untuk game ini.</string>
     <string name="prepare_build_shaders">Kompilasi shader</string>
     <string name="prepare_copy_and_use">Salin dan gunakan</string>
     <string name="prepare_copy_the_save">Salin data simpanan?</string>
@@ -843,7 +852,7 @@
     <string name="err_not_copied">Tidak disalin: %1$s. Tidak ada bagian salinan yang disimpan.</string>
     <string name="game_show_overlay">Tampilkan overlay di atas game</string>
     <string name="game_default_value">Default (%1$s)</string>
-    <string name="game_recommended_puts_them_back">Disarankan mengembalikan nilai tersebut.</string>
+    <string name="game_recommended_summary">Setelan yang dipilih untuk game dan perangkat ini.</string>
     <string name="prepare_old_pack_folder_kept">Folder paket sebelumnya (%1$s) tetap utuh. Game kini menggunakan folder ini.</string>
     <string name="game_environment_lines">Baris variabel lingkungan %1$s</string>
     <plurals name="game_n_lines">
@@ -1497,8 +1506,8 @@
     <string name="game_fp16_on_turnip_faster">Presisi setengah 16 bit di Turnip: perhitungan shader lebih cepat, panas berkurang</string>
     <string name="game_fp16_default_precision">Presisi default</string>
     <string name="thor_preparing_driver">Menyiapkan driver grafis…</string>
-    <string name="thor_quiet_screen">Layar bawah tenang</string>
-    <string name="thor_quiet_detail">Biarkan layar bawah tetap tenang selama game terbuka.</string>
+    <string name="thor_quiet_screen">Gunakan layar bawah</string>
+    <string name="thor_quiet_detail">Tampilkan statistik, sampul, atau layar hitam sesuai pengaturan.</string>
     <string name="thor_lower_screen_default">Tampilkan aplikasi layar bawah seperti biasa.</string>
     <string name="building_pipelines">Mengompilasi pipeline · %1$s</string>
     <string name="building_libraries">Membuat pustaka shader · %1$s</string>
@@ -1634,4 +1643,5 @@
     <string name="companion_trust">Paket ini berisi kode native yang berjalan dengan izin akses file aplikasi. Instal hanya jika Anda memercayai sumbernya.</string>
     <string name="companion_newer">Pendamping ini memerlukan versi aplikasi yang lebih baru.</string>
     <string name="companion_invalid">Tidak dapat menginstal pendamping ini. Periksa paket dan ruang penyimpanan yang tersedia.</string>
+    <string name="game_fg_unavailable">FG tidak tersedia</string>
 </resources>

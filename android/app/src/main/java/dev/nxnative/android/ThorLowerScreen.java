@@ -5,10 +5,7 @@ import android.app.ActivityManager;
 import android.app.ActivityOptions;
 import android.content.Intent;
 import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Path;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -17,14 +14,11 @@ import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.system.Os;
-import android.text.TextUtils;
 import android.view.Display;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
@@ -41,7 +35,8 @@ public final class ThorLowerScreen extends Activity {
     private static final String TOP = "thor_top";   // the extra of a start that moved to the top screen once already
     private static int triedTask = -1;   // the task this process last asked to move to the top screen
     static final String COVER_TITLE = "cover_title", COVER_PACK = "cover_pack";
-    private static final int SAMPLE_MS = 250, HISTORY_MS = 60000;
+    // vka_fps publishes game and presented rates at most once a second.
+    private static final int SAMPLE_MS = 1000;
     private GameActivity owner;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Handler worker;
@@ -54,10 +49,10 @@ public final class ThorLowerScreen extends Activity {
     private CompanionPage companion;
     private LowerApps apps;   // open over the page
     private float[] rate;
-    private long nextText;
-    private boolean hadFrames;
-    private TextView rates, times, device, cpuCap, driver;
-    private FrameGraph graph;
+    private boolean hadFrames, resetCpu;
+    private long pausedAt;
+    private long nextSample;
+    private LowerStats stats;
 
     static boolean supported() {
         return MODEL.equals(Build.MODEL);
@@ -134,6 +129,10 @@ public final class ThorLowerScreen extends Activity {
         lower.finishAndRemoveTask();
     }
 
+    static void refreshStats() {
+        if (lower != null && lower.stats != null) lower.stats.applyItems();
+    }
+
     /** No cover: its destroy is done, and its window with it (ActivityThread removes the window in the same message, after onDestroy clears lower) */
     static boolean coverGone() { return lower == null; }
 
@@ -165,7 +164,7 @@ public final class ThorLowerScreen extends Activity {
     void companionUnavailable() {
         companion = null;
         if (game == null) return;
-        // With Quiet lower screen off the cover was only there for the companion (GameActivity.onStart): the lower screen goes back to the player
+        // With the lower screen switch off the cover was only there for the companion (GameActivity.onStart): the lower screen goes back to the player
         if (!Prefs.of(this).getBoolean(Prefs.gameKey("quiet_lower_screen", game.titleId()), true)) { release(game); return; }
         showMode(Prefs.lowerScreen(this));
         startWorker();
@@ -189,6 +188,9 @@ public final class ThorLowerScreen extends Activity {
 
     private void showApps() {
         if (apps != null) return;
+        ui.removeCallbacks(sample);
+        pausedAt = SystemClock.uptimeMillis();
+        resetCpu = true;   // discard any pending result and exclude time behind the picker from the next CPU interval
         apps = new LowerApps(this, this::hideApps);
         addContentView(apps, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
@@ -197,6 +199,7 @@ public final class ThorLowerScreen extends Activity {
         if (apps == null) return;
         ((ViewGroup) apps.getParent()).removeView(apps);
         apps = null;
+        if (stats != null && active(worker)) ui.postAtTime(sample, nextSample);
     }
 
     private void showCover() {
@@ -224,35 +227,9 @@ public final class ThorLowerScreen extends Activity {
     }
 
     private void showStats(Intent intent) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackgroundColor(Color.BLACK);
-        int margin = Ui.dp(this, 16);
-        box.setPadding(margin, margin, margin, margin);
-        TextView title = text(box, 22);
-        title.setSingleLine();
-        title.setEllipsize(TextUtils.TruncateAt.END);
-        title.setText(intent.getStringExtra("name"));
-        rates = text(box, 18);
-        times = text(box, 16);
-        graph = new FrameGraph();
-        box.addView(graph, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        text(box, 13).setText(R.string.lower_screen_graph);
-        device = text(box, 16);
-        cpuCap = text(box, 14);
-        driver = text(box, 14);
-        driver.setMaxLines(1);
-        driver.setEllipsize(TextUtils.TruncateAt.END);
-        setContentView(box);
-        rate = new float[6];
-    }
-
-    private TextView text(LinearLayout box, int sp) {
-        TextView text = new TextView(this);
-        text.setTextColor(Color.WHITE);
-        text.setTextSize(sp);
-        box.addView(text);
-        return text;
+        stats = new LowerStats(this, intent.getStringExtra("name"));
+        setContentView(stats);
+        rate = new float[7];
     }
 
     @Override protected void onResume() {
@@ -285,13 +262,12 @@ public final class ThorLowerScreen extends Activity {
         readings = new DeviceReadings();
         devicePending = false;
         hadFrames = false;
-        nextText = 0;
-        rates.setText(R.string.lower_screen_waiting);
-        times.setText(null);
-        ui.post(sample);
+        stats.unavailable(R.string.lower_screen_waiting);
+        if (apps == null) ui.postAtTime(sample, nextSample);
     }
 
     @Override protected void onPause() {
+        pausedAt = SystemClock.uptimeMillis();
         stopWorker();
         hideApps();   // one was opened
         super.onPause();
@@ -311,38 +287,23 @@ public final class ThorLowerScreen extends Activity {
     }
 
     private void sampleStats() {
-        if (!active(worker)) return;
+        if (!active(worker) || apps != null) return;
         // The page can be resumed while the launcher is still checking the game. Native.start sets the build tag.
-        if (Os.getenv("NX_BUILD_TAG") == null || !Native.fps(rate)) {
-            if (hadFrames) {
-                rates.setText(R.string.lower_screen_stale);
-                times.setText(null);
-                hadFrames = false;
-            }
-            ui.postDelayed(sample, 1000);   // keep checking once a second: a loading screen goes stale, then frames come back
-            return;
+        if (owner.paused()) {
+            pausedAt = SystemClock.uptimeMillis();
+            resetCpu = true;
+        } else if (Os.getenv("NX_BUILD_TAG") != null && Native.fps(rate)
+                && (pausedAt == 0 || rate[6] < SystemClock.uptimeMillis() - pausedAt)) {
+            pausedAt = 0;
+            stats.frames(SystemClock.elapsedRealtime(), rate, owner.readinessDriverName());
+            hadFrames = true;
+            if (stats.needsDevice()) requestDeviceReadings();
+        } else if (hadFrames) {
+            stats.unavailable(R.string.lower_screen_stale);
+            hadFrames = false;
         }
-        long now = SystemClock.elapsedRealtime();
-        if (driver.length() == 0) {
-            String name = owner.readinessDriverName();
-            driver.setText(getString(R.string.lower_screen_driver, TextUtils.isEmpty(name)
-                    ? getString(R.string.lower_screen_unknown) : name));
-        }
-        hadFrames = true;
-        graph.add(now, rate[2]);
-        if (now >= nextText) {
-            updateRates();
-            requestDeviceReadings();
-            nextText = now + 1000;
-        }
-        ui.postDelayed(sample, SAMPLE_MS);
-    }
-
-    private void updateRates() {
-        String unknown = getString(R.string.lower_screen_unknown);
-        rates.setText(getString(R.string.lower_screen_rates, rate[0], rate[1]));
-        times.setText(getString(R.string.lower_screen_times, getString(R.string.lower_screen_ms, rate[2]),
-                rate[5] >= 0 ? getString(R.string.lower_screen_ms, rate[5]) : unknown));
+        nextSample = SystemClock.uptimeMillis() + SAMPLE_MS;
+        ui.postAtTime(sample, nextSample);
     }
 
     private void requestDeviceReadings() {
@@ -350,35 +311,34 @@ public final class ThorLowerScreen extends Activity {
         devicePending = true;
         Handler session = worker;
         DeviceReadings reader = readings;
+        boolean cpu = stats.showCpu, capWanted = stats.showCap, soc = stats.showSoc;
+        boolean battery = stats.showCharge || stats.showTemp;
+        boolean restart = resetCpu;
+        resetCpu = false;
         session.post(() -> {
-            reader.overlay.sampleDevice();
-            int temp = reader.socTemperature();
-            float load = reader.gameCpuLoad(SystemClock.elapsedRealtime()), cap = reader.overlay.mainCap();
-            String battery = reader.overlay.batteryText();
-            boolean warning = reader.overlay.thermalWarning();
+            reader.overlay.sampleDevice(capWanted, soc, battery);
+            int temp = soc ? reader.socTemperature() : Integer.MIN_VALUE;
+            if (restart || !cpu) reader.cpuAt = 0;
+            String load = cpu ? reader.percentage(reader.gameCpuLoad(SystemClock.elapsedRealtime())) : null;
+            String cap = capWanted ? reader.percentage(reader.overlay.mainCap()) : null;
+            String charge = battery ? reader.overlay.lowerBatteryText(reader.percent, true, false) : null;
+            String degrees = battery ? reader.overlay.lowerBatteryText(reader.percent, false, true) : null;
+            boolean warning = soc && reader.overlay.thermalWarning();
             ui.post(() -> {
                 if (!active(session)) return;
                 devicePending = false;
-                if (hadFrames) updateDevice(temp, load, cap, battery, warning);
+                if (hadFrames && !resetCpu && !owner.paused()) stats.device(temp, load, cap, charge, degrees, warning);
             });
         });
     }
 
-    private void updateDevice(int temp, float load, float cap, String battery, boolean warning) {
-        String unknown = getString(R.string.lower_screen_unknown);
-        NumberFormat percent = NumberFormat.getPercentInstance(getResources().getConfiguration().getLocales().get(0));
-        device.setText(getString(R.string.lower_screen_device,
-                temp == Integer.MIN_VALUE ? unknown : getString(R.string.lower_screen_celsius, temp),
-                Float.isNaN(load) ? unknown : percent.format(load), battery == null ? unknown : battery));
-        device.setTextColor(warning ? 0xFFFFBD80 : Color.WHITE);
-        cpuCap.setVisibility(Float.isNaN(cap) ? View.GONE : View.VISIBLE);
-        if (!Float.isNaN(cap)) cpuCap.setText(getString(R.string.lower_screen_cpu_cap, percent.format(cap)));
-    }
-
     private final class DeviceReadings {
         final Overlay overlay = new Overlay(ThorLowerScreen.this);
+        final NumberFormat percent = NumberFormat.getPercentInstance(getResources().getConfiguration().getLocales().get(0));
         private List<File> socZones;
         private long cpuAt, cpuMillis;
+
+        private String percentage(float value) { return Float.isNaN(value) ? null : percent.format(value); }
 
         /** Hottest readable CPU or GPU thermal zone, in Celsius. */
         private int socTemperature() {
@@ -410,56 +370,6 @@ public final class ThorLowerScreen extends Activity {
             cpuAt = now;
             cpuMillis = used;
             return load;
-        }
-    }
-
-    private final class FrameGraph extends View {
-        private static final float GUIDE_MS = 1000f / 30;
-        private final long[] time = new long[HISTORY_MS / SAMPLE_MS + 1];
-        private final float[] frame = new float[time.length];
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path trace = new Path();
-        private int next, count;
-
-        FrameGraph() {
-            super(ThorLowerScreen.this);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Ui.dp(ThorLowerScreen.this, 2));
-        }
-
-        void add(long now, float ms) {
-            time[next] = now;
-            frame[next] = ms;
-            next = (next + 1) % time.length;
-            count = Math.min(count + 1, time.length);
-            invalidate();
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            if (count == 0) return;
-            int oldest = (next + time.length - count) % time.length;
-            long end = time[(next + time.length - 1) % time.length], start = end - HISTORY_MS;
-            float max = 50;
-            for (int i = 0; i < count; i++) {
-                int j = (oldest + i) % time.length;
-                if (time[j] >= start) max = Math.max(max, frame[j]);
-            }
-            float guide = getHeight() * (1 - GUIDE_MS / max);
-            paint.setColor(0xFF505050);
-            canvas.drawLine(0, guide, getWidth(), guide, paint);
-            trace.rewind();
-            long previous = start - HISTORY_MS;
-            for (int i = 0; i < count; i++) {
-                int j = (oldest + i) % time.length;
-                if (time[j] < start) continue;
-                float x = getWidth() * ((float) (time[j] - start) / HISTORY_MS);
-                float y = getHeight() * (1 - frame[j] / max);
-                if (time[j] - previous > 2 * SAMPLE_MS) trace.moveTo(x, y);
-                else trace.lineTo(x, y);
-                previous = time[j];
-            }
-            paint.setColor(0xFF80D7F5);
-            canvas.drawPath(trace, paint);
         }
     }
 

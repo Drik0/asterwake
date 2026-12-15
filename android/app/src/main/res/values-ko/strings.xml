@@ -194,13 +194,22 @@
     </string-array>
     <string name="lower_screen_waiting">프레임 대기 중…</string>
     <string name="lower_screen_stale">프레임 데이터 없음</string>
-    <string name="lower_screen_rates">게임: %1$.1f fps · 화면 표시: %2$.1f fps</string>
-    <string name="lower_screen_times">프레임 시간: %1$s · GPU: %2$s</string>
+    <string name="lower_screen_game_fps">게임 FPS</string>
+    <string name="lower_screen_presented">표시 FPS</string>
+    <string name="lower_screen_fps">%1$s fps</string>
+    <string name="lower_screen_frame">프레임 시간</string>
+    <string name="lower_screen_gpu">GPU 시간</string>
+    <string name="lower_screen_history">최근 60초</string>
+    <string name="lower_screen_cpu">게임 CPU</string>
+    <string name="lower_screen_cap">CPU 한도</string>
+    <string name="lower_screen_soc">SoC</string>
+    <string name="lower_screen_fg_on">FG 켜짐</string>
+    <string name="lower_screen_fg_off">FG 꺼짐</string>
+    <string name="lower_screen_fg_idle">FG 대기</string>
+    <string name="lower_screen_fg_unavailable">FG —</string>
     <string name="lower_screen_ms">%1$.1f ms</string>
     <string name="lower_screen_graph">프레임 시간 · 최근 60초 · 33 ms 기준선</string>
-    <string name="lower_screen_device">SoC: %1$s · 게임 CPU 사용률: %2$s · 배터리: %3$s</string>
     <string name="lower_screen_celsius">%1$d °C</string>
-    <string name="lower_screen_cpu_cap">CPU 클럭 상한: %1$s</string>
     <string name="lower_screen_driver">GPU 드라이버: %1$s</string>
     <string name="lower_screen_hold">길게 눌러 앱 열기</string>
     <string name="lower_screen_unknown">—</string>
@@ -307,7 +316,7 @@
     <string name="game_cover_could_not_be_read">그 그림을 읽지 못했어요.</string>
     <string name="game_gpu_driver_takes_effect_at">GPU 드라이버(다음 게임 시작 시 적용)</string>
     <string name="game_gpu_timing">GPU 타이밍</string>
-    <string name="game_hidden_layers_off">숨겨진 레이어 끔</string>
+    <string name="game_hidden_layers_off">숨겨진 레이어 건너뛰기</string>
     <string name="game_hide_advanced">고급 숨기기</string>
     <string name="game_hold_60_fps">60fps 유지</string>
     <string name="game_hold_60_fps_never_drop">60fps 유지: 30으로 떨어지지 않고, 프레임 유지 없음</string>
@@ -432,7 +441,7 @@
     <string name="game_window">창</string>
     <string name="game_with_the_device_save">, 기기 세이브 포함</string>
     <string name="game_xbox_button_labels">Xbox 버튼 라벨</string>
-    <string name="game_your_own_values_stay_change">직접 설정한 값은 유지돼요. 아래 설정을 바꿔 보세요.</string>
+    <string name="game_custom_summary">변경 사항은 이 게임에만 적용됩니다.</string>
     <string name="prepare_build_shaders">셰이더 빌드</string>
     <string name="prepare_copy_and_use">복사해서 사용</string>
     <string name="prepare_copy_the_save">세이브를 복사할까요?</string>
@@ -815,7 +824,7 @@
     <string name="err_not_copied">복사하지 않음: %1$s. 복사된 내용은 남기지 않아요.</string>
     <string name="game_show_overlay">게임 위에 오버레이 표시</string>
     <string name="game_default_value">기본값(%1$s)</string>
-    <string name="game_recommended_puts_them_back">권장 설정을 누르면 원래대로 돌아가요.</string>
+    <string name="game_recommended_summary">이 게임과 기기에 맞춘 설정입니다.</string>
     <string name="prepare_old_pack_folder_kept">이전에 선택한 팩 폴더(%1$s)는 그대로 남아 있고, 이제 게임은 이 폴더를 사용해요.</string>
     <string name="game_environment_lines">환경 변수 줄 %1$s</string>
     <plurals name="game_n_lines">
@@ -1468,8 +1477,8 @@
     <string name="game_fast_fp16_shader_math">빠른 FP16 셰이더 연산</string>
     <string name="game_fp16_on_turnip_faster">Turnip에서 16비트 반정밀도: 셰이더 연산이 빨라지고 발열이 줄어요</string>
     <string name="thor_preparing_driver">그래픽 드라이버 준비 중…</string>
-    <string name="thor_quiet_screen">아래쪽 화면 어둡게</string>
-    <string name="thor_quiet_detail">게임 중에 아래쪽 화면을 검게 표시합니다.</string>
+    <string name="thor_quiet_screen">아래 화면 사용</string>
+    <string name="thor_quiet_detail">설정에 따라 통계, 표지 또는 검은 화면을 표시합니다.</string>
     <string name="thor_lower_screen_default">아래쪽 화면에 평소 사용하던 앱을 표시합니다.</string>
     <string name="building_pipelines">파이프라인 생성 · %1$s</string>
     <string name="building_libraries">셰이더 라이브러리 생성 · %1$s</string>
@@ -1635,4 +1644,5 @@
     <string name="nx_build_ids">NX 재생에는 모든 모듈의 빌드 ID가 있는 준비된 팩이 필요합니다. 필요한 경우 게임을 다시 준비하세요.</string>
     <string name="nx_read_failed">이 NX 아카이브를 사용할 수 없습니다. %1$s</string>
     <string name="nx_file_missing">NX 아카이브를 열 수 없습니다.</string>
+    <string name="game_fg_unavailable">프레임 생성 불가</string>
 </resources>

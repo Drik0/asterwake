@@ -194,13 +194,22 @@
     </string-array>
     <string name="lower_screen_waiting">Kareler bekleniyor…</string>
     <string name="lower_screen_stale">Kare verileri yok</string>
-    <string name="lower_screen_rates">Oyun: %1$.1f fps · Ekranda: %2$.1f fps</string>
-    <string name="lower_screen_times">Kare süresi: %1$s · GPU: %2$s</string>
+    <string name="lower_screen_game_fps">Oyun FPS</string>
+    <string name="lower_screen_presented">Gösterilen</string>
+    <string name="lower_screen_fps">%1$s fps</string>
+    <string name="lower_screen_frame">Kare süresi</string>
+    <string name="lower_screen_gpu">GPU süresi</string>
+    <string name="lower_screen_history">Son 60 sn</string>
+    <string name="lower_screen_cpu">Oyun CPU</string>
+    <string name="lower_screen_cap">CPU sınırı</string>
+    <string name="lower_screen_soc">SoC</string>
+    <string name="lower_screen_fg_on">FG açık</string>
+    <string name="lower_screen_fg_off">FG kapalı</string>
+    <string name="lower_screen_fg_idle">FG bekliyor</string>
+    <string name="lower_screen_fg_unavailable">FG —</string>
     <string name="lower_screen_ms">%1$.1f ms</string>
     <string name="lower_screen_graph">Kare süresi · Son 60 sn · 33 ms çizgisi</string>
-    <string name="lower_screen_device">SoC: %1$s · Oyunun CPU kullanımı: %2$s · Pil: %3$s</string>
     <string name="lower_screen_celsius">%1$d °C</string>
-    <string name="lower_screen_cpu_cap">CPU saat hızı sınırı: %1$s</string>
     <string name="lower_screen_driver">GPU sürücüsü: %1$s</string>
     <string name="lower_screen_hold">Uygulama açmak için basılı tutun</string>
     <string name="lower_screen_unknown">—</string>
@@ -308,7 +317,7 @@
     <string name="game_cover_could_not_be_read">Bu resim okunamadı.</string>
     <string name="game_gpu_driver_takes_effect_at">GPU sürücüsü (bir sonraki oyun başlangıcında etkili olur)</string>
     <string name="game_gpu_timing">GPU zamanlaması</string>
-    <string name="game_hidden_layers_off">Gizli katmanlar kapalı</string>
+    <string name="game_hidden_layers_off">Gizli katmanları atla</string>
     <string name="game_hide_advanced">Gelişmiş\'i gizle</string>
     <string name="game_hold_60_fps">60 fps\'i koru</string>
     <string name="game_hold_60_fps_never_drop">60 fps\'i koru: asla 30\'a düşme, kare bekletme yok</string>
@@ -433,7 +442,7 @@
     <string name="game_window">Pencere</string>
     <string name="game_with_the_device_save">, cihaz kaydıyla birlikte</string>
     <string name="game_xbox_button_labels">Xbox düğme etiketleri</string>
-    <string name="game_your_own_values_stay_change">Kendi değerleriniz kalır: aşağıdaki ayarlardan istediğinizi değiştirin.</string>
+    <string name="game_custom_summary">Değişiklikleriniz yalnızca bu oyun için geçerlidir.</string>
     <string name="prepare_build_shaders">Gölgelendiricileri oluştur</string>
     <string name="prepare_copy_and_use">Kopyala ve kullan</string>
     <string name="prepare_copy_the_save">Kayıt kopyalansın mı?</string>
@@ -819,7 +828,7 @@
     <string name="err_not_copied">Kopyalanmadı: %1$s. Kopyadan hiçbir şey saklanmaz.</string>
     <string name="game_show_overlay">Bindirmeyi oyunun üzerinde göster</string>
     <string name="game_default_value">Varsayılan (%1$s)</string>
-    <string name="game_recommended_puts_them_back">Önerilen bunları geri getirir.</string>
+    <string name="game_recommended_summary">Bu oyun ve cihaz için seçilen ayarlar.</string>
     <string name="prepare_old_pack_folder_kept">Daha önce seçilen paket klasörü (%1$s) olduğu gibi kalır; oyun artık bunu kullanır.</string>
     <string name="game_environment_lines">Ortam satırları %1$s</string>
     <plurals name="game_n_lines">
@@ -1477,8 +1486,8 @@
     <string name="game_fp16_on_turnip_faster">Turnip\'te 16 bit yarım duyarlık: daha hızlı gölgelendirme, daha az ısı</string>
     <string name="game_fp16_default_precision">Varsayılan duyarlık</string>
     <string name="thor_preparing_driver">Grafik sürücüsü hazırlanıyor…</string>
-    <string name="thor_quiet_screen">Alt ekranı karart</string>
-    <string name="thor_quiet_detail">Oyun sırasında alt ekranı siyah göster.</string>
+    <string name="thor_quiet_screen">Alt ekranı kullan</string>
+    <string name="thor_quiet_detail">Ayarlara göre istatistikleri, kapağı veya siyah ekranı gösterir.</string>
     <string name="thor_lower_screen_default">Alt ekranda her zamanki uygulamayı göster.</string>
     <string name="building_pipelines">Grafik hatları oluşturuluyor · %1$s</string>
     <string name="building_libraries">Gölgelendirici kitaplıkları oluşturuluyor · %1$s</string>
@@ -1643,4 +1652,5 @@
     <string name="nx_build_ids">NX arşivinden oynatmak için her modülün derleme kimliğini içeren hazır bir paket gerekir. Gerekirse oyunu yeniden hazırlayın.</string>
     <string name="nx_read_failed">Bu NX arşivi kullanılamadı. %1$s</string>
     <string name="nx_file_missing">NX arşivi açılamadı.</string>
+    <string name="game_fg_unavailable">FG kullanılamıyor</string>
 </resources>

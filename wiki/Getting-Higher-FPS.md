@@ -18,7 +18,7 @@ Honest limits: the numbers below were measured on a few phones (mainly a Snapdra
 | 2 | **Resolution** one step down (or the Performance preset) | a softer picture | the GPU is the limit |
 | 3 | **Upscaler**: a cheaper one | sharpness | the game has a neural upscaler that the app replaces |
 | 4 | **Dynamic resolution** (Donkey Kong Bananza) or a game's Graphics quality | sharpness in heavy scenes | heavy scenes drop frames |
-| 5 | **Game options**: Full vegetation off, Hidden layers off (experimental); Ocarina of Time: **Shadow range** | less foliage or a few layers; shadows end sooner | the game has the option; see [the Ocarina of Time page](Game-Zelda-Ocarina-of-Time) |
+| 5 | **Game options**: Full vegetation off, Skip hidden layers (experimental); Ocarina of Time: **Shadow range** | less foliage or a few layers; shadows end sooner | the game has the option; see [the Ocarina of Time page](Game-Zelda-Ocarina-of-Time) |
 | 6 | **GPU driver**: try the other | a new shader cache to build, and it can behave differently | the game runs better on one driver |
 | 7 | **Frame generation** | needs a `Lossless.dll` you own; costs GPU; the picture is one game frame behind | you want more displayed frames from a game that already holds its rate |
 | 8 | **Advanced** rows | see below | testers |
@@ -38,7 +38,7 @@ Where it applies (Donkey Kong Bananza and games with the DLSS stand-in), the cho
 Donkey Kong Bananza only. The default range is 40 % to 100 %. A lower floor lets heavy scenes render smaller. The cost is a softer picture in those scenes. Its effect in frames per second is **not measured yet** here.
 
 ### 5. Game options
-Ocarina of Time, Kokiri Forest, same test as step 2: **Full vegetation off** took 41.0 ms against 42.7 ms. **Hidden layers off** is experimental; its gain is **not measured yet**. The game's own switches (**Max resolution**, **Texture pool ×2**) cost GPU time and memory and are off. **Unlocked frame rate** does not raise fps ("Does not raise fps"). If walls vanish on Death Mountain Trail with Qualcomm's driver, **Keep cave walls (Qualcomm)** fixes it and costs GPU time on some phones.
+Ocarina of Time, Kokiri Forest, same test as step 2: **Full vegetation off** took 41.0 ms against 42.7 ms. **Skip hidden layers** is experimental; its gain is **not measured yet**. The game's own switches (**Max resolution**, **Texture pool ×2**) cost GPU time and memory and are off. **Unlocked frame rate** does not raise fps ("Does not raise fps"). If walls vanish on Death Mountain Trail with Qualcomm's driver, **Keep cave walls (Qualcomm)** fixes it and costs GPU time on some phones.
 
 ### 6. GPU driver
 The phone's own Qualcomm driver (**System**) or a custom driver such as **Turnip** ([GPU drivers](GPU-Drivers), how to install). What the project has seen:

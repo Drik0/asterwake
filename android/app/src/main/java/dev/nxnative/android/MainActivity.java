@@ -911,7 +911,7 @@ public final class MainActivity extends Activity {
         LinearLayout sys = settingsCard(content);
         // Every default a game inherits and its own page can override: one collapsed group, after the settings that only exist here
         LinearLayout perf = defaultsGroup(content);
-        overlayRow = new Ui.Setting(this, "👀", Tx.s(R.string.settings_overlay), v -> overlayItems())
+        overlayRow = new Ui.Setting(this, "👀", Tx.s(R.string.settings_overlay), v -> overlayItems(false))
                 .toggle(this, Prefs.overlay(this), (b, on) -> { Prefs.overlay(this, on); refreshSettings(); });
         play.addView(overlayRow.view);
         if (ThorLowerScreen.presentationDisplay(this) != null) {
@@ -925,6 +925,7 @@ public final class MainActivity extends Activity {
                         d.dismiss();
                     }).setNegativeButton(Tx.s(R.string.common_cancel), null).show());
             play.addView(row.view);
+            play.addView(new Ui.Setting(this, "📊", Overlay.lowerTitle(), v -> overlayItems(true)).chevron(this).view);
             play.addView(new Ui.Setting(this, "🖥️", Tx.s(R.string.companion_title),
                     v -> startActivity(new Intent(this, CompanionImport.class))).chevron(this).view);
         }
@@ -1112,8 +1113,10 @@ public final class MainActivity extends Activity {
         boolean ov = Prefs.overlay(this);
         if (overlayRow.toggle.isChecked() != ov) overlayRow.toggle.setChecked(ov);
         int n = 0;
-        for (String[] it : Overlay.ITEMS) if (Prefs.overlayItem(this, it[0])) n++;
-        overlayRow.value(ov ? Tx.s(R.string.home_on_n_of_m_items, n, Overlay.ITEMS.length) : Tx.s(R.string.game_off));
+        android.content.SharedPreferences prefs = Prefs.of(this);
+        String[][] items = Overlay.items();
+        for (String[] it : items) if (Prefs.overlayItem(prefs, it[0])) n++;
+        overlayRow.value(ov ? Tx.s(R.string.home_on_n_of_m_items, n, items.length) : Tx.s(R.string.game_off));
         resRow.value(resLabel());
         capRow.value(capLabel(Prefs.fpsCap(this)));
         upsRow.value(Tx.arr(R.array.arr_upscaler_modes)[GameUpscaler.mode(this)]);
@@ -2943,11 +2946,11 @@ public final class MainActivity extends Activity {
     }
 
     /** The overlay's master switch and its items (Overlay.rows); the main screen's switch follows the master switch */
-    private void overlayItems() {
+    private void overlayItems(boolean lower) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        Overlay.rows(this, box, null);
-        Ui.sheet(this, Tx.s(R.string.home_overlay), box).setPositiveButton(Tx.s(R.string.common_done), null).setOnDismissListener(d -> refreshSettings()).show();
+        Overlay.rows(this, box, lower);
+        Ui.sheet(this, lower ? Overlay.lowerTitle() : Tx.s(R.string.home_overlay), box).setPositiveButton(Tx.s(R.string.common_done), null).setOnDismissListener(d -> refreshSettings()).show();
     }
 
     private String resLabel() { return Prefs.windowName(Prefs.window(this), true); }
