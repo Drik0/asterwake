@@ -2889,7 +2889,9 @@ public final class MainActivity extends Activity {
         if (!NxPlayback.appLocal(this, card) && needAccess()) return;
         if (Edition.offered(card) && !Edition.chosen(this, card.titleId)) {   // a set with a Switch 2 Edition: which program Play starts, asked once (the game page's switch changes it)
             Game c = card;
-            new PadFocus.Builder(this).setTitle(card.name).setMessage(Tx.s(R.string.home_edition_choose))
+            String message = Tx.s(R.string.home_edition_choose);
+            if (Nup.isNup(new File(card.gameDir))) message = Tx.s(R.string.game_experimental) + "\n\n" + message;
+            new PadFocus.Builder(this).setTitle(card.name).setMessage(message)
                     .setPositiveButton(Tx.s(R.string.home_edition_choose_edition), (d, w) -> { Edition.set(this, c.titleId, true); launch(c, artCard); })
                     .setNegativeButton(Tx.s(R.string.home_edition_choose_switch), (d, w) -> { Edition.set(this, c.titleId, false); launch(c, artCard); }).show();
             return;

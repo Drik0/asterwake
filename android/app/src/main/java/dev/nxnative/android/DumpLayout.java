@@ -76,14 +76,18 @@ final class DumpLayout {
                 all.addAll(Nup.companions(dump));   // the DLC and other versions beside an NSP game, each an NSP of its own
                 for (Nup n : all)
                 for (Nup.Pkg p : n.packages) {
-                    if (p.kind == Nup.BASE) out.add(new Item("base", "Base game", p.exefsDir == Nup.NONE ? "no game code of its own" : null));
+                    if (p.kind == Nup.PROGRAM1 || (p.kind == Nup.BASE && n.find("program/1") != null)) {
+                        String title = p.kind == Nup.BASE ? Words.s("home_edition_choose_switch", "Nintendo Switch")
+                                : Words.s("home_edition_choose_edition", "Nintendo Switch 2 Edition");
+                        out.add(new Item("base", title, p.titleIdHex()));
+                    } else if (p.kind == Nup.BASE) out.add(new Item("base", "Base game", p.exefsDir == Nup.NONE ? "no game code of its own" : null));
                     else if (p.kind == Nup.UPDATE)
                         out.add(new Item("update", "Update " + versionLabel(prof, p.version), "version " + p.version + (supported.contains(p.version) ? ", a build this app supports" : "")
                                 + (p.flags != 0 ? ", a whole game (packed from an update dump)" : "")));
                     else if (p.kind == Nup.ADDON) {
                         String name = null;
                         try { byte[] m = n.metaBlock(p); if (m != null) name = Nup.Meta.parse(m).title; } catch (IOException e) { /* no name */ }
-                        String tid = String.format(Locale.ROOT, "%016X", p.titleId);
+                        String tid = p.titleIdHex();
                         out.add(new Item("dlc", name != null ? name : "DLC " + tid, name != null ? tid : "add-on " + (p.titleId & 0xFFF)));
                     }
                 }
@@ -113,6 +117,19 @@ final class DumpLayout {
         return v.isEmpty() ? -1 : v.get(v.size() - 1);
     }
 
+    /** Program 1 reads the original's newest data, including an update without code (pack_android.py's conorig). */
+    static long originalVersion(File dump) {
+        if (!Nup.isNup(dump)) return newest(dump);
+        try {
+            Nup.Pkg p = Nup.open(dump).newest();
+            long v = p == null ? -1 : p.kind == Nup.BASE ? 0 : p.version;
+            for (Nup other : Nup.companions(dump))
+                for (Nup.Pkg u : other.of(Nup.UPDATE))
+                    if (u.exefsDir != Nup.NONE && u.romfsDir != Nup.NONE) v = Math.max(v, u.version);
+            return v;
+        } catch (IOException e) { return -1; }
+    }
+
     /** A folder dump's folder of a version: updates/&lt;v&gt;, base (each its package: root), or the dump itself for a one-version folder */
     static File dir(File dump, long v) {
         if (v != 0) return root(new File(dump, "updates/" + v));
@@ -138,7 +155,7 @@ final class DumpLayout {
      * newest version that has its exefs/main.npdm, an update's, else the base's. Where the dump tools keep it: program/&lt;n&gt;/ in the version folder in the
      * console's layout (program/&lt;n&gt;/program/ when a data content shares the index), program&lt;n&gt;/ beside the version's exefs/ and romfs/ in the flattened one
      * (updates/&lt;v&gt;/program1/, leading zeros allowed), and Yoink's switch2/updates/&lt;v&gt;/ and switch2/base/ (program 1); a one-version folder's own
-     * program&lt;n&gt;/ is the base's. null when none has it, and for a .nup, which holds program 0 only
+     * program&lt;n&gt;/ is the base's. null when none has it, and for a .nup whose programs are addressed by selector
      */
     static File programDir(File dump, int n) {
         Object[] p = program(dump, n);
@@ -150,8 +167,22 @@ final class DumpLayout {
      * program_dir picks the same folder) and writes as pack.tsv's version, so a generated program's build key (Profile.buildKey, Pack.generatedKey) is made from it
      */
     static long programVersion(File dump, int n) {
+        if (Nup.isNup(dump)) {
+            try { return Nup.open(dump).find("program/" + n) == null ? -1 : 0; }
+            catch (IOException e) { return -1; }
+        }
         Object[] p = program(dump, n);
         return p == null ? -1 : (Long) p[0];
+    }
+
+    /** The program's verified ID, or null if the dump has no such program. */
+    static String programId(File dump, int n) throws IOException {
+        if (Nup.isNup(dump)) {
+            Nup.Pkg p = Nup.open(dump).find("program/" + n);
+            return p == null ? null : p.titleIdHex();
+        }
+        File dir = programDir(dump, n);
+        return dir == null ? null : Pack.programId(new File(dir, "exefs/main.npdm"));
     }
 
     /** programDir's search: {its version, its folder}, null when none has it */
@@ -329,10 +360,9 @@ final class DumpLayout {
     static Found find(File dump, boolean anyBuild) { return find(dump, anyBuild, 0); }
 
     /**
-     * program n &gt; 0: program n of a folder dump instead of the game (a Switch 2 Edition's program 1, programDir) when this APK has no profile of it (Edition: the
+     * program n &gt; 0: program n of a dump instead of the game (a Switch 2 Edition's program 1, programDir) when this APK has no profile of it (Edition: the
      * player picked the Edition at Play): its title ID (its main.npdm's), its version (programVersion) and its own ExeFS's modules, registered for the generic host
-     * as an unlisted program 0 is (discover). The job then packs it with pack_android.py --program n. A program with a profile of its own, and a .nup (program 0
-     * only), are refused: their packs are made on a computer
+     * as an unlisted program 0 is (discover). The job then packs it with pack_android.py --program n. A program with a profile of its own still needs a computer-made pack.
      */
     static Found find(File dump, boolean anyBuild, int program) {
         Found f = new Found();
@@ -355,10 +385,9 @@ final class DumpLayout {
             return nup ? fn + " holds no game code: no exefs/main in its base or an update package."
                     : dump + " is not a dump folder: it has no base/exefs/main and no updates/<version>/exefs/main. Pick the folder with base/ or updates/ (and dlc/).";
         }
-        File pd = program > 0 ? programDir(dump, program) : null;
-        if (program > 0 && pd == null) return fn + " has no program " + program + " (a Switch 2 Edition's updates/<version>/program/" + program + "/exefs/main.npdm, or the base's).";
         try {
-            f.titleId = pd != null ? Pack.programId(new File(pd, "exefs/main.npdm")) : Pack.titleIdOf(dump);
+            f.titleId = program > 0 ? programId(dump, program) : Pack.titleIdOf(dump);
+            if (f.titleId == null) return fn + " has no program " + program + " (a Switch 2 Edition's updates/<version>/program/" + program + "/exefs/main.npdm, or the base's).";
         } catch (IOException e) {
             return e.getMessage();
         }
@@ -489,18 +518,20 @@ final class DumpLayout {
      */
     private static Profile discover(File dump, String id, long version, Map<String, String> modules, int program) throws IOException {
         File pd = program > 0 ? programDir(dump, program) : null;
-        boolean romfs = pd != null ? new File(pd, "romfs").isDirectory() && hasRomfs(dump, newest(dump)) : program == 0 && hasRomfs(dump, version);
+        boolean romfs = program == 0 ? hasRomfs(dump, version)
+                : hasRomfs(dump, originalVersion(dump)) && (Nup.isNup(dump) || pd != null && new File(pd, "romfs").isDirectory());
         if (version < 0 || version > 0xffffffffL || !romfs) throw new IOException("The selected version has no usable RomFS or version number.");
         byte[] npdm;
         List<String> names = new ArrayList<>();
         String label = null;
         if (Nup.isNup(dump)) {
-            String selector = Nup.versionSelector(version);
+            String selector = program > 0 ? "program/" + program : Nup.versionSelector(version);
             Nup n = Nup.open(Nup.holder(dump, selector));
             Nup.Pkg pkg = n.find(selector);
             long title = Long.parseUnsignedLong(id, 16);
             if (pkg == null || pkg.titleId != title && !(pkg.kind == Nup.UPDATE && pkg.titleId == (title | 0x800)))
                 throw new IOException("The package title ID differs from the program ID.");
+            if (program > 0 && !hasRomfs(n, pkg)) throw new IOException("The selected program has no usable RomFS.");
             Nup.Node meta = n.lookup(pkg, "exefs/main.npdm");
             if (meta == null || meta.dir || meta.size > (4L << 20)) throw new IOException("Invalid or missing exefs/main.npdm.");
             npdm = n.read(meta, -1);
@@ -530,7 +561,7 @@ final class DumpLayout {
             if (name.isEmpty() || name.contains("/") || name.contains("\\") || name.equals(".") || name.equals(".."))
                 throw new IOException("Invalid ExeFS file name.");
             boolean module = name.matches("main|rtld|sdk|subsdk[0-9]");
-            byte[] head = BuildCheck.mod(dump, pd != null ? "program/" + program : String.valueOf(version), name).head(module ? 0x100 : 4);
+            byte[] head = BuildCheck.mod(dump, program > 0 ? "program/" + program : String.valueOf(version), name).head(module ? 0x100 : 4);
             if (!module) {
                 if (java.util.Arrays.equals(head, new byte[]{'N', 'S', 'O', '0'}))
                     throw new IOException("Unsupported ExeFS module " + name);

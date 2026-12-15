@@ -221,6 +221,26 @@ static void nup_tests(const char *root) {
     snprintf(spec, sizeof spec, "%s:addon/040074a01bf13001", np); { romfs_img *m = img_open(spec); CHECK(m && m->n == 2, "addon/<title ID> selects the add-on"); romfs_image_close(m); }
     snprintf(spec, sizeof spec, "%s:update/1", np); CHECK(!img_open(spec), "an update that is not there is refused");
     snprintf(spec, sizeof spec, "%s:patch", np); CHECK(!img_open(spec), "an unknown selector is refused");
+    // A paired dump in reverse order. The edition has the first record's lowercase data and the original the second's uppercase.
+    {   uint8_t pair[8192]; memcpy(pair, b, n);
+        uint8_t *toc = pair + 0x80, *edition = toc + 0x30, *app = edition + 0x40;
+        uint64_t tid = 0x010074A01BF12000ull, other = 0x040074A01BF12001ull;
+        memcpy(edition, &other, 8); memcpy(app, &tid, 8); memset(app + 0x14, 0, 5); memcpy(app + 0x40, &tid, 8);
+        plat_sha256(toc, nup_u64(pair + 0x10), pair + 0x18);
+        char path[1100]; snprintf(path, sizeof path, "%s/pair.nup", root); nup_write(path, pair, n);
+        snprintf(spec, sizeof spec, "%s:base/romfs", path); setenv("DM_ROMFS_PROGRAM_0", spec, 1);
+        snprintf(spec, sizeof spec, "%s:program/1/romfs", path); setenv("DM_ROMFS_PROGRAM_1", spec, 1);
+        CHECK(h_fs_MountRomIdx("orig", 0, NULL, 0) == RES_OK && read_fs("orig:/data/a", got, sizeof got) && !strcmp(got, "HELLO"), "Switch base by ID");
+        CHECK(h_fs_MountRomIdx("edition", 1, NULL, 0) == RES_OK && read_fs("edition:/data/a", got, sizeof got) && !strcmp(got, "hello"), "Switch 2 base by ID");
+        unsetenv("DM_ROMFS_PROGRAM_0"); unsetenv("DM_ROMFS_PROGRAM_1"); g_nmnt = 0;
+        { romfs_img *m = img_open(path); CHECK(m && m->n > 1, "a pair without updates defaults to the original"); romfs_image_close(m); }
+        app[0x40 + 0x18] = 1; memcpy(app + 0x40, &other, 8); memset(app + 0x40 + 0x10, 0xff, 4);
+        plat_sha256(toc, nup_u64(pair + 0x10), pair + 0x18); nup_write(path, pair, n);
+        CHECK(!img_open(spec), "a trailing update for another program is refused even without RomFS");
+        memcpy(edition, &tid, 8); plat_sha256(toc, nup_u64(pair + 0x10), pair + 0x18);
+        nup_write(path, pair, n);
+        CHECK(!img_open(path), "a duplicate base does not identify two programs");
+    }
     {   char bp[1100]; snprintf(bp, sizeof bp, "%s/bad.nup", root);
         uint8_t c[8192]; memcpy(c, b, n); c[0x80 + 0x40] ^= 1; nup_write(bp, c, n); CHECK(!img_open(bp), "a changed TOC byte fails its SHA-256");
         nup_write(bp, b, n - 16); CHECK(!img_open(bp), "a cut-off .nup is refused (file size)");

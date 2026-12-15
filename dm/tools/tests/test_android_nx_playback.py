@@ -143,7 +143,12 @@ class Test {
         static Profile of(String id) { return new Profile(); }
         static String buildKey(long n, Map<String,String> m) {return "key";}
     }
-    static class Nup { static final String EXT = ".nup"; }
+    static class Nup {
+        static final String EXT = ".nup";
+        static boolean paired;
+        static Nup open(File file) { return new Nup(); }
+        Object find(String selector) { return paired && selector.equals("program/1") ? this : null; }
+    }
     static class ParcelFileDescriptor {
         static int MODE_READ_ONLY;
         static ParcelFileDescriptor open(File f,int mode) {throw new AssertionError("opened the placeholder");}
@@ -166,6 +171,9 @@ class Test {
         Context c = new Context();
         Game g = new Game();
         if (!canConvert(c, g) || conversionInput(c,g)==null) throw new AssertionError();
+        Nup.paired = true;
+        if (canConvert(c, g)) throw new AssertionError("a program 0 pack cannot replace a paired NUP");
+        Nup.paired = false;
         g.gameDir = "other.nsp";
         if (canConvert(c, g)) throw new AssertionError("NSP is not a converter input");
         g.gameDir = "placeholder.nup";

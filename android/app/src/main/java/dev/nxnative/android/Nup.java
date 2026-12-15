@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
  * is streamed through the hash, not kept) and keeps the package records; a package's tree (exefs/main, main.npdm, whether romfs/ has files) is then read from the
  * TOC by position. Files are read whole or by their first bytes, raw or zstd (Zstd); a whole read is checked against the file's SHA-256.
  * <p>
- * Naming (NUP.md "Naming a package"): {@code <file>.nup:<selector>[/<path>]}, split at the last ".nup:", with the selector {@code base}, {@code update/<version>}
+ * Naming (NUP.md "Naming a package"): {@code <file>.nup:<selector>[/<path>]}, split at the last ".nup:", with the selector {@code base}, {@code program/1}, {@code update/<version>}
  * or {@code addon/<16 hex digits>}. {@link #parse} reads one, {@link #spec} writes one. No Android classes: the JVM test runs it on the Mac.
  * <p>
  * Reading goes through a {@link Source}: a plain file, or, for a .nup the user picked with the system file picker (no path the app may open without All files
@@ -35,6 +35,7 @@ import java.util.regex.Pattern;
  */
 final class Nup {
     static final int BASE = 0, UPDATE = 1, ADDON = 2;
+    static final int PROGRAM1 = 5;   // internal only, never a valid on-disk kind
     static final long NONE = 0xFFFFFFFFL;
     static final String EXT = ".nup";
     /** A plaintext NSP (NSP Box) is read as a NUP file too: {@link Nsp} makes its TOC, its files are extents of it */
@@ -49,7 +50,8 @@ final class Nup {
 
     /** One package record */
     static final class Pkg {
-        final int index, kind, flags;
+        final int index, flags;
+        int kind;   // normalized once before publishing the package list
         final long titleId, version, rootDir, exefsDir, romfsDir;
         long metaOffset, metaSize;   // where its meta block is (icon, name, version...), 0 if it has none
         private long compressedMax = -1;   // Only the summary lives as long as this verified archive.
@@ -65,10 +67,13 @@ final class Nup {
             this.flags = flags;
         }
 
-        /** This package's selector: base, update/&lt;version&gt;, addon/&lt;title ID, lower case&gt; (null for another kind) */
+        String titleIdHex() { return String.format(Locale.ROOT, "%016X", titleId); }
+
+        /** This package's selector: base, program/1, update/&lt;version&gt;, addon/&lt;title ID, lower case&gt; (null for another kind) */
         String selector() {
             switch (kind) {
                 case BASE: return "base";
+                case PROGRAM1: return "program/1";
                 case UPDATE: return "update/" + version;
                 case ADDON: return "addon/" + String.format(Locale.ROOT, "%016x", titleId);
                 default: return null;
@@ -191,7 +196,7 @@ final class Nup {
 
     // ---- Naming ----
 
-    private static final Pattern SEL = Pattern.compile("(base|update/[0-9]+|addon/[0-9a-fA-F]{16})(/.*)?");
+    private static final Pattern SEL = Pattern.compile("(base|program/1|update/[0-9]+|addon/[0-9a-fA-F]{16})(/.*)?");
 
     /** A parsed name: the .nup's path, its selector (null: none, the default package) and the path after it ("" when none; no leading '/') */
     static final class Ref {
@@ -210,7 +215,7 @@ final class Nup {
         String path = spec.substring(0, k + EXT.length()), rest = spec.substring(k + EXT.length() + 1);
         if (rest.isEmpty()) return new Ref(path, null, "");
         Matcher m = SEL.matcher(rest);
-        if (!m.matches()) throw new IllegalArgumentException("not a package of a .nup: \"" + rest + "\" (base, update/<version> or addon/<16 hex digits>)");
+        if (!m.matches()) throw new IllegalArgumentException("not a package of a .nup: \"" + rest + "\" (base, program/1, update/<version> or addon/<16 hex digits>)");
         String sel = m.group(1);
         if (sel.startsWith("addon/")) sel = sel.toLowerCase(Locale.ROOT);
         if (sel.startsWith("update/")) sel = "update/" + Long.parseLong(sel.substring(7));   // no leading zeros
@@ -322,8 +327,30 @@ final class Nup {
                 if (kind == BASE) bases++;
                 pk.add(p);
             }
-            if (bases > 1) throw new IOException(f.getName() + " has " + bases + " base packages");
-            return new Nup(f, r.key, len, tocOff, tocSize, blob, dirs, files, poolOff, poolSize, pk);
+            Nup n = new Nup(f, r.key, len, tocOff, tocSize, blob, dirs, files, poolOff, poolSize, pk);
+            if (bases > 1) n.classifyBases(verify);
+            return n;
+        }
+    }
+
+    /** Two bases are usable only as a Switch application and its Switch 2 program 1. A lone base keeps its usual meaning, even for program 1. */
+    private void classifyBases(boolean verify) throws IOException {
+        List<Pkg> bases = of(BASE);
+        bases.sort((a, b) -> Long.compareUnsigned(a.titleId, b.titleId));
+        Pkg app = bases.get(0), edition = bases.get(1);
+        if (bases.size() != 2 || app.titleId >>> 48 != 0x0100 || (app.titleId & 0xfff) != 0
+                || edition.titleId != (0x0400000000000001L | (app.titleId & Profile.TITLE_NUMBER))
+                || app.exefsDir == NONE || edition.exefsDir == NONE || edition.romfsDir == NONE)
+            throw new IOException(file.getName() + " has " + bases.size() + " base packages that do not identify a Switch and Switch 2 pair");
+        for (Pkg p : of(UPDATE))
+            if (p.titleId != app.titleId && p.titleId != (app.titleId | 0x800))
+                throw new IOException(file.getName() + " has an update that does not belong to the Switch base");
+        edition.kind = PROGRAM1;
+        if (verify) for (Pkg p : bases) {
+            Node meta = lookup(p, "exefs/main.npdm"), main = lookup(p, "exefs/main");
+            if (meta == null || meta.dir || main == null || main.dir || main.size == 0 || meta.size > (4L << 20)
+                    || !Pack.programId(read(meta, -1), p.selector() + "/exefs/main.npdm").equals(p.titleIdHex()))
+                throw new IOException(file.getName() + " " + p.selector() + " has no game code matching its program ID");
         }
     }
 
@@ -374,7 +401,7 @@ final class Nup {
 
     /** The file that holds a package of a game: the game's own, else the companion NSP that has it (null selector: the game's own) */
     static File holder(File game, String selector) {
-        if (selector == null || extOf(game.getName()) == null) return game;
+        if (selector == null || selector.startsWith("program/") || extOf(game.getName()) == null) return game;
         try {
             if (open(game).find(selector) != null) return game;
         } catch (IOException e) {
@@ -424,7 +451,7 @@ final class Nup {
         Node npdm = lookup(p, "exefs/main.npdm");
         if (npdm != null && npdm.size > (4L << 20)) throw new IOException("main.npdm exceeds the maximum metadata size");
         if (npdm != null && !npdm.dir) return Pack.programId(read(npdm, -1), file.getName() + ":" + p.selector() + "/exefs/main.npdm");
-        return String.format(Locale.ROOT, "%016X", p.titleId);
+        return p.titleIdHex();
     }
 
     // ---- The tree ----

@@ -125,6 +125,14 @@
 - **Fix:** `unzs` feeds the command the bytes it read (`input=`). No other tool hands an external command a path inside the image. Test: `test_romfs_read.py` `test_zstd_file_inside_an_image`.
 - **Found on:** [Super Mario Bros. Wonder](../../dm/games/010015100B514000/README.md#shaders): every file of its RomFS is zstd-compressed, 13,744 left out in both versions; the first image-backed build after the folder extraction.
 
+### A NUP reports two base packages before Play
+
+- **Symptom:** Import stops at `has 2 base packages` before the launcher can offer an edition.
+- **Cause:** The readers assumed every file had at most one base. Taking the first record can mount the other edition's data when the records are reversed.
+- **Fix:** The experimental reader can [classify matching bases](../../android/NUP.md#choosing-an-edition) by title ID and verify both executable IDs. Keep the original at `base` and address the Switch 2 Edition as `program/1`. Reject ambiguous pairs.
+- **Check:** `test_nup.py`, `test_android_discovery.py`, `NupJvmTest` and `t_fs` exercise synthetic pairs, both record orders, file descriptors and invalid bases.
+- **Found on:** A screenshot of Metroid Prime 4 Beyond showed the import error. The reported file's contents and playability remain unverified.
+
 ### Texture files read as zeros, or a `.zs` that "cannot decompress", from a `.nup` (Forgejo #291, #342)
 
 - **Symptom:** `[RED] fs content:/Tex/X.bntx.zs is not a zstd stream (begins 00 00 00 00; damaged)` for dozens of files in one name range (a raw file), or `cannot decompress it from <game>.nup package update/<v>: zstd: ... (0 of N bytes)` for a file the package stores as a zstd extent; then a crash on the missing texture. The package mounts and all else reads.

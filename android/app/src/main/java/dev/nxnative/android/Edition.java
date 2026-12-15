@@ -8,13 +8,13 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * A game's edition: a dump folder that also holds program 1 (a Switch 2 Edition: Super Mario Bros. Wonder's 040015100B514001 beside 010015100B514000, at
+ * A game's edition: a dump that also holds program 1 (a Switch 2 Edition: Super Mario Bros. Wonder's 040015100B514001 beside 010015100B514000, at
  * updates/&lt;v&gt;/program/1/ in the console's layout, DumpLayout.programDir) plays either program from one card. The card keeps the application's title ID; the
  * switch (per application, the game page; asked once at the first Play, MainActivity.launch) picks program 1, which has its own profile and host
  * (libnxhost_&lt;its ID&gt;.so) when this APK has them, else the generic host, and its own pack (pack_android.py --program 1: made on a computer for a profile,
  * on the phone for the generic host, Ondevice.prepareProgram), while the save stays the application's, as on the console (GameActivity save_id). Program 1 is
- * offered whenever the dump has it: with a profile, or without one when the generic host can run it (Profile.canGenerate). A .nup holds program 0 only, so its
- * card has no switch. A dump whose game this APK does not run but whose program 1 it does gets a card of program 1 itself
+ * offered whenever the dump has it: with a profile, or without one when the generic host can run it (Profile.canGenerate). A paired .nup uses the same choice after Nup verifies both program IDs.
+ * A dump whose game this APK does not run but whose program 1 it does gets a card of program 1 itself
  * (Pack.playableIdOf), which has no switch either: there is nothing to switch to.
  */
 final class Edition {
@@ -22,8 +22,12 @@ final class Edition {
 
     private static final Map<String, String> cache = new HashMap<>();   // program 1's main.npdm path and identity → its title ID ("" when unreadable)
 
-    /** Program 1's title ID in a dump folder (upper case, from its main.npdm), null when the dump has none */
+    /** Program 1's title ID in a dump (upper case, from its main.npdm), null when the dump has none */
     static String program1(File game) {
+        if (Nup.isNup(game)) {
+            try { return DumpLayout.programId(game, 1); }
+            catch (IOException e) { return null; }   // Prepare reports the file error
+        }
         File d = DumpLayout.programDir(game, 1);
         if (d == null) return null;
         File npdm = new File(d, "exefs/main.npdm");
@@ -52,6 +56,7 @@ final class Edition {
      * GameMeta.loadControl), else null: the card shows the game's own
      */
     static File control(Context c, Game g) {
+        if (Nup.extOf(g.gameDir) != null) return null;   // only folders can supply a separate control directory
         if (!isProgram1(g) && (!on(c, g.titleId) || !offered(g))) return null;
         File d = DumpLayout.programDir(new File(g.gameDir), 1), ctl = d == null ? null : new File(d, "control");
         return ctl != null && new File(ctl, "control.nacp").isFile() ? ctl : null;

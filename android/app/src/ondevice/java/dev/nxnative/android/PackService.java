@@ -901,10 +901,13 @@ public final class PackService extends Service {
         // tools take where they take the folders (android/NUP.md "Naming a package"); the dump itself goes to pack_android.py as it is, folder or .nup
         String upRomfs = DumpCheck.versionPath(dump, j.version(), "romfs"), upMain = DumpCheck.versionPath(dump, j.version(), "exefs/main");
         if (j.program() > 0) {   // program n (pack_android.py --program): its own main with program 0's newest RomFS, its "conorig", which the Mac's split reads for it too
-            File pd = DumpLayout.programDir(dump, j.program());
-            if (pd == null) { j.stepState("identify", "pending"); return "interrupted"; }   // the dump changed: the identify step says how (DumpCheck)
-            upRomfs = DumpCheck.versionPath(dump, DumpLayout.newest(dump), "romfs");
-            upMain = new File(pd, "exefs/main").getPath();
+            upRomfs = DumpCheck.versionPath(dump, DumpLayout.originalVersion(dump), "romfs");
+            if (Nup.isNup(dump)) upMain = Nup.spec(dump, "program/" + j.program(), "exefs/main");
+            else {
+                File pd = DumpLayout.programDir(dump, j.program());
+                if (pd == null) { j.stepState("identify", "pending"); return "interrupted"; }
+                upMain = new File(pd, "exefs/main").getPath();
+            }
         }
         File split = new File(od, "split"), splitTmp = new File(od, "split.tmp"), splitScan = j.splitScan(this), xlate = j.results(this), lib = new File(od, "lib");
         String tool;

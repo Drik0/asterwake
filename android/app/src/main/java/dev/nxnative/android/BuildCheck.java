@@ -110,11 +110,13 @@ final class BuildCheck {
             File f = module(game, version, m);
             return new Mod(f, null, null, rel(game, f), null);
         }
-        if (version.startsWith("program/"))   // a program pack: a .nup holds program 0 only
-            return new Mod(null, null, null, version + "/exefs/" + m, Words.s("err_a_nup_holds_program_0", "a .nup holds program 0 only; this pack's ") + version + Words.s("err_is_read_from_a_dump", " is read from a dump folder"));
-        long v;
-        try { v = Long.parseLong(version); } catch (NumberFormatException e) { v = -1; }
-        String sel = v < 0 ? "update/" + version : DumpLayout.selector(game, v, false), label = sel + "/exefs/" + m;
+        String sel = version;
+        if (!version.startsWith("program/")) {
+            long v;
+            try { v = Long.parseLong(version); } catch (NumberFormatException e) { v = -1; }
+            sel = v < 0 ? "update/" + version : DumpLayout.selector(game, v, false);
+        }
+        String label = sel + "/exefs/" + m;
         try {
             Nup n = Nup.open(Nup.holder(game, sel));
             Nup.Pkg p = n.find(sel);
@@ -154,6 +156,10 @@ final class BuildCheck {
      * (not only the first that differs), so detail lists all of them: "main: pack e25c90c1c1366388, game a1dd7480bca7b6e8 (update/458752/exefs/main)"
      */
     static Result build(Pack p, File game) {
+        if (p.program > 0 && Nup.isNup(game)) {
+            try { p.romfsProgramPaths(game); }
+            catch (IOException e) { return new Result(Kind.ROMFS, e.getMessage(), ""); }
+        }
         Map<String, String> want = builds(p);
         Profile known = Profile.of(p.titleId);
         if (known != null && known.generated) {

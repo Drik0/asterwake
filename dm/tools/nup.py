@@ -2,9 +2,9 @@
 """A reader of NUP files (github.com/a55uka/nup SPEC.md at commit 92089de3, format 1.0-draft): one file that holds a game's base, its updates and its
 add-ons, each an ExeFS and a RomFS tree (android/NUP.md). The file is only ever read.
 
-A package is named as android/NUP.md says: `<file>.nup:<selector>[/<path in the package>]`, the selector being `base`, `update/<decimal version>` or
+A package is named as android/NUP.md says: `<file>.nup:<selector>[/<path in the package>]`, the selector being `base`, `program/1`, `update/<decimal version>` or
 `addon/<16 hex digits>`, and a package standing where a package folder of a folder dump would (`game.nup:update/458752/romfs`,
-`game.nup:update/458752/exefs/main`). `<file>.nup:` alone is the container's root, whose folders are `base`, `update` and `addon`.
+`game.nup:update/458752/exefs/main`). `<file>.nup:` alone is the container's root, whose folders are `base`, `program` (paired bases), `update` and `addon`.
 
 Open() checks the file per SPEC §6.1 before anything is read from it: the superblock, the TOC's SHA-256 (before any TOC value is used), the bounds of every
 record, extent and name, the regions not overlapping, the tree (sorted, unique, acyclic), and it refuses an unknown codec, package kind (>= 5) or flags bit.
@@ -30,12 +30,13 @@ DIR = struct.Struct('<IIIIQ')                  # directory record, 0x18 (§3.2)
 FILE = struct.Struct('<IIQQQ32sBBH12s')       # file record, 0x50 (§3.4)
 NONE = 0xFFFFFFFF
 BASE, UPDATE, ADDON = 0, 1, 2
-KINDS = {BASE: 'base', UPDATE: 'update', ADDON: 'addon', 3: 'addon_update', 4: 'system'}   # 3 and 4 are reserved: accepted in a file, never selected
+PROGRAM1 = 5   # internal only, never accepted as a package kind on disk
+KINDS = {BASE: 'base', UPDATE: 'update', ADDON: 'addon', 3: 'addon_update', 4: 'system', PROGRAM1: 'program/1'}   # 3 and 4 are reserved: accepted in a file, never selected
 RAW, ZSTD = 0, 1
 ZSTD_MAGIC = b'\x28\xb5\x2f\xfd'   # a zstd frame's first four bytes (RFC 8878 §3.1.1)
 SMALL = 64 << 20   # a zstd file up to this size is decompressed into memory at its first read; a larger one is streamed
 PEEK = 1 << 20     # a read that ends within this many bytes of a file's start, and before its end, decompresses only up to the read's end (_Zstd._prefix)
-SELECTOR = re.compile(r'(base|update/[0-9]+|addon/[0-9a-fA-F]{16})(?:/(.*))?', re.S)
+SELECTOR = re.compile(r'(base|program/1|update/[0-9]+|addon/[0-9a-fA-F]{16})(?:/(.*))?', re.S)
 
 
 class Error(ValueError): pass
@@ -100,6 +101,7 @@ class Package:
 
     @property
     def selector(self):
+        if self.kind == PROGRAM1: return 'program/1'
         return 'base' if self.kind == BASE else f'update/{self.version}' if self.kind == UPDATE else f'addon/{self.title_id:016x}' if self.kind == ADDON else None
 
     def __repr__(self): return f'<{KINDS.get(self.kind, self.kind)} {self.title_id:016X} v{self.version}>'
@@ -155,7 +157,17 @@ class Nup:
             if root >= nd or any(d != NONE and d >= nd for d in (exe, rom)): raise Error(f'{path}: package {i} names a directory out of range')
             if moff and (moff < toc_off + toc_size or moff + msize > fsize): raise Error(f'{path}: package {i} meta block out of bounds')
             self.packages.append(Package(i, tid, root, exe, rom, ver, kind, pflags))
-        if sum(p.kind == BASE for p in self.packages) > 1: raise Error(f'{path}: more than one base package')
+        bases = sorted((p for p in self.packages if p.kind == BASE), key=lambda p: p.title_id)
+        if len(bases) > 1:
+            # A Switch application and its Switch 2 program 1. Keep ordinary single-base files (including a standalone program 1) unchanged.
+            app, edition = bases[:2]
+            if (len(bases) != 2 or app.title_id >> 48 != 0x0100 or app.title_id & 0xfff
+                    or edition.title_id != (0x0400000000000001 | (app.title_id & 0x00ffffffffffffff))
+                    or any(p.exefs == NONE for p in bases) or edition.romfs == NONE):
+                raise Error(f'{path}: {len(bases)} base packages do not identify a Switch and Switch 2 pair')
+            if any(p.kind == UPDATE and p.title_id not in (app.title_id, app.title_id | 0x800) for p in self.packages):
+                raise Error(f'{path}: update does not belong to the Switch base')
+            edition.kind = PROGRAM1
         self._check_dirs(); self._check_files(); self._check_tree()
 
     # ---- checks (SPEC §6.1) ----
@@ -236,11 +248,12 @@ class Nup:
         return base[0]
 
     def select(self, selector):
-        """The package of a selector (`base`, `update/<version>`, `addon/<title id>`; None or '' = default())"""
+        """The package of a selector (`base`, `program/1`, `update/<version>`, `addon/<title id>`; None or '' = default())"""
         if not selector: return self.default()
-        m = re.fullmatch(r'base|update/([0-9]+)|addon/([0-9a-fA-F]{16})', selector)
-        if not m: raise Error(f'{selector!r} is not a package selector (base, update/<version>, addon/<16 hex digits>)')
+        m = re.fullmatch(r'base|program/1|update/([0-9]+)|addon/([0-9a-fA-F]{16})', selector)
+        if not m: raise Error(f'{selector!r} is not a package selector (base, program/1, update/<version>, addon/<16 hex digits>)')
         if selector == 'base': hits = [p for p in self.packages if p.kind == BASE]
+        elif selector == 'program/1': hits = [p for p in self.packages if p.kind == PROGRAM1]
         elif m.group(1) is not None: hits = [p for p in self.packages if p.kind == UPDATE and p.version == int(m.group(1))]
         else: hits = [p for p in self.packages if p.kind == ADDON and p.title_id == int(m.group(2), 16)]
         if not hits:
@@ -254,7 +267,9 @@ class Nup:
         if k == '':
             base = [p for p in self.packages if p.kind == BASE]
             return ([('addon', 'addon')] if any(p.kind == ADDON for p in self.packages) else []) + ([('base', ('pkg', base[0].index))] if base else []) + \
+                   ([('program', 'program')] if any(p.kind == PROGRAM1 for p in self.packages) else []) + \
                    ([('update', 'update')] if any(p.kind == UPDATE for p in self.packages) else [])
+        if k == 'program': return [('1', ('pkg', p.index)) for p in self.packages if p.kind == PROGRAM1]
         if k in ('update', 'addon'):
             ps = [p for p in self.packages if p.kind == (UPDATE if k == 'update' else ADDON)]
             return sorted(((p.selector.split('/')[1], ('pkg', p.index)) for p in ps), key=lambda c: c[0].encode())

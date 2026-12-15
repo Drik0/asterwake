@@ -152,7 +152,8 @@ final class NxPlayback {
         if (!file.getName().endsWith(Nup.EXT) || !(PickedNup.is(c, file) || file.isFile() && file.canRead())) return false;
         try {
             Pack pack = Pack.read(new File(g.packDir));
-            return g.titleId.equals(pack.titleId) && supports(pack);
+            // The original's pack is single-program even when its NUP also holds the Switch 2 Edition.
+            return g.titleId.equals(pack.titleId) && supports(pack) && Nup.open(file).find("program/1") == null;
         } catch (IOException e) {
             return false;
         }
@@ -515,7 +516,7 @@ final class NxPlayback {
         if (why != null) throw new IOException(why);
         Nup nup = Nup.open(game);
         if (CompanionFile.active(c, g.titleId) != null || nup.base() == null || !nup.of(Nup.ADDON).isEmpty()
-                || !Nup.companions(game).isEmpty() || Edition.offered(g)) throw unavailable();
+                || nup.find("program/1") != null || !Nup.companions(game).isEmpty()) throw unavailable();
         if (!matches(pack, g.titleId, pack.version, verified)) throw new IOException(Tx.s(R.string.nx_build_ids));
         return rules;
     }

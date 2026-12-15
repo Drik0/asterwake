@@ -355,6 +355,7 @@ final class GameSettings {
             Ui.Setting s = new Ui.Setting(a, "🎮", Tx.s(R.string.game_switch_2_edition), null)
                     .value(on ? Tx.s(R.string.game_play_starts_the_switch_2) : Tx.s(R.string.game_play_starts_the_switch_game))
                     .toggle(a, on, (b, x) -> { Edition.set(a, id, x); again.run(); });
+            if (Nup.isNup(new File(g.gameDir))) s.badge(Tx.s(R.string.game_experimental));
             ed.addView(s.view);
         }
         shaderUpdateCard(a, content, g, again);

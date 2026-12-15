@@ -79,12 +79,32 @@ final class Pack {
     String programSelector() { return program > 0 ? "program/" + program : null; }
 
     /**
-     * A program pack's DM_ROMFS_PROGRAM_&lt;i&gt; values for a dump folder: each romfs_program row's folder (relative to the dump, as pack_android.py writes it) when
-     * it is there; empty for another pack or a .nup (which holds program 0 only)
+     * The program pack's indexed mounts. Resolve NUP selectors against the current dump so renaming the file keeps both mounts together.
      */
-    Map<Integer, String> romfsProgramPaths(File game) {
+    Map<Integer, String> romfsProgramPaths(File game) throws IOException {
         Map<Integer, String> out = new LinkedHashMap<>();
-        if (program == 0 || Nup.isNup(game)) return out;
+        if (program == 0) return out;
+        if (Nup.isNup(game)) {
+            Nup nup = Nup.open(game);
+            Nup.Pkg ownBase = nup.find(programSelector());
+            if (ownBase == null || !titleId.equals(ownBase.titleIdHex()) || !application.equals(nup.base().titleIdHex()))
+                throw new IOException("This edition pack does not match the editions in " + game.getName());
+            Nup.Ref original, edition;
+            try {
+                original = Nup.parse(romfsProgram.get(0));
+                edition = Nup.parse(romfsProgram.get(program));
+            } catch (IllegalArgumentException e) { throw new IOException(e.getMessage(), e); }
+            if (original == null || original.selector == null || !(original.selector.equals("base") || original.selector.startsWith("update/"))
+                    || !original.sub.equals("romfs") || edition == null || !programSelector().equals(edition.selector) || !edition.sub.equals("romfs"))
+                throw new IOException("This program pack needs both RomFS paths from the NUP file. Prepare the edition from this file.");
+            File holder = Nup.holder(game, original.selector);
+            Nup.Pkg p = Nup.open(holder).find(original.selector);
+            String own = romfsPath(game);
+            if (p == null || p.romfsDir == Nup.NONE || own == null) throw new IOException("Missing program RomFS in " + game.getName());
+            out.put(0, Nup.spec(holder, original.selector, "romfs"));
+            out.put(program, own);
+            return out;
+        }
         for (Map.Entry<Integer, String> e : romfsProgram.entrySet()) {
             File d = new File(game, e.getValue());
             if (d.isDirectory()) out.put(e.getKey(), d.getPath());
@@ -374,9 +394,9 @@ final class Pack {
         Profile base = Profile.of(id);
         if (base != null && (!base.generated || Profile.switch2(id))) return id;
         for (Profile p : Profile.otherPrograms(id)) {
-            File d = DumpLayout.programDir(game, Profile.program(p.titleId));
-            File npdm = d == null ? null : new File(d, "exefs/main.npdm");
-            if (npdm != null && npdm.isFile() && programId(npdm).equals(p.titleId)) return p.titleId;
+            // Keep both editions on the original's card when the generic host can run the Switch base of a paired NUP.
+            if (p.titleId.equals(DumpLayout.programId(game, Profile.program(p.titleId))))
+                return Nup.isNup(game) && Profile.canGenerate(id) ? id : p.titleId;
         }
         return id;
     }
@@ -467,6 +487,7 @@ final class Pack {
 
     /** The package of a .nup game's RomFS: pack.tsv's romfs selector when it names a .nup package, else the pack's version's */
     String romfsSelector() {
+        if (program > 0) return programSelector();
         Nup.Ref r;
         try {
             r = Nup.parse(romfsRel);

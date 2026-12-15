@@ -60,12 +60,7 @@ public final class FrontendLaunch extends Activity {
             try { id = Pack.playableIdOf(game); } catch (IOException e) { err = e.getMessage(); }   // a .nup's TOC is hashed: off the main thread
             String fid = id, ferr = err;
             Game g = ferr == null ? ready(game, fid) : null;
-            runOnUiThread(() -> {
-                if (isFinishing()) return;
-                if (ferr != null) fail(ferr);
-                else if (g != null) play(g);
-                else home(game);
-            });
+            dispatch(g, game, ferr);
         }, "nx-frontend").start();
     }
 
@@ -157,8 +152,20 @@ public final class FrontendLaunch extends Activity {
             boolean picked = PickedNup.is(this, g.gameDir);
             boolean missing = !NxPlayback.only(this, g.titleId, game) && (picked ? PickedNup.problem(this, game) != null : recent && !game.canRead());
             Game r = missing ? null : ready(game, g.titleId);
-            runOnUiThread(() -> { if (isFinishing()) return; if (r != null) play(r); else home(recent ? null : game); });
+            dispatch(r, recent ? null : game, null);
         }, "nx-frontend").start();
+    }
+
+    /** Use Home's Play flow for a paired NUP so the first question, saved choice and Prepare work from shortcuts too. */
+    private void dispatch(Game card, File game, String error) {
+        boolean choose = card != null && Nup.isNup(new File(card.gameDir)) && Edition.offered(card);
+        runOnUiThread(() -> {
+            if (isFinishing()) return;
+            if (error != null) fail(error);
+            else if (choose) home(new File(card.gameDir));
+            else if (card != null) play(card);
+            else home(game);
+        });
     }
 
     private void play(Game g) {

@@ -18,6 +18,7 @@ import java.util.Random;
  * <ul>
  * <li>{@code <repo> <scratch folder> [<python with zstandard>]}: makes a small dump folder in the scratch folder, packs it raw (python3 -I nup_pack.py --raw)
  *     and, given that python, with zstd too, then every case; prints "ok <n>" and exits 0, or the first failure and exits 1</li>
+ * <li>{@code editions <scratch folder>}: checks the two-base fixtures supplied by test_nup.py</li>
  * <li>{@code real <file.nup> <dump folder>}: reads a real .nup made from that dump folder (read only): its packages, each exefs file of each package whole
  *     (checked against the folder's file and its SHA-256) and the first files of each RomFS</li>
  * </ul>
@@ -133,6 +134,7 @@ public final class NupJvmTest {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args[0].equals("editions")) { editions(new File(args[1])); System.out.println("ok " + n); return; }
         if (args[0].equals("real")) { real(new File(args[1]), new File(args[2])); System.out.println("ok " + n); return; }
         File repo = new File(args[0]), t = new File(args[1]);
         names();
@@ -190,6 +192,50 @@ public final class NupJvmTest {
         check(Nup.open(nu).base() == null && Pack.isDump(nu) && DumpLayout.versions(nu).equals(List.of(458752L)), "an update-only .nup that carries the whole game (its exefs and RomFS): a dump of that update (DumpLayout)");
         check(Pack.isDump(new File(t, "game-raw.nup")), "a .nup with the base and an update: a dump");
         check(!Pack.isDump(new File(t, "missing.nup")), "a .nup that is not there");
+    }
+
+    // ---- Paired editions ----
+
+    static void editions(File t) throws IOException {
+        File game = new File(t, "pair/Pair.nup");
+        check(Nup.peek(game).base().titleId == 0x010019A01E2F2000L, "original is the second record");
+        expectBad(new File(t, "duplicate/Pair.nup"), "base packages", "two copies of one game");
+        expectBad(new File(t, "mislabeled/Pair.nup"), "program ID", "record disagrees with NPDM");
+        Profile.registry = new File(t, "profiles");
+        try {
+            File bundled = new File(t, "bundled/Pair.nup");
+            check(Profile.curated("040015100B514001") != null && Pack.playableIdOf(bundled).equals("010015100B514000"), "bundled edition keeps original card");
+            check(DumpLayout.find(bundled, false, 0).error == null, "generic original with a bundled edition");
+            File data = new File(t, "data/Pair.nup");
+            check(DumpLayout.newest(data) == 0 && DumpLayout.originalVersion(data) == 458752, "data-only update for original RomFS");
+            DumpLayout.Found base = DumpLayout.find(game, false, 0), edition = DumpLayout.find(game, false, 1);
+            check(base.error == null && edition.error == null, "prepare both: " + base.error + " / " + edition.error);
+            check(base.titleId.equals("010019A01E2F2000") && base.version == 458752, "original with update");
+            check(edition.titleId.equals("040019A01E2F2001") && edition.version == 0, "edition without update");
+            check(!base.buildIds.equals(edition.buildIds) && edition.dlc == 1, "distinct modules, shared add-on");
+            check(Pack.playableIdOf(game).equals(base.titleId), "one card");
+            List<DumpLayout.Item> items = DumpLayout.contents(game, base.profile);
+            check(items.stream().anyMatch(i -> i.kind.equals("base") && i.title.equals("Nintendo Switch") && base.titleId.equals(i.detail)), "original label");
+            check(items.stream().anyMatch(i -> i.kind.equals("base") && i.title.equals("Nintendo Switch 2 Edition") && edition.titleId.equals(i.detail)), "edition label");
+            String sel = "program/1/romfs";
+            String build = edition.buildIds.get("main").substring(0, 32);
+            File p = new File(t, "edition-pack");
+            write(new File(p, "main.patched.bin"), new byte[1]);
+            write(new File(p, "pack.tsv"), ("format\t1\ntarget\tandroid\ntitle_id\t" + edition.titleId + "\nname\tGame\nversion\t0\nmodules\tmain\nromfs\tOld.nup:" + sel
+                    + "\nbuild\tmain=" + build + "\nsource_build\tmain=" + build + "\nprogram\t1\napplication\t" + base.titleId + "\nromfs_program\t0\tOld.nup:update/458752/romfs\nromfs_program\t1\tOld.nup:" + sel + "\n").getBytes(StandardCharsets.UTF_8));
+            Pack pack = Pack.read(p);
+            String path = game.getAbsolutePath();
+            check(pack.romfsPath(game).equals(path + ":" + sel), "edition RomFS after rename");
+            Map<Integer, String> mounts = pack.romfsProgramPaths(game);
+            check(mounts.equals(Map.of(0, path + ":update/458752/romfs", 1, path + ":" + sel)), "indexed mounts " + mounts);
+            check(PickedPath.forHost(mounts.get(0), game, 42).equals("fd:42/Pair.nup:update/458752/romfs"), "picked original mount");
+            check(PickedPath.forHost(mounts.get(1), game, 42).equals("fd:42/Pair.nup:" + sel), "picked file mount");
+            BuildCheck.Result checked = BuildCheck.build(pack, game);
+            check(checked.ok(), "paired mounts are usable " + checked.message);
+            check(BuildCheck.build(pack, bundled).kind == BuildCheck.Kind.ROMFS, "reject another game's edition pack before Play");
+            pack.romfsProgram.put(0, "updates/1/romfs");
+            check(BuildCheck.build(pack, game).kind == BuildCheck.Kind.ROMFS, "reject unresolvable original mount before Play");
+        } finally { Profile.registry = null; }
     }
 
     // ---- Names ----
