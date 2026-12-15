@@ -5,6 +5,7 @@
 // until the shader side lands. Every transfer op is followed by a full memory barrier: correct, not fast
 #if defined(__ANDROID__)
 #include "vka.h"
+#include "vka_mlfg.h"
 #include "vka_tf.h"
 #include "vka_hangparts.h"
 #include "../nvn/nvn_mtl.h"
@@ -39,6 +40,9 @@ VkCommandBuffer vka_rp_cb(void) { return g_cb; }
 typedef struct { int kind; uint32_t mode, v, type; uint64_t addr, q0, q1; } pop;   // kind 1 event, 2 counter report, 3 frame span, 4 report marker (DM_VK_RC_LOG), 5 counted samples-passed report, 6 occlusion queries given back unread (q0..q1: their sequence numbers), 7 completion time (the tick's measure, DM_VK_TSCAL; q0: the slot + 1)
 static pop *g_post; static int g_npost, g_postcap;
 static uint64_t g_frame, g_stat_ops, g_stat_draws, g_stat_skipped;
+#if VKA_MLFG
+static int g_mlfg_recorded;
+#endif
 static int g_origin_ll = 1, g_queue_origin_ll = 1;
 static _Atomic int g_depth_zero;
 _Atomic int vka_synclog_n;   // DM_VK_SYNCLOG: lines left (mtl_wait)
@@ -155,6 +159,8 @@ void mtl_set_frame(uint64_t f) {
     }
 }
 uint64_t vka_frame(void) { return g_frame; }
+// The replay worker can lag behind presentation. Inline replay has no queued job.
+uint64_t vka_rp_frame(void) { return g_job_frame_set ? g_job_frame : g_frame; }
 void vka_exec_counts(uint64_t *ops, uint64_t *subs, uint64_t *rec_ns) { *ops = g_stat_ops; *subs = g_n_sub; *rec_ns = g_rec_ns; }
 void mtl_stats(uint64_t *passes, uint64_t *draws) { if (passes) *passes = g_stat_ops; if (draws) *draws = g_stat_draws; }
 // The first submission's prepare step, outside the graphics gate (hle_nvn.c): the device, then the boot hold (vka_pso.c vka_pso_prepare_hold, DM_VK_PREPARE)
@@ -805,7 +811,7 @@ void vka_rp_sub_begin(void) {
     // the GPU's reads; one that stays lies in the commands themselves
     if (VKA_ENV("DM_VK_PART_SERIAL", 0) && vka_ok() && !vka_hung()) vka_queue_idle();
     atomic_store_explicit(&g_rec_tid, gettid(), memory_order_relaxed); replay_nice();
-    uint64_t f = g_job_frame_set ? g_job_frame : g_frame;
+    uint64_t f = vka_rp_frame();
     if (atomic_load(&g_fstart_f[f % 64]) != f) { atomic_store(&g_fstart[f % 64], now_ns()); atomic_store(&g_fstart_f[f % 64], f); }
     g_npost = 0; g_rc_rec = 0; g_cb = VK_NULL_HANDLE;
     if (!vka_init()) return;
@@ -1108,6 +1114,9 @@ static uint64_t sub_commit(uint64_t reserved, int has_sig, uint64_t signal) {
     vka_ind_check();   // DM_VK_IND_PEEK=4 (vka_draw.c): the last part's indirect arguments, as the GPU will read them
     uint64_t gt = gate_take();
     if (!r) r = vka_submit_fence(g_cb, signal, !signal ? g_slot[ks].vf : VK_NULL_HANDLE, gt);
+#if VKA_MLFG
+    if (g_mlfg_recorded) { vka_mlfg_commit(r || vka_hung() ? 0 : fence); g_mlfg_recorded = 0; }
+#endif
     if (gt) vka_qtrace(QT_GATE_SUB, S.serial, fence, gt, (uint32_t)r, 1, 0, 0, NULL);
     if (vka_hung()) goto cpu_effects;
     if (!r && g_slot_ts[ks]) g_slot_started[ks] = g_sub_t0;
@@ -1137,6 +1146,9 @@ static uint64_t sub_commit(uint64_t reserved, int has_sig, uint64_t signal) {
     g_cb = VK_NULL_HANDLE;
     return fence;
 cpu_effects:
+#if VKA_MLFG
+    if (g_mlfg_recorded) { vka_mlfg_commit(0); g_mlfg_recorded = 0; }
+#endif
     if (g_cb) abandon_recording();
     if (signal) vka_fence_cpu(signal, ops, n, post_run); else free(ops);
     return fence;
@@ -1860,6 +1872,9 @@ written:
 // by a texture and its twin. An sRGB input is read through its decoding view and an sRGB output written encoded, as DLSS reads and writes them on the console; a blit, which
 // moves the stored values as they are, is used only where both textures agree
 static void dlss_eval(const p_dlss *o) {
+#if VKA_MLFG
+    int capture = vka_mlfg_eval();
+#endif
     static uint64_t n;
     int mode = VKA_ENV("DM_VK_DLSS", 3);
     if (mode <= 0) return;
@@ -1903,11 +1918,44 @@ static void dlss_eval(const p_dlss *o) {
         f.depth = o->tex[DLSS_DEPTH]; f.motion = o->tex[DLSS_MOTION]; memcpy(f.jitter, o->jitter, sizeof f.jitter); memcpy(f.mv, o->mv, sizeof f.mv); f.reset = o->reset;
         vka_img *z = f.depth ? vka_tex_get(f.depth, g_cb) : NULL, *m = f.motion ? vka_tex_get(f.motion, g_cb) : NULL;
         if (!o->base[DLSS_DEPTH][0] && !o->base[DLSS_DEPTH][1] && !o->base[DLSS_MOTION][0] && !o->base[DLSS_MOTION][1] && vka_dlss_fsr3(g_cb, s, sfmt, d, enc, z, m, &f)) {
-            vka_img_read(s); vka_img_read(z); vka_img_read(m); vka_img_written(d, VKA_SUP_COPY); g_stat_ops++; return;
+            vka_img_read(s); vka_img_read(z); vka_img_read(m); vka_img_written(d, VKA_SUP_COPY);
+#if VKA_MLFG
+            if (capture) g_mlfg_recorded |= vka_mlfg_capture(g_cb, o, s, d, z, m, mode, g_job_frame_set ? g_job_frame : g_frame, g_frame);
+#endif
+            g_stat_ops++; return;
         }
         mode = 2;
     }
-    if (mode >= 2 && vka_dlss_run(g_cb, o, mode, s, sl, sfmt, sx, sy, iw, ih, d, dl, enc, dx, dy, ow, oh)) { vka_img_read(s); vka_img_written(d, VKA_SUP_COPY); g_stat_ops++; return; }
+    if (mode == 5) {   // FSR 4.1 Lite (vka_ndsr_fsr4.inc): the game's depth, motion vectors and jitter, the NPU's network; GSR 2 when it cannot run
+#ifdef NX_FSR4_LITE
+        vka_img *z = o->tex[DLSS_DEPTH] ? vka_tex_get(o->tex[DLSS_DEPTH], g_cb) : NULL, *m = o->tex[DLSS_MOTION] ? vka_tex_get(o->tex[DLSS_MOTION], g_cb) : NULL;
+        if (vka_dlss_fsr4(o, s, sl, sfmt, sx, sy, iw, ih, d, dl, enc, dx, dy, ow, oh, z, m)) {
+            vka_img_read(s); vka_img_read(z); vka_img_read(m); vka_img_written(d, VKA_SUP_COPY);
+#if VKA_MLFG
+            if (capture) g_mlfg_recorded |= vka_mlfg_capture(g_cb, o, s, d, z, m, mode, g_job_frame_set ? g_job_frame : g_frame, g_frame);
+#endif
+            g_stat_ops++; return;
+        }
+#endif
+        mode = 3;
+    }
+    int used = mode >= 2 ? vka_dlss_run(g_cb, o, mode, s, sl, sfmt, sx, sy, iw, ih, d, dl, enc, dx, dy, ow, oh) : 0;
+    if (used) {
+        vka_img_read(s); vka_img_written(d, VKA_SUP_COPY);
+#if VKA_MLFG
+        // Only the temporal pass uses these textures. A spatial substitution returns 2.
+        if (capture && used == 3 && o->tex[DLSS_DEPTH] && o->tex[DLSS_MOTION]) {
+            // Reuse the images the temporal pass resolved. Never fill an absent texture for generation.
+            vka_img *z = vka_tex_acquire(o->tex[DLSS_DEPTH]->serial), *m = vka_tex_acquire(o->tex[DLSS_MOTION]->serial);
+            if (vka_mlfg_capture(g_cb, o, s, d, z, m, used, g_job_frame_set ? g_job_frame : g_frame, g_frame)) {
+                vka_img_read(z); vka_img_read(m);
+                g_mlfg_recorded = 1;
+            }
+            vka_tex_drop(m); vka_tex_drop(z);
+        }
+#endif
+        g_stat_ops++; return;
+    }
     if (in_srgb != enc) {   // the bilinear scale through the decoding view, encoded for an sRGB output: a blit would carry one texture's encoding into the other
         VkImageView v = (s->usage & VK_IMAGE_USAGE_SAMPLED_BIT) && s->samples == 1 && !s->f.kind ? vka_view(s, sfmt ? sfmt : s->f.view, VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_ASPECT_COLOR_BIT, sl, 1, 0, 1, NULL) : VK_NULL_HANDLE;
         uint32_t tw = s->w >> sl ? s->w >> sl : 1, th = s->h >> sl ? s->h >> sl : 1;

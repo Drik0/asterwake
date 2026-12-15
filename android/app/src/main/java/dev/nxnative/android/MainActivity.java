@@ -479,12 +479,15 @@ public final class MainActivity extends Activity {
         logo.setContentDescription(getString(R.string.app_name));
         logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         top.addView(logo);
-        LinearLayout.LayoutParams wl = Ui.wrap();
-        wl.setMarginStart(dp(8));
-        top.addView(Ui.wordmark(this, 20), wl);
+        LinearLayout brand = Ui.row(this);
         TextView kindChip = buildKindChip();   // Preview or Hotfix: this build is not a weekly release
-        if (kindChip != null) { LinearLayout.LayoutParams kl = Ui.wrap(); kl.setMarginStart(dp(10)); top.addView(kindChip, kl); }
-        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        if (getResources().getConfiguration().screenWidthDp >= (kindChip == null ? 440 : 520)) {
+            LinearLayout.LayoutParams wl = Ui.wrap();
+            wl.setMarginStart(dp(8));
+            brand.addView(Ui.wordmark(this, 20), wl);
+        }
+        if (kindChip != null) { LinearLayout.LayoutParams kl = Ui.wrap(); kl.setMarginStart(dp(10)); brand.addView(kindChip, kl); }
+        top.addView(brand, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(dock(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
         content.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
         accessCard = accessCard();
@@ -548,6 +551,28 @@ public final class MainActivity extends Activity {
         dockRow.addView(userButton, up);
         dockRow.addView(dockButton(R.drawable.ic_key, Tx.s(R.string.home_import_keys_file), false, v -> pickNspKeys(null)));
         dockRow.addView(dockButton(R.drawable.ic_wiki, Tx.s(R.string.settings_project_page), false, v -> openLink(PROJECT_URL)));
+        if (NpuSettings.AVAILABLE) {
+            boolean wide = getResources().getConfiguration().screenWidthDp >= 600;
+            String chip = NpuDevice.soc();
+            String label = Tx.s(R.string.npu_short) + (wide ? " · " + chip : "");
+            TextView npu = Ui.text(this, label, 12, R.color.bn_on_banana, 800);
+            npu.setIncludeFontPadding(false);
+            npu.setSingleLine(true);
+            npu.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            npu.setMaxWidth(dp(wide ? 158 : 56));
+            npu.setGravity(Gravity.CENTER);
+            npu.setPadding(dp(10), 0, dp(10), 0);
+            npu.setBackground(Ui.round(Ui.col(this, R.color.bn_banana), dp(999), 0, 0));
+            npu.setForeground(ring(999, false));
+            String hint = Tx.s(R.string.npu_test) + " · " + chip;
+            npu.setContentDescription(hint);
+            npu.setTooltipText(hint);
+            npu.setFocusable(true);
+            npu.setOnClickListener(v -> NpuDevice.home(this));
+            LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+            np.leftMargin = np.rightMargin = dp(3);
+            dockRow.addView(npu, np);
+        }
         settingsButton = dockButton(R.drawable.ic_settings, Tx.s(R.string.home_settings), false, v -> page(true));
         FrameLayout sb = new FrameLayout(this);   // the button with the update dot in its corner
         sb.setLayoutParams(settingsButton.getLayoutParams());
@@ -911,7 +936,7 @@ public final class MainActivity extends Activity {
         LinearLayout sys = settingsCard(content);
         // Every default a game inherits and its own page can override: one collapsed group, after the settings that only exist here
         LinearLayout perf = defaultsGroup(content);
-        overlayRow = new Ui.Setting(this, "👀", Tx.s(R.string.settings_overlay), v -> overlayItems())
+        overlayRow = new Ui.Setting(this, "👀", Tx.s(R.string.settings_overlay), v -> overlayItems(false))
                 .toggle(this, Prefs.overlay(this), (b, on) -> { Prefs.overlay(this, on); refreshSettings(); });
         play.addView(overlayRow.view);
         if (ThorLowerScreen.presentationDisplay(this) != null) {
@@ -925,6 +950,7 @@ public final class MainActivity extends Activity {
                         d.dismiss();
                     }).setNegativeButton(Tx.s(R.string.common_cancel), null).show());
             play.addView(row.view);
+            play.addView(new Ui.Setting(this, "📊", Overlay.lowerTitle(), v -> overlayItems(true)).chevron(this).view);
             play.addView(new Ui.Setting(this, "🖥️", Tx.s(R.string.companion_title),
                     v -> startActivity(new Intent(this, CompanionImport.class))).chevron(this).view);
         }
@@ -1112,8 +1138,10 @@ public final class MainActivity extends Activity {
         boolean ov = Prefs.overlay(this);
         if (overlayRow.toggle.isChecked() != ov) overlayRow.toggle.setChecked(ov);
         int n = 0;
-        for (String[] it : Overlay.ITEMS) if (Prefs.overlayItem(this, it[0])) n++;
-        overlayRow.value(ov ? Tx.s(R.string.home_on_n_of_m_items, n, Overlay.ITEMS.length) : Tx.s(R.string.game_off));
+        android.content.SharedPreferences prefs = Prefs.of(this);
+        String[][] items = Overlay.items();
+        for (String[] it : items) if (Prefs.overlayItem(prefs, it[0])) n++;
+        overlayRow.value(ov ? Tx.s(R.string.home_on_n_of_m_items, n, items.length) : Tx.s(R.string.game_off));
         resRow.value(resLabel());
         capRow.value(capLabel(Prefs.fpsCap(this)));
         upsRow.value(Tx.arr(R.array.arr_upscaler_modes)[GameUpscaler.mode(this)]);
@@ -2425,6 +2453,14 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == NpuSetup.FEATURE) {
+            if (settingsGame != null) gameSettingsAgain();
+            return;
+        }
+        if (request == NpuSetup.REQUEST) {
+            if (result == RESULT_OK) NpuDevice.home(this);
+            return;
+        }
         if (request == PICK_NX) { nxPicked(result, data); return; }
         if (request == PICK_NSP_BASE) {
             File update = pendingNsp;
@@ -2943,11 +2979,11 @@ public final class MainActivity extends Activity {
     }
 
     /** The overlay's master switch and its items (Overlay.rows); the main screen's switch follows the master switch */
-    private void overlayItems() {
+    private void overlayItems(boolean lower) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        Overlay.rows(this, box, null);
-        Ui.sheet(this, Tx.s(R.string.home_overlay), box).setPositiveButton(Tx.s(R.string.common_done), null).setOnDismissListener(d -> refreshSettings()).show();
+        Overlay.rows(this, box, lower);
+        Ui.sheet(this, lower ? Overlay.lowerTitle() : Tx.s(R.string.home_overlay), box).setPositiveButton(Tx.s(R.string.common_done), null).setOnDismissListener(d -> refreshSettings()).show();
     }
 
     private String resLabel() { return Prefs.windowName(Prefs.window(this), true); }

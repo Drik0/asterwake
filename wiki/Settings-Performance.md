@@ -96,8 +96,16 @@ Folded on a phone; tap **Show**. These are for testers; the defaults are the tes
 | **RAM saver** | Three levels. **On** keeps the game under about 70 % of the device's RAM: older textures are let go and loaded again when needed, render targets the game has drawn over in memory are let go, and background pipelines compile one at a time. **Strong** is for 8 GB devices: 63 % of the RAM, the softest textures and fewer pipelines prepared ahead. View distances stay as set in Advanced. More texture loading, so a little more stutter where new textures appear. | Off. A game whose profile asks for it starts on it: Ocarina of Time starts on **Strong** on 8 GB devices and **On** on 12 GB devices |
 | **Use fast cores** | Keeps busy threads off the small cores. Also in **Settings**. | Off: "not measured yet", and it may work against the app's own performance hints |
 | **Pause on return** | Returning from the background shows the game paused until a tap. | On |
-| **Quiet lower screen** | AYN Thor only (the row is shown only there): keeps the Thor's lower-screen home app out of the foreground while the game is visible, so the lower display stays quiet. Off shows the usual lower screen app. | On |
+| **Use lower screen** | On the AYN Thor, use the global lower screen setting for this game. Stats shows the dashboard, Cover shows the game art and Off shows black. Turn this per-game switch off to keep the usual lower app. An enabled companion can still use the screen. | On |
 | **Extra environment** | One `KEY=VALUE` line per setting, for testers. | None |
+
+## Optional NPU processing
+
+1. Open the game’s **Performance** tab and turn on **Use NPU for this game**. It starts off. Turning it off again keeps your choices.
+2. Under **Picture**, select a supported feature such as FSR 4.1 Lite with Auto. If prompted, install **Asterwake NPU** once for all games and confirm in Android. You can decline, keep playing on the GPU and return to this row later.
+3. Open **NPU setup and test** if your device needs activation. The Android test checks the driver only. To check whether a game is using the NPU, look at the in-game readings during play. Lite can stay idle when the game supplies no compatible image.
+
+**FSR 4 ML (2× · 1080p SDR)** is experimental. Turn on **Frame generation** in Settings first. The option appears only for supported games and hardware. It needs a 1080p SDR image before the game draws its interface, plus motion and depth data.
 
 ## Frame generation
 

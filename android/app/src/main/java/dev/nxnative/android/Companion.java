@@ -55,7 +55,7 @@ final class Companion {
         session = new Companion(owner, CompanionFile.active(owner, id), id, BuildCheck.builds(pack).getOrDefault("main", ""), game, pack);
     }
 
-    /** A companion installed for the game with its lower-screen mode chosen: it starts, and the lower screen's cover (its page is in it) shows even with Quiet lower screen off */
+    /** A companion installed for the game with its lower-screen mode chosen: it starts, and the lower screen's cover (its page is in it) shows even with the lower screen switch off */
     static boolean wanted(android.content.Context c, String id) { return CompanionFile.active(c, id) != null && Prefs.companionMode(c, id) == Prefs.LOWER_COMPANION; }
 
     static void finish() {

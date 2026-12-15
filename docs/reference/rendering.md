@@ -1243,6 +1243,13 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 
 ## Vulkan layer
 
+### FSR 4.1 Lite skipped small scenes on Android
+
+- **Symptom:** Selecting FSR 4.1 Lite could leave a 600×338 or 640×360 scene on a different upscaler even with HTP available.
+- **Cause** Both NDSR and DLSS rejected widths under 645 or heights under 360 before reaching the Lite dispatcher. The dispatcher accepts inputs down to 426×240.
+- **Fix** Both hooks and the dispatcher use `f4_render_size` from `fsr4npu/fsr4_size.h`. The overlay shows the texture dimensions and backend. The test log counts NPU and GPU outputs only after recording the final pass.
+- **Found on** A host review of [Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game) prompted by [issue 28](https://github.com/Link-248/asterwake/issues/28#issuecomment-7656927093). The host test covers the input boundaries and status counters. Device validation is pending.
+
 The Vulkan layer (`dm/gfx/vk/hle_vk.m`) was written for Hades; Super Mario Galaxy needed the additions below, each found from a red line or a screenshot on the route to the Star Festival.
 
 ### Vulkan shaders generated at run time

@@ -194,13 +194,22 @@
     </string-array>
     <string name="lower_screen_waiting">En attente d\'images…</string>
     <string name="lower_screen_stale">Données d\'images indisponibles</string>
-    <string name="lower_screen_rates">Jeu : %1$.1f ips · Affichage : %2$.1f ips</string>
-    <string name="lower_screen_times">Temps par image : %1$s · GPU : %2$s</string>
+    <string name="lower_screen_game_fps">IPS du jeu</string>
+    <string name="lower_screen_presented">Affichées</string>
+    <string name="lower_screen_fps">%1$s ips</string>
+    <string name="lower_screen_frame">Par image</string>
+    <string name="lower_screen_gpu">Temps GPU</string>
+    <string name="lower_screen_history">Sur 60 s</string>
+    <string name="lower_screen_cpu">CPU du jeu</string>
+    <string name="lower_screen_cap">Limite CPU</string>
+    <string name="lower_screen_soc">SoC</string>
+    <string name="lower_screen_fg_on">FG actif</string>
+    <string name="lower_screen_fg_off">FG désactivé</string>
+    <string name="lower_screen_fg_idle">FG en veille</string>
+    <string name="lower_screen_fg_unavailable">FG —</string>
     <string name="lower_screen_ms">%1$.1f ms</string>
     <string name="lower_screen_graph">Temps par image · 60 dernières secondes · Ligne à 33 ms</string>
-    <string name="lower_screen_device">SoC : %1$s · Charge CPU du jeu : %2$s · Batterie : %3$s</string>
     <string name="lower_screen_celsius">%1$d °C</string>
-    <string name="lower_screen_cpu_cap">Fréquence CPU maximale : %1$s</string>
     <string name="lower_screen_driver">Pilote GPU : %1$s</string>
     <string name="lower_screen_hold">Appuyez longuement pour ouvrir une appli</string>
     <string name="lower_screen_unknown">—</string>
@@ -309,7 +318,7 @@
     <string name="game_cover_could_not_be_read">Cette image n\'a pas pu être lue.</string>
     <string name="game_gpu_driver_takes_effect_at">Pilote GPU (pris en compte au prochain démarrage du jeu)</string>
     <string name="game_gpu_timing">Mesure du temps GPU</string>
-    <string name="game_hidden_layers_off">Couches cachées désactivées</string>
+    <string name="game_hidden_layers_off">Ignorer les calques masqués</string>
     <string name="game_hide_advanced">Masquer Avancé</string>
     <string name="game_hold_60_fps">Tenir 60 ips</string>
     <string name="game_hold_60_fps_never_drop">Tenir 60 ips : ne descend jamais à 30, aucune image retenue</string>
@@ -434,7 +443,7 @@
     <string name="game_window">Fenêtre</string>
     <string name="game_with_the_device_save">, avec la sauvegarde de jeu de l\'appareil</string>
     <string name="game_xbox_button_labels">Libellés des boutons Xbox</string>
-    <string name="game_your_own_values_stay_change">Vos propres valeurs restent : modifiez n\'importe quel paramètre ci-dessous.</string>
+    <string name="game_custom_summary">Vos modifications ne concernent que ce jeu.</string>
     <string name="prepare_build_shaders">Créer les shaders</string>
     <string name="prepare_copy_and_use">Copier et utiliser</string>
     <string name="prepare_copy_the_save">Copier la sauvegarde de jeu ?</string>
@@ -778,6 +787,7 @@
         <item>FSR 1 (net, rapide ; trop lumineux sur le pilote de Qualcomm dans certains jeux)</item>
         <item>Natif (le plus net, le plus lent)</item>
         <item>SGSR 1 (net, rapide, une seule passe)</item>
+        <item>FSR 4.1 Lite</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>Désactivé</item>
@@ -791,6 +801,7 @@
         <item>FSR 1 (net, rapide)</item>
         <item>Bilinéaire (le plus rapide, le plus doux)</item>
         <item>FSR 3.1 (net, stable)</item>
+        <item>FSR 4.1 Lite</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>Plus proche voisin</item>
@@ -823,7 +834,7 @@
     <string name="err_not_copied">Non copié : %1$s. Rien de la copie n\'est conservé.</string>
     <string name="game_show_overlay">Afficher la surimpression par-dessus le jeu</string>
     <string name="game_default_value">Par défaut (%1$s)</string>
-    <string name="game_recommended_puts_them_back">Recommandé les rétablit.</string>
+    <string name="game_recommended_summary">Réglages adaptés à ce jeu et à cet appareil.</string>
     <string name="prepare_old_pack_folder_kept">Le dossier de pack choisi auparavant (%1$s) est conservé tel quel ; le jeu utilise maintenant celui-ci.</string>
     <string name="game_environment_lines">Lignes d\'environnement %1$s</string>
     <plurals name="game_n_lines">
@@ -1485,8 +1496,8 @@
     <string name="game_fp16_on_turnip_faster">Demi-précision 16 bits sur Turnip : shaders plus rapides, moins de chaleur</string>
     <string name="game_fp16_default_precision">Précision par défaut</string>
     <string name="thor_preparing_driver">Préparation du pilote graphique…</string>
-    <string name="thor_quiet_screen">Assombrir l’écran inférieur</string>
-    <string name="thor_quiet_detail">L’écran inférieur reste noir pendant le jeu.</string>
+    <string name="thor_quiet_screen">Utiliser l’écran inférieur</string>
+    <string name="thor_quiet_detail">Afficher les statistiques, la jaquette ou un écran noir selon les réglages.</string>
     <string name="thor_lower_screen_default">Afficher l’application habituelle sur l’écran inférieur.</string>
     <string name="building_pipelines">Création des pipelines · %1$s</string>
     <string name="building_libraries">Création des bibliothèques de shaders · %1$s</string>
@@ -1651,4 +1662,46 @@
     <string name="nx_build_ids">Le lancement depuis une archive NX nécessite un pack préparé contenant un identifiant de compilation pour chaque module. Préparez à nouveau le jeu si nécessaire.</string>
     <string name="nx_read_failed">Impossible d’utiliser cette archive NX. %1$s</string>
     <string name="nx_file_missing">Impossible d’ouvrir l’archive NX.</string>
+    <string name="npu_gpu">GPU</string>
+    <string name="npu_fsr">FSR 4.1 Lite</string>
+    <string name="game_fg_unavailable">FG indisponible</string>
+    <string name="npu_motion">Estimation du mouvement LSFG</string>
+    <string name="npu_dsp">Hexagon DSP</string>
+    <string name="npu_kit">Applications d’aide</string>
+    <string name="npu_auto">NPU · Auto</string>
+    <string name="npu_burst">NPU · Burst</string>
+    <string name="npu_motion_note">Expérimental. Nécessite le mode Performance et votre fichier Lossless.dll. Les images supplémentaires peuvent fluidifier le mouvement mais ralentir le jeu.</string>
+    <string name="npu_kit_note">Ouvre l’application choisie une fois par démarrage pour tous les jeux. Une confirmation peut être requise.</string>
+    <string name="npu_first">Avant le premier jeu</string>
+    <string name="npu_refused">Si la session DSP est refusée</string>
+    <string name="npu_kit_auto">Ouvre Thor NPU Kit vérifié si nécessaire. Confirmez l’activation dans le Kit après un redémarrage.</string>
+    <string name="npu_missing">Impossible de vérifier cette copie de %1$s. Téléchargez la version officielle 0.10.0 ou ultérieure sur GitHub.</string>
+    <string name="npu_confirm">Android masque l’état du DSP. Confirmez uniquement si l’appareil indique « NPU on » depuis le dernier démarrage. Une erreur peut faire redémarrer l’appareil.</string>
+    <string name="npu_stopped">Le DSP est arrêté.</string>
+    <string name="npu_local">Asterwake seul</string>
+    <string name="npu_other">Autre appli…</string>
+    <string name="npu_trusted">Choisissez une appli NPU de confiance</string>
+    <string name="npu_get">Obtenir le Kit</string>
+    <string name="npu_open">Ouvrir le Kit</string>
+    <string name="npu_absent">Configuration du NPU requise\n\nPour cet appareil, installez %1$s 0.10.0 ou ultérieur depuis GitHub. L’application est facultative.</string>
+    <string name="npu_switch">%1$s est installé. Lancez la vérification, puis « Switch on ». Ne confirmez dans Asterwake que si le Kit affiche « NPU on ».</string>
+    <string name="npu_warning">Sauvegardez d’abord. L’activation du NPU peut redémarrer l’appareil.</string>
+    <string name="npu_graphics">La bibliothèque DSP de Qualcomm est chargée. Le jeu doit encore vérifier l’accès.</string>
+    <string name="npu_picture_check">Choisissez une fonction dans %1$s. Pour la génération d’images, vérifiez le traitement du mouvement dans le panneau en jeu.</string>
+    <string name="npu_enable">Utiliser le NPU pour ce jeu</string>
+    <string name="npu_enable_note">Au lancement, Asterwake demande l’accès au NPU pour les tâches compatibles. La désactivation conserve vos réglages.</string>
+    <string name="npu_test">Configurer et tester le NPU</string>
+    <string name="npu_builtin">Asterwake utilise directement les accélérateurs disponibles. Vérifiez la compatibilité ou choisissez une appli pour tous les jeux.</string>
+    <string name="npu_result">Pilotes NNAPI ayant réussi le test d’addition — %1$d sur %2$d</string>
+    <string name="npu_test_failed">Asterwake n’a pas pu vérifier les pilotes des accélérateurs Android.</string>
+    <string name="npu_no_driver">Aucun pilote NNAPI dédié détecté. D’autres moteurs peuvent fonctionner.</string>
+    <string name="npu_test_guard">Android ne confirme pas l’activation du NPU. Tests suspendus. Choisissez une appli compatible ou jouez avec le CPU et le GPU.</string>
+    <string name="npu_included">Asterwake inclut %1$s 0.10.0 comme application distincte. Si nécessaire, autorisez les installations depuis Asterwake puis confirmez dans Android. Vous pourrez ensuite retirer ce droit.</string>
+    <string name="npu_risk">Le Kit nécessite un accès root et une protection système réduite. Continuez uniquement si Check réussit. Après activation, lancez Self-test et Check QNN.</string>
+    <string name="npu_support_note">Installez le module NPU facultatif (%1$s) une seule fois pour tous les jeux. Vous pouvez continuer à jouer avec le GPU.</string>
+    <string name="npu_support_invalid">Impossible de vérifier Asterwake NPU. Vous pouvez continuer à jouer avec le GPU.</string>
+    <string name="npu_install_failed">Installation inachevée. Réessayez ou fermez la configuration.</string>
+    <string name="npu_return">Activez le NPU dans l’application auxiliaire puis revenez pour vérifier l’accès.</string>
+    <string name="npu_open_helper">Ouvrir l’application</string>
+    <string name="npu_manual">Déjà activé manuellement…</string>
 </resources>

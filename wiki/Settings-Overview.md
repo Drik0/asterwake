@@ -31,8 +31,8 @@ An `env.txt` file or a game's own environment lines (Advanced > Extra environmen
 
 Some games have a **Recommended for this phone** card at the top of the Performance tab. The game's profile can recommend a resolution preset, a GPU driver, an upscaler, a frame rate cap and so on, chosen by what your phone's GPU driver reports (never by a phone's name). The card has two choices:
 
-- **Recommended**: the values the profile gives for your phone. If you changed some of them, the card says "You changed N of these", and picking **Recommended** (after a confirmation) puts those back and keeps your other settings.
-- **Custom**: keeps your own values. It changes nothing by itself.
+- **Recommended** applies the settings chosen for this game and device. If you changed any of them, the app asks before restoring them. Your other settings stay as they are.
+- **Custom** keeps your settings. You can adjust them individually below the card.
 
 Each row that has a recommendation shows a **Recommended** tag, or **Changed** with a line "Recommended: …" under the value. A game without a recommendation has a **Reset to defaults** button in its place; it makes the game follow the global settings again (the Extra environment lines are kept).
 

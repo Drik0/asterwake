@@ -20,7 +20,9 @@
     X(DM_BUILD_COMMIT,           VKS_AT_USE, env, host, "", 0, "The commit the build was made from, which the host logs at start-up; the Android launcher sets it from the...") \
     X(DM_CODEC_PICTURE_TRACE,    0, live, host, "", 1, "=<width>: traces codec reads of pictures of that width (and half-width chroma)") \
     X(DM_CTL,                    VKS_AT_USE, restart, host, "", 0, "=<file>: the host polls the file every 100 ms and runs each appended line: button presses, shot, passdump,...") \
+    X(DM_FG_ENGINE,               VKS_AT_USE, restart, present, "", 0, "Launcher-selected frame generation engine (fsr4 for compatible motion inputs, unavailable for a refused request, otherwise LSFG)") \
     X(DM_FPS,                    VKS_AT_USE, restart, present, "", 0, "30 or 60: pins the frame rate the display link and frame pacing aim for; otherwise it follows the game's...") \
+    X(DM_FSR4_DIR,                VKS_AT_USE, restart, present, "", 0, "Android private directory holding the shader and model files, DSP libraries and versioned graph caches") \
     X(DM_LOG,                    VKS_AT_USE, live, host, "", 0, "=<group>[,...] | all | none: the log groups whose always-on lines print (dm/host/dm.h Log groups; default none on Android); live: ctl logs <group> on|off") \
     X(DM_LONGFRAME_THREADS,      VKS_AT_USE, restart, perf, "", 0, "=<ms>: a sampler thread reads every thread's run time that often, and a [longframe] line of a frame of 100 ms...") \
     X(DM_LSFG,                   VKS_AT_USE, live, present, "", 0, "1 / 0: Lossless Scaling frame generation on or off; the launcher sets it from its Frame generation setting,...") \
@@ -34,6 +36,9 @@
     X(DM_LSFG_GPUTIME,           1, live, present, "", 0, "0: no GPU timestamps around frame generation; with them, every 600 game frames that generate the log gets...") \
     X(DM_LSFG_MIN_FPS,           30, live, present, "", 0, "=<fps>: for a game whose speed follows its measured frame rate (fps_decouple), frame generation only runs...") \
     X(DM_LSFG_MULT,              VKS_AT_USE, live, present, "", 0, "=<n>: frame generation's frames per game frame, 2 to 4; the launcher sets it") \
+    X(DM_LSFG_NPU,                0, restart, present, "", 0, "1 requests Hexagon motion estimation for LSFG performance mode (default 0)") \
+    X(DM_LSFG_NPU_ASYNC,          0, restart, present, "", 0, "1 overlaps Hexagon motion with game work and skips late generated frames (default 0)") \
+    X(DM_LSFG_NPU_SHARED,         0, restart, present, "", 0, "1 requests direct DMA-BUF transfers for asynchronous Hexagon motion (default 0)") \
     X(DM_LSFG_PACE_GAME,         1, live, present, "", 0, "0: frame generation paces by the present thread's clock and chains each game frame's first image on the one before (as before upstream #604)") \
     X(DM_LSFG_PCACHE,            1, restart, present, "", 0, "0: frame generation keeps no pipeline cache file (<DM_TEMP or HOME>/lsfg-<driver>.vkpc, its own beside the...") \
     X(DM_LSFG_QUALITY,           VKS_AT_USE, live, present, "", 0, "1 / 0: frame generation's quality shader set (lsfg-vk's v3.1: twice the channels in its motion passes: about...") \
@@ -96,7 +101,7 @@
     X(DM_VK_DISPATCH_SKIP_KEY,   VKS_AT_USE, live, draw, "", 0, "=<hex key>[,…]: the dispatches of those compute shaders are recorded without their vkCmdDispatch, as...") \
     X(DM_VK_DISP_OBJ,            VKS_AT_USE, env, draw, "", 0, "=<hex key>[,…] or 1: (Android, restart) takes each dispatch of those shaders as one object's, known by the...") \
     X(DM_VK_DISP_OBJ_EVERY,      600, live, draw, "", 0, "=<frames>: with DM_VK_DISP_OBJ, the frames between its lines (default 600)") \
-    X(DM_VK_DLSS,                3, live, present, "", 0, "what draws NVN2's DLSS in place of the network (vka_dlss.c): 4 FSR 3.1 (vka_fsr3.c; FSR 1 when its inputs do...") \
+    X(DM_VK_DLSS,                3, live, present, "", 0, "DLSS replacement, including experimental FSR 4.1 Lite (5)") \
     X(DM_VK_DLSS_JX,             1, live, present, "", 0, "the sign of the DLSS jitter's x for the stand-in upscalers (default 1; -1 for A/B)") \
     X(DM_VK_DLSS_JY,             1, live, present, "", 0, "the sign of the DLSS jitter's y for the stand-in upscalers (default 1; -1 for A/B)") \
     X(DM_VK_DLSS_SHARP,          15, live, present, "", 0, "=<0..100>: the DLSS stand-in's RCAS sharpening; the launcher's Temporal sharpness (0..30) for dlss_standin...") \
@@ -111,6 +116,21 @@
     X(DM_VK_DYN_FILTER,          1, live, draw, "", 0, "0 / 2: 1 skips dynamic state and pipeline binds equal to the last ones; 0 sets them at every draw; 2 sets...") \
     X(DM_VK_EAGER_TEX,           0, live, tex, "", 0, "1: a texture pool slot makes and uploads its texture when the slot is written, and the image cache keeps...") \
     X(DM_VK_EDGE_LATE_SKIP,      1, live, tex, "", 0, "1: under pressure skip the first late edge hashes of tracked compressed CPU textures and count subsequent dirty uploads") \
+    X(DM_VK_FSR4_720,             1, restart, present, "", 0, "Android FSR 4.1 Lite NPU uses the matching 1280x720 tier when available, 0 disables") \
+    X(DM_VK_FSR4_AHB,             1, restart, present, "", 0, "Android FSR 4.1 Lite NPU shares Vulkan and HTP buffers when supported, 0 disables") \
+    X(DM_VK_FSR4_ASYNC,             1, restart, present, "", 0, "Android FSR 4.1 Lite NPU skips the wait for shared colour-only 720p work, 0 keeps the bounded wait") \
+    X(DM_VK_FSR4_FG_LOG,          VKS_AT_USE, restart, present, "", 0, "1 logs FSR 4 frame generation graph execution (default 0)") \
+    X(DM_VK_FSR4_JX,              1, live, present, "", 0, "Android FSR 4.1 Lite horizontal jitter scale (1)") \
+    X(DM_VK_FSR4_JY,              1, live, present, "", 0, "Android FSR 4.1 Lite vertical jitter scale (1)") \
+    X(DM_VK_FSR4_MX,              1, live, present, "", 0, "Android FSR 4.1 Lite horizontal motion scale (1)") \
+    X(DM_VK_FSR4_MY,              1, live, present, "", 0, "Android FSR 4.1 Lite vertical motion scale (1)") \
+    X(DM_VK_FSR4_NODISP,          VKS_AT_USE, env, present, "", 0, "Android FSR 4.1 Lite debug command recording, skip dispatch at selected step (1 through 3)") \
+    X(DM_VK_FSR4_NPU,             0, restart, present, "", 0, "Android FSR 4.1 Lite 1 requests the HTP graph, 0 keeps inference on Vulkan") \
+    X(DM_VK_FSR4_ONLY,            VKS_AT_USE, env, present, "", 0, "Android FSR 4.1 Lite debug mask selecting GPU passes") \
+    X(DM_VK_FSR4_PASSES,          VKS_AT_USE, env, present, "", 0, "Android FSR 4.1 Lite debug limit on GPU pass count") \
+    X(DM_VK_FSR4_POWER,           VKS_AT_USE, restart, present, "", 0, "Android FSR 4.1 Lite HTP power request, balanced for Auto or burst for benchmarks") \
+    X(DM_VK_FSR4_RCAS,            2, live, present, "", 0, "Android FSR 4.1 Lite RCAS sharpness in stops (2)") \
+    X(DM_VK_FSR4_SHARP,           0, live, present, "", 0, "Android FSR 4.1 Lite model sharpness (0)") \
     X(DM_VK_OOT_LIGHT_ATLAS_PREFETCH, 0, live, tex, "", 0, "1: prepare Hyrule Field's baked-lighting atlases when their sampled pool slots are written") \
     X(DM_VK_ENC,                 1, live, sync, "", 0, "0: the replay makes its vkCmd* calls itself instead of through the command encoder thread (vka_enc.c,...") \
     X(DM_VK_ENC_BATCH,           4096, live, sync, "", 0, "=<bytes>: the replay feeds the command encoder thread in batches of that many bytes instead of waking it for...") \
@@ -291,7 +311,7 @@
     X(DM_VK_NANSCAN_LINES,       VKS_AT_USE, restart, nan, "", 0, "=<n>: with DM_VK_NANSCAN, the most result lines logged in a run (default 200)") \
     X(DM_VK_NANSCAN_SERIAL,      VKS_AT_USE, restart, nan, "", 0, "=<serial>: with DM_VK_NANSCAN=2, split only passes into the image of that texture serial (default any)") \
     X(DM_VK_NANSCAN_STEP,        VKS_AT_USE, restart, nan, "", 0, "=<n>: with DM_VK_NANSCAN=2, the pass is ended and scanned after every n draws") \
-    X(DM_VK_NDSR,                4, live, present, "", 0, "=<n>: what runs in place of a game's neural upscaler (agl's NDSR network: Donkey Kong Bananza, Ocarina of...") \
+    X(DM_VK_NDSR,                4, live, present, "", 0, "NDSR replacement, including experimental FSR 4.1 Lite (5)") \
     X(DM_VK_NDSR_INPUT,          VKS_AT_USE, live, present, "", 0, "linear / sqrt: what the NDSR network's input holds when DM_VK_NDSR replaces it; sqrt squares the result") \
     X(DM_VK_NDSR_SHARP,          0.25, live, present, "", 0, "=<stops>: how much FSR sharpens after scaling up in place of the neural upscaler: 0 the most, each stop...") \
     X(DM_VK_OBJCOUNT,            1, restart, mem, "", 0, "0: no Vulkan objects live (made in all): line beside the memory maps line: the replay's live images, image...") \

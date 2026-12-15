@@ -17,6 +17,18 @@
         <item name="android:alertDialogTheme">@style/Theme.Banana.Dialog</item>
     </style>
 
+    <!-- Setup keeps Home or the pending game visible and uses the launcher’s day/night dialogs. -->
+    <style name="Theme.Banana.Setup" parent="Theme.Banana">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:alertDialogTheme">@style/Theme.Banana.SetupDialog</item>
+    </style>
+
+    <style name="Theme.Banana.SetupDialog" parent="Theme.Banana.Dialog">
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.6</item>
+    </style>
+
     <!-- Dialogs: a rounded card; buttons in the deep violet accent -->
     <style name="Theme.Banana.Dialog" parent="android:Theme.Material.Light.Dialog.Alert">
         <item name="android:colorAccent">@color/bn_accent</item>
@@ -32,5 +44,18 @@
         <item name="android:textAllCaps">false</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textSize">15sp</item>
+    </style>
+    <!-- The in-game drawer is always dark. Keep the game's fullscreen window flags. -->
+    <style name="Theme.Asterwake.Game" parent="android:Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:colorAccent">@color/panel_accent</item>
+        <item name="android:colorControlActivated">@color/panel_accent</item>
+        <item name="android:alertDialogTheme">@style/Theme.Asterwake.GameDialog</item>
+    </style>
+    <style name="Theme.Asterwake.GameDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/panel_accent</item>
+        <item name="android:colorControlActivated">@color/panel_accent</item>
+        <item name="android:colorBackground">#FF221D2E</item>
+        <item name="android:textColorPrimary">#FFF3EEF8</item>
+        <item name="android:textColorSecondary">#FFB5ABC6</item>
     </style>
 </resources>

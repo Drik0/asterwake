@@ -209,13 +209,22 @@
     </string-array>
     <string name="lower_screen_waiting">Waiting for frames…</string>
     <string name="lower_screen_stale">Frame data unavailable</string>
-    <string name="lower_screen_rates">Game %1$.1f fps · Presented %2$.1f fps</string>
-    <string name="lower_screen_times">Frame %1$s · GPU %2$s</string>
+    <string name="lower_screen_game_fps">Game FPS</string>
+    <string name="lower_screen_presented">Presented</string>
+    <string name="lower_screen_fps">%1$s fps</string>
+    <string name="lower_screen_frame">Frame time</string>
+    <string name="lower_screen_gpu">GPU time</string>
+    <string name="lower_screen_history">Last 60 s</string>
+    <string name="lower_screen_cpu">Game CPU</string>
+    <string name="lower_screen_cap">CPU cap</string>
+    <string name="lower_screen_soc">SoC</string>
+    <string name="lower_screen_fg_on">FG on</string>
+    <string name="lower_screen_fg_off">FG off</string>
+    <string name="lower_screen_fg_idle">FG idle</string>
+    <string name="lower_screen_fg_unavailable">FG —</string>
     <string name="lower_screen_ms">%1$.1f ms</string>
     <string name="lower_screen_graph">Frame time · Last 60 s · Line at 33 ms</string>
-    <string name="lower_screen_device">SoC %1$s · Game CPU %2$s · Battery %3$s</string>
     <string name="lower_screen_celsius">%1$d °C</string>
-    <string name="lower_screen_cpu_cap">CPU clock cap %1$s</string>
     <string name="lower_screen_driver">GPU driver %1$s</string>
     <string name="lower_screen_unknown">—</string>
     <string name="lower_screen_hold">Hold to open an app</string>
@@ -325,7 +334,7 @@
     <string name="game_cover_could_not_be_read">That picture could not be read.</string>
     <string name="game_gpu_driver_takes_effect_at">GPU driver (takes effect at the next game start)</string>
     <string name="game_gpu_timing">GPU timing</string>
-    <string name="game_hidden_layers_off">Hidden layers off</string>
+    <string name="game_hidden_layers_off">Skip hidden layers</string>
     <string name="game_hide_advanced">Hide Advanced</string>
     <string name="game_hold_60_fps">Hold 60 fps</string>
     <string name="game_hold_60_fps_never_drop">Hold 60 fps: never drop to 30, no frame holds</string>
@@ -450,7 +459,7 @@
     <string name="game_window">Window</string>
     <string name="game_with_the_device_save">, with the device save</string>
     <string name="game_xbox_button_labels">Xbox button labels</string>
-    <string name="game_your_own_values_stay_change">Your own values stay: change any setting below.</string>
+    <string name="game_custom_summary">Your changes apply only to this game.</string>
 
     <!-- Prepare, packs, folders, the on-device preparation -->
     <string name="prepare_build_shaders">Build shaders</string>
@@ -849,6 +858,7 @@
         <item>FSR 1 (sharp, fast; too bright on Qualcomm\'s driver in some games)</item>
         <item>Native (sharpest, slowest)</item>
         <item>SGSR 1 (sharp, fast, one pass)</item>
+        <item>FSR 4.1 Lite</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>Off</item>
@@ -862,6 +872,7 @@
         <item>FSR 1 (sharp, fast)</item>
         <item>Bilinear (fastest, softest)</item>
         <item>FSR 3.1 (sharp, steady)</item>
+        <item>FSR 4.1 Lite</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>Nearest neighbor</item>
@@ -896,7 +907,7 @@
     <string name="err_not_copied">Not copied: %1$s. Nothing of the copy is kept.</string>
     <string name="game_show_overlay">Show the overlay over the game</string>
     <string name="game_default_value">Default (%1$s)</string>
-    <string name="game_recommended_puts_them_back">Recommended puts them back.</string>
+    <string name="game_recommended_summary">Settings chosen for this game and device.</string>
     <string name="prepare_old_pack_folder_kept">The pack folder picked before (%1$s) is kept as it was; the game now uses this one.</string>
     <string name="game_environment_lines">Environment lines %1$s</string>
     <plurals name="game_n_lines">
@@ -1588,8 +1599,8 @@
     <string name="game_fp16_on_turnip_faster">16-bit half precision on Turnip: faster shader math, lower heat</string>
     <string name="game_fp16_default_precision">Default precision</string>
     <string name="thor_preparing_driver">Preparing the graphics driver…</string>
-    <string name="thor_quiet_screen">Quiet lower screen</string>
-    <string name="thor_quiet_detail">Keep the lower display quiet while the game is open.</string>
+    <string name="thor_quiet_screen">Use lower screen</string>
+    <string name="thor_quiet_detail">Show stats, cover art or a black screen, as set in Settings.</string>
     <string name="thor_lower_screen_default">Show the usual lower screen app.</string>
     <string name="building_pipelines">Building pipelines · %1$s</string>
     <string name="building_libraries">Building shader libraries · %1$s</string>
@@ -1727,4 +1738,58 @@
     <string name="companion_trust">This package contains native code that runs with the app’s access to files. Install it only if you trust its source.</string>
     <string name="companion_newer">This companion needs a newer version of the app.</string>
     <string name="companion_invalid">Could not install this companion. Check the package and available storage.</string>
+    <string name="npu_gpu">GPU</string>
+    <string name="npu_fsr">FSR 4.1 Lite</string>
+    <string name="npu_mlfg" translatable="false">FSR 4 ML (2× · 1080p SDR)</string>
+    <string name="game_fg_extra" translatable="false">FG +%1$d fps</string>
+    <string name="game_fg_unavailable">FG unavailable</string>
+    <string name="npu_motion">LSFG motion estimation</string>
+    <string name="npu_dsp">Hexagon DSP</string>
+    <string name="npu_kit">Helper apps</string>
+    <string name="npu_auto">NPU · Auto</string>
+    <string name="npu_burst">NPU · Burst</string>
+    <string name="npu_motion_note">Experimental. Requires Performance mode and your Lossless.dll. Extra frames can smooth motion but may slow the game.</string>
+    <string name="npu_kit_note">Opens the app you choose once per boot for all games. It may ask for approval.</string>
+    <string name="npu_first">Before the first game</string>
+    <string name="npu_refused">If the DSP session is denied</string>
+    <string name="npu_kit_auto">Guides you through setup when needed. The Kit asks before each activation.</string>
+    <string name="npu_missing">Asterwake can’t verify this copy of %1$s. Get the official release (0.10.0 or later) from GitHub.</string>
+    <string name="npu_confirm">Android hides the DSP state. Confirm only if you verified “NPU on” since the last reboot. Asterwake will try the NPU now. If it’s off, your device may restart.</string>
+    <string name="npu_stopped">The DSP is stopped.</string>
+    <string name="npu_local">Built-in only</string>
+    <string name="npu_other">Other app…</string>
+    <string name="npu_trusted">Choose a trusted NPU helper</string>
+    <string name="npu_get">Get Kit</string>
+    <string name="npu_open">Open Kit</string>
+    <string name="npu_absent">NPU setup needed\n\nFor this device, install %1$s 0.10.0 or later from GitHub. The app is optional.</string>
+    <string name="npu_switch">%1$s is installed. Run its check, then choose “Switch on”. Confirm in Asterwake only after the Kit shows “NPU on”.</string>
+    <string name="npu_warning">Save your game first. Switching on the NPU can restart your device.</string>
+    <string name="npu_graphics">Qualcomm’s DSP library loaded. The game still needs to verify access.</string>
+    <string name="npu_picture_check">Choose a feature in %1$s. For frame generation, open the in-game panel to check motion processing.</string>
+    <string name="npu_enable">Use NPU for this game</string>
+    <string name="npu_enable_note">Requests NPU processing for the features you choose. Turning this off keeps your choices.</string>
+    <string name="npu_test">NPU setup and test</string>
+    <string name="npu_builtin">Check accelerator support on this device. Choose a helper only if access requires one.</string>
+    <string name="npu_result">NNAPI drivers that passed the addition test — %1$d of %2$d</string>
+    <string name="npu_test_failed">The Android NNAPI test could not run. It checks the Android driver only.</string>
+    <string name="npu_no_driver">Android lists no NPU through NNAPI. This test does not cover direct access through device libraries.</string>
+    <string name="npu_test_guard">Android can’t confirm the NPU is on. Tests are paused. Choose a compatible helper or keep playing on the CPU and GPU.</string>
+    <string name="npu_short" translatable="false">NPU</string>
+    <string name="npu_thor" translatable="false">Thor NPU Kit</string>
+    <string name="npu_active" translatable="false">NPU on</string>
+    <string-array name="npu_routes" translatable="false">
+        <item>Android</item>
+        <item>Android TV</item>
+        <item>Intent</item>
+        <item>URI</item>
+    </string-array>
+    <string name="npu_included">Install %1$s 0.10.0 from Asterwake. Approve in Android. You can revoke install access afterward.</string>
+    <string name="npu_risk">The Kit needs root and weaker system protection. Stop if Check fails. After activation, run Self-test and Check QNN.</string>
+    <string name="npu_support" translatable="false">Asterwake NPU</string>
+    <string name="npu_support_note">Install optional NPU support (%1$s) once for all games. You can keep playing on the GPU.</string>
+    <string name="npu_support_invalid">Asterwake NPU couldn’t be verified. You can keep playing on the GPU.</string>
+    <string name="npu_install_failed">Installation didn’t finish. Retry or close setup.</string>
+    <string name="npu_return">Enable the NPU in the helper, then return here to recheck access.</string>
+    <string name="npu_open_helper">Open helper</string>
+    <string name="npu_manual">Already enabled manually…</string>
 </resources>

@@ -194,13 +194,22 @@
     </string-array>
     <string name="lower_screen_waiting">正在等待帧数据…</string>
     <string name="lower_screen_stale">帧数据不可用</string>
-    <string name="lower_screen_rates">游戏 %1$.1f fps · 显示 %2$.1f fps</string>
-    <string name="lower_screen_times">帧时间 %1$s · GPU %2$s</string>
+    <string name="lower_screen_game_fps">游戏帧率</string>
+    <string name="lower_screen_presented">显示帧率</string>
+    <string name="lower_screen_fps">%1$s 帧/秒</string>
+    <string name="lower_screen_frame">帧时间</string>
+    <string name="lower_screen_gpu">GPU 时间</string>
+    <string name="lower_screen_history">最近 60 秒</string>
+    <string name="lower_screen_cpu">游戏 CPU</string>
+    <string name="lower_screen_cap">CPU 上限</string>
+    <string name="lower_screen_soc">SoC</string>
+    <string name="lower_screen_fg_on">补帧开启</string>
+    <string name="lower_screen_fg_off">补帧关闭</string>
+    <string name="lower_screen_fg_idle">补帧待机</string>
+    <string name="lower_screen_fg_unavailable">补帧 —</string>
     <string name="lower_screen_ms">%1$.1f ms</string>
     <string name="lower_screen_graph">帧时间 · 最近 60 秒 · 33 ms 参考线</string>
-    <string name="lower_screen_device">SoC %1$s · 游戏 CPU 占用率 %2$s · 电池 %3$s</string>
     <string name="lower_screen_celsius">%1$d °C</string>
-    <string name="lower_screen_cpu_cap">CPU 频率上限 %1$s</string>
     <string name="lower_screen_driver">GPU 驱动：%1$s</string>
     <string name="lower_screen_hold">长按可打开应用</string>
     <string name="lower_screen_unknown">—</string>
@@ -307,7 +316,7 @@
     <string name="game_cover_could_not_be_read">无法读取该图片。</string>
     <string name="game_gpu_driver_takes_effect_at">GPU 驱动（下次启动游戏时生效）</string>
     <string name="game_gpu_timing">GPU 计时</string>
-    <string name="game_hidden_layers_off">关闭隐藏层</string>
+    <string name="game_hidden_layers_off">跳过隐藏图层</string>
     <string name="game_hide_advanced">隐藏高级选项</string>
     <string name="game_hold_60_fps">保持 60 fps</string>
     <string name="game_hold_60_fps_never_drop">保持 60 fps：不降到 30，不停帧</string>
@@ -432,7 +441,7 @@
     <string name="game_window">窗口</string>
     <string name="game_with_the_device_save">，包括设备存档</string>
     <string name="game_xbox_button_labels">Xbox 按键标签</string>
-    <string name="game_your_own_values_stay_change">你自己的数值会保留：可更改下方任意设置。</string>
+    <string name="game_custom_summary">更改仅对此游戏生效。</string>
     <string name="prepare_build_shaders">生成着色器</string>
     <string name="prepare_copy_and_use">复制并使用</string>
     <string name="prepare_copy_the_save">复制存档？</string>
@@ -770,6 +779,7 @@
         <item>FSR 1（锐利，快速；在某些游戏中 Qualcomm 驱动上会偏亮）</item>
         <item>原生（最锐利，最慢）</item>
         <item>SGSR 1（锐利，快速，单通道）</item>
+        <item>FSR 4.1 Lite</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>关</item>
@@ -783,6 +793,7 @@
         <item>FSR 1（锐利，快速）</item>
         <item>双线性（最快，最柔和）</item>
         <item>FSR 3.1（锐利，稳定）</item>
+        <item>FSR 4.1 Lite</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>最近邻</item>
@@ -815,7 +826,7 @@
     <string name="err_not_copied">未复制：%1$s。不会保留任何已复制的内容。</string>
     <string name="game_show_overlay">在游戏上方显示浮层</string>
     <string name="game_default_value">默认（%1$s）</string>
-    <string name="game_recommended_puts_them_back">“推荐”会将它们恢复。</string>
+    <string name="game_recommended_summary">针对本游戏和设备选择的设置。</string>
     <string name="prepare_old_pack_folder_kept">之前选择的游戏包文件夹（%1$s）保持原样；游戏现在使用此文件夹。</string>
     <string name="game_environment_lines">环境变量行 %1$s</string>
     <plurals name="game_n_lines">
@@ -1469,8 +1480,8 @@
     <string name="game_fp16_on_turnip_faster">Turnip 上的 16 位半精度：着色器更快，发热更少</string>
     <string name="game_fp16_default_precision">默认精度</string>
     <string name="thor_preparing_driver">正在准备图形驱动…</string>
-    <string name="thor_quiet_screen">下屏黑屏</string>
-    <string name="thor_quiet_detail">游戏运行时让下屏保持黑屏。</string>
+    <string name="thor_quiet_screen">使用下屏</string>
+    <string name="thor_quiet_detail">根据设置显示统计信息、游戏封面或黑屏。</string>
     <string name="thor_lower_screen_default">在下屏显示平时使用的应用。</string>
     <string name="building_pipelines">构建管线 · %1$s</string>
     <string name="building_libraries">构建着色器库 · %1$s</string>
@@ -1635,4 +1646,46 @@
     <string name="nx_build_ids">使用 NX 运行时，已准备的运行包必须包含每个模块的构建 ID。如有需要，请重新准备此游戏。</string>
     <string name="nx_read_failed">无法使用此 NX 存档。%1$s</string>
     <string name="nx_file_missing">无法打开 NX 存档。</string>
+    <string name="npu_gpu">GPU</string>
+    <string name="npu_fsr">FSR 4.1 Lite</string>
+    <string name="game_fg_unavailable">帧生成不可用</string>
+    <string name="npu_motion">LSFG 运动估计</string>
+    <string name="npu_dsp">Hexagon DSP</string>
+    <string name="npu_kit">辅助应用</string>
+    <string name="npu_auto">NPU · Auto</string>
+    <string name="npu_burst">NPU · Burst</string>
+    <string name="npu_motion_note">实验功能。需要性能模式和你自己的 Lossless.dll。补帧可让画面更流畅，但可能降低游戏本身的运行速度。</string>
+    <string name="npu_kit_note">所有游戏每次开机仅打开一次所选应用。可能需要确认。</string>
+    <string name="npu_first">首次启动游戏前</string>
+    <string name="npu_refused">DSP 会话被拒绝时</string>
+    <string name="npu_kit_auto">需要时打开已验证的 Thor NPU Kit。重启后请在 Kit 中确认启用。</string>
+    <string name="npu_missing">Asterwake 无法验证此 %1$s。请从 GitHub 获取官方 0.10.0 或更高版本。</string>
+    <string name="npu_confirm">Android 隐藏了 DSP 状态。仅当设备在上次重启后显示“NPU on”时才确认。选错可能导致设备重启。</string>
+    <string name="npu_stopped">DSP 已停止。</string>
+    <string name="npu_local">仅使用内置功能</string>
+    <string name="npu_other">其他应用…</string>
+    <string name="npu_trusted">选择可信的 NPU 辅助应用</string>
+    <string name="npu_get">获取套件</string>
+    <string name="npu_open">打开套件</string>
+    <string name="npu_absent">需要设置 NPU\n\n此设备可从 GitHub 安装 %1$s 0.10.0 或更高版本。此应用为可选项。</string>
+    <string name="npu_switch">已安装 %1$s。运行检查，然后选择“Switch on”。仅在套件显示“NPU on”后才在 Asterwake 中确认。</string>
+    <string name="npu_warning">请先保存游戏。开启 NPU 可能导致设备重启。</string>
+    <string name="npu_graphics">已加载高通 DSP 库。仍需在游戏中验证能否访问。</string>
+    <string name="npu_picture_check">在“%1$s”中选择功能。使用帧生成时，请在游戏内面板中查看运动处理状态。</string>
+    <string name="npu_enable">为此游戏使用 NPU</string>
+    <string name="npu_enable_note">启动时，Asterwake 会为支持的任务请求使用 NPU。关闭后保留设置。</string>
+    <string name="npu_test">NPU 设置与测试</string>
+    <string name="npu_builtin">Asterwake 直接使用可用的加速器。检查支持情况或为所有游戏选择辅助应用。</string>
+    <string name="npu_result">通过加法测试的 NNAPI 驱动 — %1$d / %2$d</string>
+    <string name="npu_test_failed">Asterwake 无法检查 Android 加速器驱动程序。</string>
+    <string name="npu_no_driver">未找到专用 NNAPI 驱动。其他运行时仍可能可用。</string>
+    <string name="npu_test_guard">Android 无法确认 NPU 已开启，测试已暂停。请选择兼容的辅助应用，或继续使用 CPU 和 GPU 游玩。</string>
+    <string name="npu_included">Asterwake 内含独立应用 %1$s 0.10.0。请按提示允许来自 Asterwake 的安装，然后在 Android 中确认。之后可以撤销此权限。</string>
+    <string name="npu_risk">Kit 需要 root 权限并降低系统防护。仅在 Check 通过后继续。启用后请运行 Self-test 和 Check QNN。</string>
+    <string name="npu_support_note">可选的 NPU 支持组件（%1$s）只需安装一次，所有游戏均可使用。你也可以继续使用 GPU 游玩。</string>
+    <string name="npu_support_invalid">无法验证 Asterwake NPU。你可以继续使用 GPU 游玩。</string>
+    <string name="npu_install_failed">安装未完成。请重试或关闭设置。</string>
+    <string name="npu_return">在辅助应用中启用 NPU，然后返回此处重新检查访问权限。</string>
+    <string name="npu_open_helper">打开辅助应用</string>
+    <string name="npu_manual">已手动启用…</string>
 </resources>

@@ -120,8 +120,7 @@ final class Lsfg {
     }
 
     /** The host's switches for a run (env.txt lines come after these and win) */
-    static void env(Context c, List<String> env) {
-        File dll = find(c);
+    static void env(Context c, List<String> env, File dll) {
         if (dll != null) env.add("DM_LSFG_DLL=" + dll.getPath());
         env.add("DM_LSFG=" + (on(c) ? 1 : 0));
         env.add("DM_LSFG_MULT=" + multiplier(c));

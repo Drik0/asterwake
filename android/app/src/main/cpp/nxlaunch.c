@@ -453,7 +453,7 @@ JNIEXPORT jlong JNICALL Java_dev_nxnative_android_Native_gamePresent(JNIEnv *env
 // The overlay's frame rate (nxhost_fps): fills out (base fps, output fps, frame time ms, frame generation state, images per game frame, GPU ms a frame or -1); false = stale or not in this host
 JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_fps(JNIEnv *env, jclass cls, jfloatArray out) {
     (void)cls; if (!nxhost_fps || !out) return JNI_FALSE;
-    float v[6] = {0, 0, 0, 0, 0, -1}; int n = (*env)->GetArrayLength(env, out); if (n > 6) n = 6;
+    float v[7] = {0, 0, 0, 0, 0, -1, -1}; int n = (*env)->GetArrayLength(env, out); if (n > 7) n = 7;
     int r = nxhost_fps(v, n);
     (*env)->SetFloatArrayRegion(env, out, 0, n, v);
     return r ? JNI_TRUE : JNI_FALSE;
@@ -659,6 +659,22 @@ JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_renderSet(JNIEnv *en
 void nxhost_drs_set(int min_pct, int max_pct);   // probe.c: Donkey Kong Bananza's dynamic resolution range, % of the window (0 = the game's own)
 JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_drsSet(JNIEnv *env, jclass cls, jint lo, jint hi) { (void)env; (void)cls; if (nxhost_drs_set) nxhost_drs_set(lo, hi); }
 // The in-game panel's Upscaler rows (SidePanel, GameUpscaler.shown): whether the running game dispatched a network DM_VK_NDSR can replace; -1 when this host cannot say
+#pragma weak nxhost_npu_probe
+int nxhost_npu_probe(const char *dir);
+JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_npuProbe(JNIEnv *env, jclass cls, jstring path) {
+    if (!nxhost_npu_probe || !path) return -1;
+    const char *dir = (*env)->GetStringUTFChars(env, path, NULL);
+    if (!dir) return -1;
+    int state = nxhost_npu_probe(dir);
+    (*env)->ReleaseStringUTFChars(env, path, dir);
+    return state;
+}
+
+#pragma weak nxhost_fsr4_status
+int nxhost_fsr4_status(char *buf, int n, int mode, int time, int size);   // vka_ndsr_fsr4.inc: the FSR 4.1 Lite mode's state for the overlay ("" = not in use)
+JNIEXPORT jstring JNICALL Java_dev_nxnative_android_Native_fsr4Status(JNIEnv *env, jclass cls, jboolean mode, jboolean time, jboolean size) {
+    (void)cls; char b[160] = ""; if (nxhost_fsr4_status) nxhost_fsr4_status(b, sizeof b, mode, time, size); return (*env)->NewStringUTF(env, b);
+}
 #pragma weak nxhost_ndsr_status
 extern int nxhost_vk_prepare_compute(void);
 JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_prepareCompute(JNIEnv *env, jclass cls) {

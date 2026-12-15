@@ -69,8 +69,8 @@ class GameSettingsPage(unittest.TestCase):
         t = titles(self.gs)
         self.assertGreater(len(t), 25)
         for s in t: self.assertLessEqual(len(s), MAX_TITLE, f'"{s}" does not fit on one line')
-        self.assertIn('Hidden layers off', t)
-        self.assertIn('hid.badge("Experimental")', self.gs, 'the speedhack says it is experimental')
+        self.assertIn('Skip hidden layers', t)
+        self.assertIn('\n            hid.badge("Experimental")', self.gs, 'layer skipping stays experimental even when off is recommended')
 
     def test_sections(self):
         for key, label in (('picture', 'Picture'), ('speed', 'Speed'), ('options', 'Game options'), ('controls', 'Controls'), ('advanced', 'Advanced')):
@@ -129,7 +129,8 @@ class GameSettingsPage(unittest.TestCase):
         self.assertIn('Recommend.UPSCALER', rows)
         self.assertNotRegex(code(rows), r'\bsimple\b', 'Game settings: the Upscaler rows hang on simpleRes again')
         sp = (SRC / 'SidePanel.java').read_text(encoding='utf-8')
-        for call in ('GameUpscaler.rows(act, game(), box);', 'GameUpscaler.screenRows(act, game(), box);'):
+        for call in ('GameUpscaler.rows(act, game(), box, this::restyle);', 'GameUpscaler.screenRows(act, game(), box, gameScaler);'):
+            self.assertIn(call, sp)
             gate = code(sp.split(call)[0].rstrip().rsplit('\n', 1)[1])
             self.assertNotRegex(gate, r'\bsimple|simpleRes', f'the in-game panel: {call} hangs on simpleRes again')
 

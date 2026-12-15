@@ -194,13 +194,22 @@
     </string-array>
     <string name="lower_screen_waiting">في انتظار الإطارات…</string>
     <string name="lower_screen_stale">بيانات الإطارات غير متاحة</string>
-    <string name="lower_screen_rates">اللعبة: %1$.1f fps · المعروض: %2$.1f fps</string>
-    <string name="lower_screen_times">زمن الإطار: %1$s · GPU: %2$s</string>
+    <string name="lower_screen_game_fps">إطارات اللعبة</string>
+    <string name="lower_screen_presented">المعروضة</string>
+    <string name="lower_screen_fps">%1$s إ/ث</string>
+    <string name="lower_screen_frame">زمن الإطار</string>
+    <string name="lower_screen_gpu">زمن GPU</string>
+    <string name="lower_screen_history">آخر 60 ث</string>
+    <string name="lower_screen_cpu">معالج اللعبة</string>
+    <string name="lower_screen_cap">حد المعالج</string>
+    <string name="lower_screen_soc">الشريحة</string>
+    <string name="lower_screen_fg_on">توليد نشط</string>
+    <string name="lower_screen_fg_off">توليد متوقف</string>
+    <string name="lower_screen_fg_idle">توليد خامل</string>
+    <string name="lower_screen_fg_unavailable">توليد —</string>
     <string name="lower_screen_ms">%1$.1f مللي ثانية</string>
     <string name="lower_screen_graph">زمن الإطار · آخر 60 ثانية · خط عند 33 مللي ثانية</string>
-    <string name="lower_screen_device">SoC: %1$s · استخدام اللعبة للـ CPU: %2$s · البطارية: %3$s</string>
     <string name="lower_screen_celsius">%1$d °C</string>
-    <string name="lower_screen_cpu_cap">حد تردد CPU: %1$s</string>
     <string name="lower_screen_driver">تعريف GPU: %1$s</string>
     <string name="lower_screen_hold">اضغط مطولاً لفتح تطبيق</string>
     <string name="lower_screen_unknown">—</string>
@@ -312,7 +321,7 @@
     <string name="game_cover_could_not_be_read">تعذّرت قراءة هذه الصورة.</string>
     <string name="game_gpu_driver_takes_effect_at">تعريف GPU (يسري عند التشغيل التالي للعبة)</string>
     <string name="game_gpu_timing">توقيت GPU</string>
-    <string name="game_hidden_layers_off">إيقاف الطبقات المخفية</string>
+    <string name="game_hidden_layers_off">تخطّي الطبقات المخفية</string>
     <string name="game_hide_advanced">إخفاء الإعدادات المتقدمة</string>
     <string name="game_hold_60_fps">الثبات على 60 fps</string>
     <string name="game_hold_60_fps_never_drop">الثبات على 60 fps: لا هبوط إلى 30، ولا تجمّد للإطارات</string>
@@ -437,7 +446,7 @@
     <string name="game_window">النافذة</string>
     <string name="game_with_the_device_save">، مع حفظ الجهاز</string>
     <string name="game_xbox_button_labels">تسميات أزرار Xbox</string>
-    <string name="game_your_own_values_stay_change">تبقى قيمك الخاصة: غيّر أي إعداد أدناه.</string>
+    <string name="game_custom_summary">تنطبق تغييراتك على هذه اللعبة فقط.</string>
     <string name="prepare_build_shaders">بناء المُظلِّلات</string>
     <string name="prepare_copy_and_use">نسخ واستخدام</string>
     <string name="prepare_copy_the_save">نسخ الحفظ؟</string>
@@ -790,6 +799,7 @@
         <item>FSR 1 (حاد، سريع؛ ساطع أكثر من اللازم على تعريف Qualcomm في بعض الألعاب)</item>
         <item>أصلي (الأحد، الأبطأ)</item>
         <item>SGSR 1 (حاد، سريع، تمريرة واحدة)</item>
+        <item>FSR 4.1 Lite</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>متوقف</item>
@@ -803,6 +813,7 @@
         <item>FSR 1 (حاد، سريع)</item>
         <item>ثنائي الخطية (الأسرع، الأنعم)</item>
         <item>FSR 3.1 (حاد، مستقر)</item>
+        <item>FSR 4.1 Lite</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>أقرب جار</item>
@@ -835,7 +846,7 @@
     <string name="err_not_copied">لم يتم النسخ: %1$s. لا يُحتفظ بأي شيء من النسخة.</string>
     <string name="game_show_overlay">إظهار الطبقة العلوية فوق اللعبة</string>
     <string name="game_default_value">افتراضي (%1$s)</string>
-    <string name="game_recommended_puts_them_back">«موصى به» يعيدها.</string>
+    <string name="game_recommended_summary">إعدادات مختارة لهذه اللعبة وهذا الجهاز.</string>
     <string name="prepare_old_pack_folder_kept">يبقى مجلد الحزمة الذي اخترته سابقًا (%1$s) كما كان؛ وتستخدم اللعبة الآن هذا المجلد.</string>
     <string name="game_environment_lines">أسطر البيئة %1$s</string>
     <plurals name="game_n_lines">
@@ -1509,8 +1520,8 @@
     <string name="game_fp16_on_turnip_faster">نصف دقة 16 بت على Turnip: تظليل أسرع وحرارة أقل</string>
     <string name="game_fp16_default_precision">الدقة الافتراضية</string>
     <string name="thor_preparing_driver">جارٍ إعداد برنامج تشغيل الرسومات…</string>
-    <string name="thor_quiet_screen">تعتيم الشاشة السفلية</string>
-    <string name="thor_quiet_detail">اعرض شاشة سفلية سوداء أثناء اللعب.</string>
+    <string name="thor_quiet_screen">استخدام الشاشة السفلية</string>
+    <string name="thor_quiet_detail">عرض الإحصاءات أو الغلاف أو شاشة سوداء حسب الإعدادات.</string>
     <string name="thor_lower_screen_default">اعرض التطبيق المعتاد على الشاشة السفلية.</string>
     <string name="building_pipelines">بناء المسارات · %1$s</string>
     <string name="building_libraries">بناء مكتبات المُظلِّلات · %1$s</string>
@@ -1675,4 +1686,46 @@
     <string name="nx_build_ids">يتطلب التشغيل من أرشيف NX حزمة مُعدّة تتضمن معرّف بناء لكل وحدة برمجية. أعد إعداد اللعبة إذا لزم الأمر.</string>
     <string name="nx_read_failed">تعذّر استخدام أرشيف NX هذا. %1$s</string>
     <string name="nx_file_missing">تعذّر فتح أرشيف NX.</string>
+    <string name="npu_gpu">GPU</string>
+    <string name="npu_fsr">FSR 4.1 Lite</string>
+    <string name="game_fg_unavailable">توليد الإطارات غير متاح</string>
+    <string name="npu_motion">تقدير الحركة في LSFG</string>
+    <string name="npu_dsp">Hexagon DSP</string>
+    <string name="npu_kit">التطبيقات المساعدة</string>
+    <string name="npu_auto">NPU · Auto</string>
+    <string name="npu_burst">NPU · Burst</string>
+    <string name="npu_motion_note">تجريبي. يتطلب وضع الأداء وملف Lossless.dll الخاص بك. قد تجعل الإطارات الإضافية الحركة أكثر سلاسة لكنها قد تبطئ اللعبة.</string>
+    <string name="npu_kit_note">يفتح التطبيق المختار مرة لكل إقلاع لجميع الألعاب. قد يطلب موافقتك.</string>
+    <string name="npu_first">قبل أول لعبة</string>
+    <string name="npu_refused">إذا رُفضت جلسة DSP</string>
+    <string name="npu_kit_auto">يفتح Thor NPU Kit الموثّق عند الحاجة. أكّد التفعيل في التطبيق بعد إعادة التشغيل.</string>
+    <string name="npu_missing">تعذّر على Asterwake التحقق من نسخة %1$s هذه. نزّل الإصدار الرسمي 0.10.0 أو أحدث من GitHub.</string>
+    <string name="npu_confirm">يخفي Android حالة DSP. أكّد فقط إذا عرض الجهاز «NPU on» منذ آخر إعادة تشغيل. قد يؤدي اختيار خاطئ إلى إعادة التشغيل.</string>
+    <string name="npu_stopped">توقف DSP.</string>
+    <string name="npu_local">الميزات المدمجة فقط</string>
+    <string name="npu_other">تطبيق آخر…</string>
+    <string name="npu_trusted">اختر تطبيقًا موثوقًا لمساعدة NPU</string>
+    <string name="npu_get">تنزيل الحزمة</string>
+    <string name="npu_open">فتح الحزمة</string>
+    <string name="npu_absent">يلزم إعداد NPU\n\nلهذا الجهاز، ثبّت %1$s بالإصدار 0.10.0 أو أحدث من GitHub. التطبيق اختياري.</string>
+    <string name="npu_switch">تم تثبيت %1$s. شغّل الفحص ثم اختر «Switch on». لا تؤكد في Asterwake إلا بعد ظهور «NPU on» في الحزمة.</string>
+    <string name="npu_warning">احفظ لعبتك أولًا. قد يؤدي تشغيل NPU إلى إعادة تشغيل جهازك.</string>
+    <string name="npu_graphics">تم تحميل مكتبة DSP من Qualcomm. يجب التحقق من الوصول داخل اللعبة.</string>
+    <string name="npu_picture_check">اختر ميزة في %1$s. لتوليد الإطارات، راجع معالجة الحركة في لوحة اللعبة.</string>
+    <string name="npu_enable">استخدام NPU لهذه اللعبة</string>
+    <string name="npu_enable_note">عند التشغيل، يطلب Asterwake الوصول إلى NPU للمهام المدعومة. تبقى الإعدادات محفوظة عند التعطيل.</string>
+    <string name="npu_test">إعداد NPU واختباره</string>
+    <string name="npu_builtin">يستخدم Asterwake المسرّعات المتاحة مباشرة. تحقق من الدعم أو اختر تطبيقًا مساعدًا لجميع الألعاب.</string>
+    <string name="npu_result">برامج تشغيل NNAPI التي اجتازت اختبار الجمع — %1$d من %2$d</string>
+    <string name="npu_test_failed">تعذّر على Asterwake فحص برامج تشغيل مسرّعات Android.</string>
+    <string name="npu_no_driver">لم يُعثر على برنامج تشغيل NNAPI مخصص. قد تعمل بيئات أخرى.</string>
+    <string name="npu_test_guard">يتعذر على Android تأكيد تشغيل NPU. تم إيقاف الاختبارات مؤقتًا. اختر تطبيقًا مساعدًا متوافقًا أو واصل اللعب باستخدام CPU وGPU.</string>
+    <string name="npu_included">يتضمن Asterwake تطبيق %1$s 0.10.0 بشكل مستقل. اسمح بالتثبيت من Asterwake عند الطلب ثم وافق في Android. يمكنك إلغاء الإذن بعد ذلك.</string>
+    <string name="npu_risk">تتطلب الأداة صلاحيات الجذر وخفض حماية النظام. تابع فقط عند نجاح Check. بعد التفعيل شغّل Self-test وCheck QNN.</string>
+    <string name="npu_support_note">ثبّت دعم NPU الاختياري (%1$s) مرة واحدة لكل الألعاب. يمكنك مواصلة اللعب باستخدام GPU.</string>
+    <string name="npu_support_invalid">تعذر التحقق من Asterwake NPU. يمكنك مواصلة اللعب باستخدام GPU.</string>
+    <string name="npu_install_failed">لم يكتمل التثبيت. أعد المحاولة أو أغلق الإعداد.</string>
+    <string name="npu_return">فعّل NPU في التطبيق المساعد ثم عد للتحقق من الوصول.</string>
+    <string name="npu_open_helper">فتح المساعد</string>
+    <string name="npu_manual">تم التفعيل يدويًا…</string>
 </resources>

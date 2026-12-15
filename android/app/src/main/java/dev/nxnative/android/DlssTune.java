@@ -68,12 +68,13 @@ final class DlssTune {
 
     /** The Upscaler row: the stand-in's modes in the order shown, and each one's DM_VK_DLSS (3 GSR2 3-pass, 2 FSR 1 with the jitter taken out, 1 bilinear, 4 FSR 3.1) */
     static final String[] MODE_NAMES = {"GSR 2 (smooth images)", "FSR 1 (sharp, fast)", "Bilinear (fastest, softest)", "FSR 3.1 (sharp, steady)"};
-    static final int[] MODE_DLSS = {3, 2, 1, 4};
-    static final int MODE_DEFAULT = 0, MODE_GSR2 = 0, MODE_FSR1 = 1, MODE_FSR3 = 3;
+    // The optional final mode is experimental and never set by a game recommendation.
+    static final int[] MODE_DLSS = {3, 2, 1, 4, 5};
+    static final int MODE_DEFAULT = 0, MODE_GSR2 = 0, MODE_FSR1 = 1, MODE_FSR3 = 3, MODE_FSR4 = 4;
     /** Which sliders the mode shows: GSR 2 both, FSR 1 and FSR 3.1 the sharpness alone (their RCAS), bilinear none */
-    static boolean showsClarity(int mode) { return clamp(mode, MODE_NAMES.length, MODE_DEFAULT) == MODE_GSR2; }
-    static boolean showsSharp(int mode) { int m = clamp(mode, MODE_NAMES.length, MODE_DEFAULT); return m == MODE_GSR2 || m == MODE_FSR1 || m == MODE_FSR3; }
-    static String sharpTitle(int mode) { int m = clamp(mode, MODE_NAMES.length, MODE_DEFAULT); return m == MODE_FSR1 ? Words.s("common_fsr_sharpness", "FSR sharpness") : m == MODE_FSR3 ? Words.s("game_sharpness", "Sharpness") : Words.s("game_temporal_sharpness", "Temporal sharpness"); }
+    static boolean showsClarity(int mode) { return clamp(mode, MODE_DLSS.length, MODE_DEFAULT) == MODE_GSR2; }
+    static boolean showsSharp(int mode) { int m = clamp(mode, MODE_DLSS.length, MODE_DEFAULT); return m == MODE_GSR2 || m == MODE_FSR1 || m == MODE_FSR3; }
+    static String sharpTitle(int mode) { int m = clamp(mode, MODE_DLSS.length, MODE_DEFAULT); return m == MODE_FSR1 ? Words.s("common_fsr_sharpness", "FSR sharpness") : m == MODE_FSR3 ? Words.s("game_sharpness", "Sharpness") : Words.s("game_temporal_sharpness", "Temporal sharpness"); }
 
     /** The present's scaling the old keys give for a stored ndsr_choice2 (FSR 1, bilinear or nearest; SGSR 1 as FSR 1): the lines without Screen scaling's own key */
     static final int PRESENT_FSR = 0, PRESENT_BILINEAR = 1, PRESENT_NEAREST = 2;
@@ -102,11 +103,11 @@ final class DlssTune {
             default: return SCREEN_SGSR1;
         }
     }
-    /**
-     * Every other game (GameUpscaler.lines): the present's scaling of the window to the screen as the Upscaler choice names it, the same column as above (Native: bilinear,
-     * unknown: SGSR 1). Always sent, at launch and live, so the host never falls back to DM_VK_FSR / DM_VK_PRESENT_NEAREST (which have no SGSR 1: the default once got bilinear)
-     */
-    static String presentScaleLine(int ndsrChoice) { return "DM_VK_PRESENT_SCALE=" + SCREEN_KEYS[screenOf(ndsrChoice)]; }
+    /** The final scaler and both legacy switches must agree when the user overrides the game's choice. */
+    static List<String> screenLines(int s, float sharp) {
+        return Arrays.asList("DM_VK_FSR=" + (s == SCREEN_FSR1 ? 1 : 0), "DM_VK_FSR_SHARP=" + sharp,
+                "DM_VK_PRESENT_NEAREST=" + (s == SCREEN_NEAREST ? 1 : 0), "DM_VK_PRESENT_SCALE=" + SCREEN_KEYS[s]);
+    }
     /** The row's value: the stored screen_scale when valid, else screenOf the stored Upscaler choice */
     static int screen(Integer stored, int ndsrChoice) { return screenValid(stored) ? stored : screenOf(ndsrChoice); }
     /** Screen sharpness (ndsr_sharp: GameUpscaler.SHARPS) shows under FSR 1 */
@@ -118,14 +119,11 @@ final class DlssTune {
      */
     static List<String> lines(int mode, int clarity, int sharpIndex, int ndsrChoice, float screenSharp, Integer screenScale) {
         if (!screenValid(screenScale) && screenOf(ndsrChoice) != SCREEN_SGSR1) return lines(mode, clarity, sharpIndex, ndsrChoice, screenSharp);
-        int m = clamp(mode, MODE_NAMES.length, MODE_DEFAULT), s = screen(screenScale, ndsrChoice);
+        int m = clamp(mode, MODE_DLSS.length, MODE_DEFAULT), s = screen(screenScale, ndsrChoice);
         List<String> l = new java.util.ArrayList<>();
         l.add("DM_VK_DLSS=" + MODE_DLSS[m]);
         l.addAll(lines(clarity, sharpIndex));
-        l.add("DM_VK_FSR=" + (s == SCREEN_FSR1 ? 1 : 0));
-        l.add("DM_VK_FSR_SHARP=" + screenSharp);
-        l.add("DM_VK_PRESENT_NEAREST=" + (s == SCREEN_NEAREST ? 1 : 0));
-        l.add("DM_VK_PRESENT_SCALE=" + SCREEN_KEYS[s]);
+        l.addAll(screenLines(s, screenSharp));
         return l;
     }
     /** The live control's lines (GameUpscaler.push): lines, and with no DM_VK_PRESENT_SCALE among them "DM_VK_PRESENT_SCALE=" so that a choice made earlier in this run is undone */
@@ -140,7 +138,7 @@ final class DlssTune {
      * below 0 RCAS at strength 0: GameUpscaler.SHARPS), no DM_VK_NDSR
      */
     static List<String> lines(int mode, int clarity, int sharpIndex, int ndsrChoice, float screenSharp) {
-        int m = clamp(mode, MODE_NAMES.length, MODE_DEFAULT), p = presentOf(ndsrChoice);
+        int m = clamp(mode, MODE_DLSS.length, MODE_DEFAULT), p = presentOf(ndsrChoice);
         List<String> l = new java.util.ArrayList<>();
         l.add("DM_VK_DLSS=" + MODE_DLSS[m]);
         l.addAll(lines(clarity, sharpIndex));

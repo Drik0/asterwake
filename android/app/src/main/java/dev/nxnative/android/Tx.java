@@ -13,7 +13,12 @@ final class Tx {
     static String s(int id, Object... args) { return args.length == 0 ? res().getString(id) : res().getString(id, args); }
 
     /** A list of labels (a string-array resource) */
-    static String[] arr(int id) { return res().getStringArray(id); }
+    static String[] arr(int id) {
+        String[] values = res().getStringArray(id);
+        if (!BuildConfig.NX_FSR4 && (id == R.array.arr_upscaler_modes || id == R.array.arr_dlss_modes))
+            return java.util.Arrays.copyOf(values, values.length - 1);
+        return values;
+    }
 
     /** A string that depends on a count (plurals; the language picks the form) */
     static String n(int id, int count, Object... args) { return res().getQuantityString(id, count, args); }

@@ -194,13 +194,22 @@
     </string-array>
     <string name="lower_screen_waiting">Ожидание кадров…</string>
     <string name="lower_screen_stale">Данные о кадрах недоступны</string>
-    <string name="lower_screen_rates">Игра: %1$.1f кадр/с · На экране: %2$.1f кадр/с</string>
-    <string name="lower_screen_times">Кадр: %1$s · GPU: %2$s</string>
+    <string name="lower_screen_game_fps">FPS игры</string>
+    <string name="lower_screen_presented">На экране</string>
+    <string name="lower_screen_fps">%1$s кадр/с</string>
+    <string name="lower_screen_frame">Время кадра</string>
+    <string name="lower_screen_gpu">Время GPU</string>
+    <string name="lower_screen_history">За 60 с</string>
+    <string name="lower_screen_cpu">ЦП игры</string>
+    <string name="lower_screen_cap">Лимит ЦП</string>
+    <string name="lower_screen_soc">SoC</string>
+    <string name="lower_screen_fg_on">FG вкл.</string>
+    <string name="lower_screen_fg_off">FG выкл.</string>
+    <string name="lower_screen_fg_idle">FG ждёт</string>
+    <string name="lower_screen_fg_unavailable">FG —</string>
     <string name="lower_screen_ms">%1$.1f мс</string>
     <string name="lower_screen_graph">Время кадра · Последние 60 с · Линия на 33 мс</string>
-    <string name="lower_screen_device">SoC: %1$s · CPU игры: %2$s · Батарея: %3$s</string>
     <string name="lower_screen_celsius">%1$d °C</string>
-    <string name="lower_screen_cpu_cap">Предел частоты CPU: %1$s</string>
     <string name="lower_screen_driver">Драйвер GPU: %1$s</string>
     <string name="lower_screen_unknown">—</string>
     <string name="lower_screen_hold">Удерживайте, чтобы открыть приложение</string>
@@ -310,7 +319,7 @@
     <string name="game_cover_could_not_be_read">Не удалось прочитать изображение.</string>
     <string name="game_gpu_driver_takes_effect_at">Драйвер GPU (со следующего запуска игры)</string>
     <string name="game_gpu_timing">Измерение времени GPU</string>
-    <string name="game_hidden_layers_off">Скрытые слои отключены</string>
+    <string name="game_hidden_layers_off">Пропускать скрытые слои</string>
     <string name="game_hide_advanced">Скрыть раздел «Дополнительно»</string>
     <string name="game_hold_60_fps">Удерживать 60 кадр/с</string>
     <string name="game_hold_60_fps_never_drop">Удерживать 60 кадр/с без перехода на 30 и задержки кадров</string>
@@ -435,7 +444,7 @@
     <string name="game_window">Окно</string>
     <string name="game_with_the_device_save">, с сохранением устройства</string>
     <string name="game_xbox_button_labels">Обозначения кнопок Xbox</string>
-    <string name="game_your_own_values_stay_change">Ваши значения сохраняются. Ниже можно изменить любую настройку.</string>
+    <string name="game_custom_summary">Изменения применяются только к этой игре.</string>
     <string name="prepare_build_shaders">Скомпилировать шейдеры</string>
     <string name="prepare_copy_and_use">Скопировать и использовать</string>
     <string name="prepare_copy_the_save">Скопировать сохранение?</string>
@@ -810,6 +819,7 @@
         <item>FSR 1 (чётко и быстро, с драйвером Qualcomm в некоторых играх слишком ярко)</item>
         <item>Исходное разрешение (самое чёткое и медленное)</item>
         <item>SGSR 1 (чётко, быстро, один проход)</item>
+        <item>FSR 4.1 Lite</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>Выкл.</item>
@@ -823,6 +833,7 @@
         <item>FSR 1 (чётко и быстро)</item>
         <item>Билинейный (самый быстрый, самый мягкий)</item>
         <item>FSR 3.1 (чётко и стабильно)</item>
+        <item>FSR 4.1 Lite</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>Ближайший сосед</item>
@@ -855,7 +866,7 @@
     <string name="err_not_copied">Не скопировано: %1$s. Частичная копия не сохранена.</string>
     <string name="game_show_overlay">Показывать оверлей поверх игры</string>
     <string name="game_default_value">По умолчанию (%1$s)</string>
-    <string name="game_recommended_puts_them_back">Вернуть их можно с помощью рекомендаций.</string>
+    <string name="game_recommended_summary">Настройки подобраны для этой игры и устройства.</string>
     <string name="prepare_old_pack_folder_kept">Ранее выбранная папка пакета (%1$s) осталась без изменений. Игра теперь использует эту папку.</string>
     <string name="game_environment_lines">Строки переменных окружения: %1$s</string>
     <plurals name="game_n_lines">
@@ -1521,8 +1532,8 @@
     <string name="game_fp16_on_turnip_faster">Половинная точность (16 бит) в Turnip: быстрее вычисления в шейдерах, меньше нагрев</string>
     <string name="game_fp16_default_precision">Точность по умолчанию</string>
     <string name="thor_preparing_driver">Подготовка графического драйвера…</string>
-    <string name="thor_quiet_screen">Спокойный режим нижнего экрана</string>
-    <string name="thor_quiet_detail">Не отвлекать нижним экраном, пока игра открыта.</string>
+    <string name="thor_quiet_screen">Использовать нижний экран</string>
+    <string name="thor_quiet_detail">Показывать статистику, обложку или чёрный экран в зависимости от настроек.</string>
     <string name="thor_lower_screen_default">Показывать обычное приложение нижнего экрана.</string>
     <string name="building_pipelines">Компиляция конвейеров · %1$s</string>
     <string name="building_libraries">Создание библиотек шейдеров · %1$s</string>
@@ -1658,4 +1669,46 @@
     <string name="companion_trust">Пакет содержит нативный код, который получает те же права доступа к файлам, что и приложение. Устанавливайте его только из надёжного источника.</string>
     <string name="companion_newer">Для этого вспомогательного экрана нужна более новая версия приложения.</string>
     <string name="companion_invalid">Не удалось установить вспомогательный экран. Проверьте пакет и свободное место.</string>
+    <string name="npu_gpu">GPU</string>
+    <string name="npu_fsr">FSR 4.1 Lite</string>
+    <string name="game_fg_unavailable">FG недоступна</string>
+    <string name="npu_motion">Оценка движения LSFG</string>
+    <string name="npu_dsp">Hexagon DSP</string>
+    <string name="npu_kit">Вспомогательные приложения</string>
+    <string name="npu_auto">NPU · Авто</string>
+    <string name="npu_burst">NPU · Пиковая мощность</string>
+    <string name="npu_motion_note">Экспериментальная функция. Требуются режим производительности и ваш файл Lossless.dll. Дополнительные кадры могут сделать движение плавнее, но замедлить игру.</string>
+    <string name="npu_kit_note">После каждой загрузки устройства открывает выбранное приложение один раз для всех игр. Может потребоваться подтверждение.</string>
+    <string name="npu_first">Перед первой игрой</string>
+    <string name="npu_refused">При отказе в доступе к DSP</string>
+    <string name="npu_kit_auto">При необходимости открывает проверенное приложение Thor NPU Kit. После перезагрузки подтвердите активацию в нём.</string>
+    <string name="npu_missing">Asterwake не удалось проверить эту копию %1$s. Скачайте официальную версию 0.10.0 или новее с GitHub.</string>
+    <string name="npu_confirm">Android скрывает состояние DSP. Подтверждайте только в том случае, если после последней перезагрузки устройство показало «NPU on». Ошибка может привести к перезагрузке устройства.</string>
+    <string name="npu_stopped">DSP остановлен.</string>
+    <string name="npu_local">Только встроенные средства</string>
+    <string name="npu_other">Другое приложение…</string>
+    <string name="npu_trusted">Выберите надёжное приложение для NPU</string>
+    <string name="npu_get">Скачать Kit</string>
+    <string name="npu_open">Открыть Kit</string>
+    <string name="npu_absent">Нужна настройка NPU\n\nДля работы NPU на этом устройстве установите %1$s версии 0.10.0 или новее с GitHub. Установка необязательна.</string>
+    <string name="npu_switch">Приложение %1$s установлено. Запустите проверку и выберите «Switch on». Подтверждайте в Asterwake, только когда в Kit появится «NPU on».</string>
+    <string name="npu_warning">Сначала сохраните игру. Включение NPU может привести к перезагрузке устройства.</string>
+    <string name="npu_graphics">Библиотека DSP Qualcomm загружена. Игре ещё нужно проверить доступ.</string>
+    <string name="npu_picture_check">Выберите функцию в разделе «%1$s». При генерации кадров проверьте обработку движения на игровой панели.</string>
+    <string name="npu_enable">Использовать NPU в этой игре</string>
+    <string name="npu_enable_note">При запуске Asterwake запрашивает доступ к NPU для поддерживаемых задач. При отключении настройки сохраняются.</string>
+    <string name="npu_test">Настройка и проверка NPU</string>
+    <string name="npu_builtin">Asterwake напрямую использует доступные ускорители. Проверьте совместимость или выберите вспомогательное приложение для всех игр.</string>
+    <string name="npu_result">Проверку сложения прошли %1$d из %2$d драйверов NNAPI</string>
+    <string name="npu_test_failed">Asterwake не удалось проверить драйверы ускорителей Android.</string>
+    <string name="npu_no_driver">Выделенный драйвер NNAPI не найден. Другие среды выполнения могут работать.</string>
+    <string name="npu_test_guard">Android не может подтвердить включение NPU. Проверки приостановлены. Выберите совместимое приложение или продолжите игру на CPU и GPU.</string>
+    <string name="npu_included">%1$s 0.10.0 входит в Asterwake как отдельное приложение. При запросе разрешите установку из Asterwake и подтвердите её в Android. Затем разрешение можно отозвать.</string>
+    <string name="npu_risk">Kit требует root-доступа и снижения защиты системы. Продолжайте только при успешном Check. После активации запустите Self-test и Check QNN.</string>
+    <string name="npu_support_note">Установите дополнительную поддержку NPU (%1$s) один раз для всех игр. Вы можете продолжать играть на GPU.</string>
+    <string name="npu_support_invalid">Не удалось проверить Asterwake NPU. Вы можете продолжать играть на GPU.</string>
+    <string name="npu_install_failed">Установка не завершена. Повторите попытку или закройте настройку.</string>
+    <string name="npu_return">Включите NPU во вспомогательном приложении и вернитесь для проверки доступа.</string>
+    <string name="npu_open_helper">Открыть помощник</string>
+    <string name="npu_manual">Уже включено вручную…</string>
 </resources>

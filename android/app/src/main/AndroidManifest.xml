@@ -6,8 +6,9 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <!-- Internet: the launcher's driver download (DriverFetch), on the user's tap, and the release app's update check (Updater) -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- The in-app updater installs a newer release's APK through PackageInstaller (Updater); Android asks the player to allow it and to confirm each install -->
+    <!-- The in-app updater installs a newer release's APK through PackageInstaller (Updater); the optional NPU helper uses the same Android approval flow -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="dev.asterwake.support.CONNECT" />
     <!-- The player's apps, to list them for the Thor's lower screen (LowerApps) -->
     <queries>
         <intent>
@@ -21,6 +22,14 @@
         </intent>
     </queries>
     <uses-feature android:name="android.hardware.vulkan.version" android:version="0x402000" android:required="false" />
+    <queries>
+        <package android:name="dev.asterwake.support" />
+        <package android:name="io.github.daniel_h_0.thornpukit" />
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LEANBACK_LAUNCHER" /></intent>
+        <intent><action android:name="dev.asterwake.action.REQUEST_NPU" /></intent>
+        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="asterwake-npu" android:host="activate" /></intent>
+    </queries>
     <!-- allowNativeHeapPointerTagging off: the host hands malloc'd blocks to guest code, which must see untagged pointers (also turned off in nxhost_main) -->
     <!-- hasFragileUserData: the app's storage holds the saves and the packs (AppStorage); uninstalling asks whether to keep it -->
     <!-- NxApp: every process opens a .nup picked in place (PickedNup) -->
@@ -39,6 +48,13 @@
         android:localeConfig="@xml/locales_config"
         android:dataExtractionRules="@xml/backup_rules"
         android:hasFragileUserData="true">
+        <!-- FSR 4.1 Lite on the NPU: Qualcomm's FastRPC library (a vendor public library) that the QNN stub loads; an app of Android 12+ sees it only when it says so -->
+        <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+        <activity
+            android:name=".NpuSetup"
+            android:exported="false"
+            android:theme="@style/Theme.Banana.Setup"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
         <activity
             android:name=".MainActivity"
             android:theme="@style/Theme.Banana"
@@ -95,7 +111,7 @@
             android:autoRemoveFromRecents="true"
             android:process=":game"
             android:screenOrientation="sensorLandscape"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
+            android:theme="@style/Theme.Asterwake.Game"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density" />
         <activity
             android:name=".ThorLowerScreen"

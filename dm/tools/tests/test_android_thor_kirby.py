@@ -25,7 +25,7 @@ class Context {
 }
 class R { static class string { static final int thor_driver_default = 1, thor_driver_oq = 2; } }
 class Tx { static String s(int id) { return "label" + id; } }
-class BuildConfig { static boolean NX_THOR_DRIVER = true, NX_THOR_DRIVER_OQ = true, NX_THOR_DRIVER_R3 = true; static int VERSION_CODE = 391; }
+class BuildConfig { static boolean NX_FSR4 = false, NX_THOR_DRIVER = true, NX_THOR_DRIVER_OQ = true, NX_THOR_DRIVER_R3 = true; static int VERSION_CODE = 391; }
 class DriverZip { static void deleteTree(File f) { File[] l = f.listFiles(); if (l != null) for (File x : l) deleteTree(x); f.delete(); } }
 class Prefs extends java.util.HashMap<String,Object> {
     static Prefs in = new Prefs();
@@ -58,6 +58,7 @@ class Recommend {
 class Fixture {
     static final int MODE_BILINEAR = 1;
     static final String[] MODES = new String[5];
+    static final int[] NDSR = {3, 1, 2, 0, 4, 5};
     static int mode(Context c) { return Prefs.of(c).getInt("ndsr_choice2",4); }
 ''' + mode + '''
     static void check(boolean b) { if (!b) throw new AssertionError(); }

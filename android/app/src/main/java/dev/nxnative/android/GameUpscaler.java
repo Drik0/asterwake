@@ -24,26 +24,26 @@ final class GameUpscaler {
     /** The choices in the order shown, and each one's DM_VK_NDSR value (3 nearest-neighbour blit, 1 bilinear blit, 2 FSR 1, 0 the game's network, 4 Qualcomm's SGSR 1).
      *  New choices go at the end: the stored choice is an index into this list */
     static final String[] MODES = {"Nearest neighbor (fastest, blocky)", "Bilinear (fastest, softest)", "FSR 1 (sharp, fast; too bright on Qualcomm's driver in some games)", "Native (sharpest, slowest)", "SGSR 1 (sharp, fast, one pass)"};
-    static final int[] NDSR = {3, 1, 2, 0, 4};
+    static final int[] NDSR = {3, 1, 2, 0, 4, 5};   // 5: AMD FSR 4.1.2 Lite INT8 on the Hexagon NPU (the GPU until its graph is compiled)
     static final int MODE_DEFAULT = 4;   // SGSR 1 (FSR 1 is too bright on Qualcomm's driver in Ocarina of Time: open, docs/reference/shaders.md)
-    static final int MODE_FSR = 2;
+    static final int MODE_FSR = 2, MODE_FSR4 = 5;
     /** RCAS sharpness in stops (0 the strongest, each stop halves it); below 0: no RCAS */
     static final float[] SHARPS = {-1f, 1f, 0.5f, 0.25f, 0f};
     static final String[] SHARP_NAMES = {"Off", "Softer", "Soft", "Default", "Max"};
 
     /** The choice's index in MODES (stored as ndsr_choice2: the earlier key's indices meant another order): the main screen's default, then each game's own */
-    static int mode(Context c) { int m = Prefs.of(c).getInt("ndsr_choice2", MODE_DEFAULT); return m >= 0 && m < MODES.length ? m : MODE_DEFAULT; }
+    static int mode(Context c) { int m = Prefs.of(c).getInt("ndsr_choice2", MODE_DEFAULT); return m >= 0 && m < (BuildConfig.NX_FSR4 ? NDSR.length : MODES.length) ? m : MODE_DEFAULT; }
     static void modeDefault(Context c, int m) { Prefs.of(c).edit().putInt("ndsr_choice2", m).commit(); }
     static boolean ownMode(Context c, String titleId) { return Prefs.of(c).contains(Prefs.gameKey("ndsr_choice2", titleId)); }
     /** The game's own choice, else the recommended one (Prefs.recommended), else the main screen's */
     static int mode(Context c, String titleId) {
         int r = Prefs.dlssGame(titleId) ? -1 : Recommend.index(Recommend.UPSCALERS, Prefs.rec(c, titleId, Recommend.UPSCALER)), d = r >= 0 ? r : mode(c);
         int m = Prefs.of(c).getInt(Prefs.gameKey("ndsr_choice2", titleId), d);
-        return m >= 0 && m < MODES.length ? m : d;
+        return m >= 0 && m < (BuildConfig.NX_FSR4 ? NDSR.length : MODES.length) ? m : d;
     }
     static void mode(Context c, String titleId, Integer m) {
         if (m == null) Prefs.of(c).edit().remove(Prefs.gameKey("ndsr_choice2", titleId)).commit(); else Prefs.of(c).edit().putInt(Prefs.gameKey("ndsr_choice2", titleId), m).commit();
-        push(c, titleId);
+        if (!liteNextStart(c) || !NpuSettings.upscale(c, titleId)) push(c, titleId);
     }
     static float sharp(Context c) { return Prefs.of(c).getFloat("ndsr_sharp", 0.25f); }   // AMD's default
     static void sharpDefault(Context c, float s) { Prefs.of(c).edit().putFloat("ndsr_sharp", s).commit(); }
@@ -80,42 +80,64 @@ final class GameUpscaler {
     }
     static void dlssMode(Context c, String titleId, Integer v) {
         if (v == null) Prefs.of(c).edit().remove(Prefs.gameKey("dlss_mode", titleId)).commit(); else Prefs.of(c).edit().putInt(Prefs.gameKey("dlss_mode", titleId), v).commit();
-        push(c, titleId);
+        if (!liteNextStart(c) || !NpuSettings.upscale(c, titleId)) push(c, titleId);
     }
 
-    // A game on the DLSS stand-in: Screen scaling, the present's scaling of the window to the screen (DlssTune.SCREEN_NAMES, DM_VK_PRESENT_SCALE), stored per game only;
+    // Screen scaling, the present's scaling of the window to the screen (DlssTune.SCREEN_NAMES, DM_VK_PRESENT_SCALE), stored per game only;
     // unset, it follows the stored Upscaler choice (DlssTune.screenOf: SGSR 1 for the default SGSR 1, else as before, with no line of its own)
     static boolean ownScreen(Context c, String titleId) { return Prefs.of(c).contains(Prefs.gameKey("screen_scale", titleId)); }
     static Integer storedScreen(Context c, String titleId) { return ownScreen(c, titleId) ? Prefs.of(c).getInt(Prefs.gameKey("screen_scale", titleId), -1) : null; }
-    static int screen(Context c, String titleId) { return DlssTune.screen(storedScreen(c, titleId), mode(c, titleId)); }
+    private static int activeMode;
+    private static int liveMode(Context c, String id) {
+        int requested = mode(c, id);
+        return c instanceof GameActivity && requested == MODE_FSR4 && liteNextStart(c) ? activeMode : requested;
+    }
+    static int screen(Context c, String titleId) { return DlssTune.screen(storedScreen(c, titleId), liveMode(c, titleId)); }
     /** The row's value with the game's own choice removed: what Default means (the stored Upscaler choice's counterpart) */
-    static int screenDefault(Context c, String titleId) { return DlssTune.screenOf(mode(c, titleId)); }
+    static int screenDefault(Context c, String titleId) { return DlssTune.screenOf(liveMode(c, titleId)); }
     static void screen(Context c, String titleId, Integer v) {
         if (v == null) Prefs.of(c).edit().remove(Prefs.gameKey("screen_scale", titleId)).commit(); else Prefs.of(c).edit().putInt(Prefs.gameKey("screen_scale", titleId), v).commit();
         push(c, titleId);
     }
 
-    /**
-     * The host's switches for a run (env.txt lines come after these and win). One choice for every scaling step: the game's internal upscaler (DM_VK_NDSR) and the
-     * present's scaling of the window to the screen (only when the window is smaller, e.g. a 1280x720 window on a 1920x1080 screen): DM_VK_PRESENT_SCALE, the same method
-     * (DlssTune.presentScaleLine: nearest, bilinear, FSR 1 with the same sharpness, SGSR 1; Native has no counterpart there: bilinear). DM_VK_FSR and DM_VK_PRESENT_NEAREST
-     * follow it for a host without DM_VK_PRESENT_SCALE (FSR's RCAS pass also places and turns the picture, so "Off" is RCAS at strength 0: no sharpening)
-     */
+    /** Launch and live control use the same two stages. Without a screen override the original choice drives both. */
     static List<String> lines(Context c, String titleId) {
         int m = mode(c, titleId); float s = sharp(c, titleId);
-        if (Prefs.dlssGame(titleId)) return DlssTune.lines(dlssMode(c, titleId), clarity(c, titleId), dlssSharp(c, titleId), m, s, storedScreen(c, titleId));   // the stand-in's row; the present: Screen scaling, else the stored choice
-        return java.util.Arrays.asList("DM_VK_NDSR=" + NDSR[m], "DM_VK_NDSR_SHARP=" + s, "DM_VK_FSR=" + (m == MODE_FSR ? 1 : 0), "DM_VK_FSR_SHARP=" + s,
-                                       "DM_VK_PRESENT_NEAREST=" + (NDSR[m] == 3 ? 1 : 0), DlssTune.presentScaleLine(m));
+        if (Prefs.dlssGame(titleId)) return DlssTune.lines(dlssMode(c, titleId), clarity(c, titleId), dlssSharp(c, titleId), m, s, storedScreen(c, titleId));
+        List<String> lines = new java.util.ArrayList<>();
+        lines.add("DM_VK_NDSR=" + NDSR[m]);
+        lines.add("DM_VK_NDSR_SHARP=" + s);
+        lines.addAll(DlssTune.screenLines(DlssTune.screen(storedScreen(c, titleId), m), s));
+        return lines;
     }
-    static void env(Context c, String titleId, List<String> env) { env.addAll(lines(c, titleId)); }
+    static void env(Context c, String titleId, List<String> env) {
+        activeMode = mode(c, titleId);
+        env.addAll(lines(c, titleId));
+    }
+
+    private static boolean liteNextStart(Context c) {
+        return !(c instanceof GameActivity) || !((GameActivity) c).liteReady();
+    }
+
+    private static String modeLabel(Context c, String name, boolean lite) {
+        return lite && liteNextStart(c) ? name + " · " + Tx.s(R.string.game_next_start) : name;
+    }
 
     private static void push(Context c, String titleId) {
+        boolean deferred = liteNextStart(c) && NpuSettings.upscale(c, titleId);
+        if (deferred && !(c instanceof GameActivity)) return;
         File ext = c.getExternalFilesDir(null);   // GameActivity's DM_CTL: <app files>/ctl.txt (only the running game reads it)
         if (ext == null) return;
         try (FileWriter w = new FileWriter(new File(ext, "ctl.txt"), true)) {
-            List<String> ls = Prefs.dlssGame(titleId) ? DlssTune.ctlLines(dlssMode(c, titleId), clarity(c, titleId), dlssSharp(c, titleId), mode(c, titleId), sharp(c, titleId), storedScreen(c, titleId)) : lines(c, titleId);
+            // A launch without Lite has no usable processor configuration. Never feed mode 5
+            // to its one-shot initializer. Independent screen scaling still works.
+            List<String> ls;
+            if (deferred)
+                ls = DlssTune.screenLines(screen(c, titleId), sharp(c, titleId));
+            else ls = Prefs.dlssGame(titleId) ? DlssTune.ctlLines(dlssMode(c, titleId), clarity(c, titleId), dlssSharp(c, titleId), mode(c, titleId), sharp(c, titleId), storedScreen(c, titleId)) : lines(c, titleId);
             StringBuilder b = new StringBuilder(); for (String l : ls) b.append("env ").append(l).append('\n');
             w.write(b.toString());
+            if (!deferred) activeMode = mode(c, titleId);
         } catch (IOException e) { Native.note("[RED] game upscaler: the setting could not be sent to the game (" + e.getMessage() + "); it applies at the next start"); }
     }
 
@@ -130,48 +152,48 @@ final class GameUpscaler {
         return st != 0 || Prefs.of(c).getBoolean(k, false);
     }
 
-    /** The in-game panel's rows: the upscaler, and FSR's sharpness while FSR 1 is the choice; each applied at once (the same per-game choice as Game settings › Upscaler). A game on the DLSS stand-in gets dlssRows instead */
-    static void rows(Context c, String titleId, LinearLayout box) {
+    /** The in-game panel's rows: the upscaler, and FSR's sharpness while FSR 1 is the choice; applied live when prepared (the same per-game choice as Game settings › Upscaler). A game on the DLSS stand-in gets dlssRows instead */
+    static void rows(Context c, String titleId, LinearLayout box, java.util.function.IntConsumer refresh) {
         if (Prefs.dlssGame(titleId)) { dlssRows(c, titleId, box); return; }
         TextView head = new TextView(c);
         head.setText(Tx.s(R.string.common_upscaler));
         head.setPadding(0, 24, 0, 0);
         box.addView(head);
         RadioGroup g = new RadioGroup(c);
-        for (int i = 0; i < MODES.length; i++) { RadioButton b = new RadioButton(c); b.setText(MODES[i]); b.setId(3100 + i); g.addView(b); if (i == mode(c, titleId)) b.setChecked(true); }
+        for (int i = 0; i < (BuildConfig.NX_FSR4 ? NDSR.length : MODES.length); i++) { RadioButton b = new RadioButton(c); b.setText(modeLabel(c, Tx.arr(R.array.arr_upscaler_modes)[i], i == MODE_FSR4)); b.setId(3100 + i); g.addView(b); if (i == mode(c, titleId)) b.setChecked(true); }
         box.addView(g);
-        TextView l = new TextView(c); l.setText(Tx.s(R.string.common_fsr_sharpness)); box.addView(l);
-        RadioGroup s = new RadioGroup(c);
-        s.setOrientation(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < SHARPS.length; i++) { RadioButton b = new RadioButton(c); b.setText(Tx.arr(R.array.arr_fsr_sharp)[i]); b.setId(3200 + i); s.addView(b); if (SHARPS[i] == sharp(c, titleId)) b.setChecked(true); }
-        s.setOnCheckedChangeListener((gr, id) -> sharp(c, titleId, SHARPS[id - 3200]));
-        box.addView(s);
-        Runnable shown = () -> { int v = mode(c, titleId) == MODE_FSR ? android.view.View.VISIBLE : android.view.View.GONE; l.setVisibility(v); s.setVisibility(v); };
-        shown.run();
-        g.setOnCheckedChangeListener((gr, id) -> { mode(c, titleId, id - 3100); shown.run(); });
+        g.setOnCheckedChangeListener((gr, id) -> { mode(c, titleId, id - 3100); refresh.accept(id); });
     }
 
-    /**
-     * A game on the DLSS stand-in: the in-game panel's Screen scaling (its Display tab), with Screen sharpness (ndsr_sharp: RCAS of the present's FSR 1) while FSR 1 is the
-     * choice. Each applied at once; the same per-game setting as Game settings › Screen scaling
-     */
-    static void screenRows(Context c, String titleId, LinearLayout box) {
+    /** Offer the final window scaler independently, including a way to resume following the original choice. */
+    static void screenRows(Context c, String titleId, LinearLayout box, boolean gameScaler) {
         TextView head = new TextView(c);
         head.setText(Tx.s(R.string.common_screen_scaling));
         head.setPadding(0, 24, 0, 0);
         box.addView(head);
         RadioGroup g = new RadioGroup(c);
-        for (int i = 0; i < DlssTune.SCREEN_NAMES.length; i++) { RadioButton b = new RadioButton(c); b.setText(Tx.arr(R.array.arr_screen_scale)[i]); b.setId(3400 + i); g.addView(b); if (i == screen(c, titleId)) b.setChecked(true); }
+        String[] names = Tx.arr(R.array.arr_screen_scale);
+        for (int i = -1; i < DlssTune.SCREEN_NAMES.length; i++) {
+            RadioButton b = new RadioButton(c);
+            b.setText(i < 0 ? Tx.s(R.string.game_default_value, names[screenDefault(c, titleId)]) : names[i]);
+            b.setId(3400 + i);
+            g.addView(b);
+        }
+        Integer choice = storedScreen(c, titleId);
+        g.check(DlssTune.screenValid(choice) ? 3400 + choice : 3399);
         box.addView(g);
-        TextView l = new TextView(c); l.setText(Tx.s(R.string.common_screen_sharpness)); box.addView(l);
+        boolean gameFsr = gameScaler && !Prefs.dlssGame(titleId) && liveMode(c, titleId) == MODE_FSR;
+        TextView l = new TextView(c);
+        l.setText(Tx.s(gameFsr ? R.string.common_fsr_sharpness : R.string.common_screen_sharpness));
+        box.addView(l);
         RadioGroup s = new RadioGroup(c);
         s.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < SHARPS.length; i++) { RadioButton b = new RadioButton(c); b.setText(Tx.arr(R.array.arr_fsr_sharp)[i]); b.setId(3500 + i); s.addView(b); if (SHARPS[i] == sharp(c, titleId)) b.setChecked(true); }
         s.setOnCheckedChangeListener((gr, id) -> sharp(c, titleId, SHARPS[id - 3500]));
         box.addView(s);
-        Runnable shown = () -> { int v = DlssTune.showsScreenSharp(screen(c, titleId)) ? android.view.View.VISIBLE : android.view.View.GONE; l.setVisibility(v); s.setVisibility(v); };
+        Runnable shown = () -> { int v = gameFsr || DlssTune.showsScreenSharp(screen(c, titleId)) ? android.view.View.VISIBLE : android.view.View.GONE; l.setVisibility(v); s.setVisibility(v); };
         shown.run();
-        g.setOnCheckedChangeListener((gr, id) -> { screen(c, titleId, id - 3400); shown.run(); });
+        g.setOnCheckedChangeListener((gr, id) -> { screen(c, titleId, id == 3399 ? null : id - 3400); shown.run(); });
     }
 
     /** A game on the DLSS stand-in: "Upscaler" (the stand-in's mode) with Motion clarity and Temporal sharpness under GSR 2, the sharpness alone ("FSR sharpness") under FSR 1. Each applied at once */
@@ -181,7 +203,7 @@ final class GameUpscaler {
         head.setPadding(0, 24, 0, 0);
         box.addView(head);
         RadioGroup g = new RadioGroup(c);
-        for (int i = 0; i < Tx.arr(R.array.arr_dlss_modes).length; i++) { RadioButton b = new RadioButton(c); b.setText(Tx.arr(R.array.arr_dlss_modes)[i]); b.setId(3300 + i); g.addView(b); if (i == dlssMode(c, titleId)) b.setChecked(true); }
+        for (int i = 0; i < Tx.arr(R.array.arr_dlss_modes).length; i++) { RadioButton b = new RadioButton(c); b.setText(modeLabel(c, Tx.arr(R.array.arr_dlss_modes)[i], i == DlssTune.MODE_FSR4)); b.setId(3300 + i); g.addView(b); if (i == dlssMode(c, titleId)) b.setChecked(true); }
         box.addView(g);
         TextView clHead = new TextView(c); box.addView(clHead);
         android.view.View cl = StepSlider.view(c, Tx.s(R.string.game_motion_clarity), DlssTune.clarityNames(), clarity(c, titleId), GameSettings.CLARITY_LEFT, GameSettings.CLARITY_RIGHT,

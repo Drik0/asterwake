@@ -194,13 +194,22 @@
     </string-array>
     <string name="lower_screen_waiting">Đang chờ khung hình…</string>
     <string name="lower_screen_stale">Không có dữ liệu khung hình</string>
-    <string name="lower_screen_rates">Trò chơi %1$.1f fps · Hiển thị %2$.1f fps</string>
-    <string name="lower_screen_times">Khung hình %1$s · GPU %2$s</string>
+    <string name="lower_screen_game_fps">FPS trò chơi</string>
+    <string name="lower_screen_presented">Hiển thị</string>
+    <string name="lower_screen_fps">%1$s fps</string>
+    <string name="lower_screen_frame">Thời gian khung</string>
+    <string name="lower_screen_gpu">Thời gian GPU</string>
+    <string name="lower_screen_history">60 giây qua</string>
+    <string name="lower_screen_cpu">CPU trò chơi</string>
+    <string name="lower_screen_cap">Giới hạn CPU</string>
+    <string name="lower_screen_soc">SoC</string>
+    <string name="lower_screen_fg_on">Bật FG</string>
+    <string name="lower_screen_fg_off">Tắt FG</string>
+    <string name="lower_screen_fg_idle">FG chờ</string>
+    <string name="lower_screen_fg_unavailable">FG —</string>
     <string name="lower_screen_ms">%1$.1f ms</string>
     <string name="lower_screen_graph">Thời gian khung hình · 60 giây qua · Đường mốc 33 ms</string>
-    <string name="lower_screen_device">SoC %1$s · CPU trò chơi %2$s · Pin %3$s</string>
     <string name="lower_screen_celsius">%1$d °C</string>
-    <string name="lower_screen_cpu_cap">Giới hạn xung nhịp CPU %1$s</string>
     <string name="lower_screen_driver">Trình điều khiển GPU %1$s</string>
     <string name="lower_screen_unknown">—</string>
     <string name="lower_screen_hold">Nhấn giữ để mở ứng dụng</string>
@@ -307,7 +316,7 @@
     <string name="game_cover_could_not_be_read">Không đọc được ảnh này.</string>
     <string name="game_gpu_driver_takes_effect_at">Trình điều khiển GPU (có hiệu lực từ lần khởi động trò chơi tiếp theo)</string>
     <string name="game_gpu_timing">Đo thời gian GPU</string>
-    <string name="game_hidden_layers_off">Tắt các lớp bị che</string>
+    <string name="game_hidden_layers_off">Bỏ qua lớp bị che</string>
     <string name="game_hide_advanced">Ẩn mục Nâng cao</string>
     <string name="game_hold_60_fps">Giữ 60 fps</string>
     <string name="game_hold_60_fps_never_drop">Giữ 60 fps: không chuyển xuống 30, không giữ lại khung hình</string>
@@ -432,7 +441,7 @@
     <string name="game_window">Cửa sổ</string>
     <string name="game_with_the_device_save">, gồm cả dữ liệu lưu trên thiết bị</string>
     <string name="game_xbox_button_labels">Nhãn nút Xbox</string>
-    <string name="game_your_own_values_stay_change">Giá trị của bạn được giữ nguyên. Bạn có thể thay đổi bất kỳ cài đặt nào bên dưới.</string>
+    <string name="game_custom_summary">Thay đổi chỉ áp dụng cho trò chơi này.</string>
     <string name="prepare_build_shaders">Tạo shader</string>
     <string name="prepare_copy_and_use">Sao chép và dùng</string>
     <string name="prepare_copy_the_save">Sao chép dữ liệu lưu?</string>
@@ -798,6 +807,7 @@
         <item>FSR 1 (nét, nhanh, quá sáng trong một số trò chơi với trình điều khiển Qualcomm)</item>
         <item>Gốc (nét nhất, chậm nhất)</item>
         <item>SGSR 1 (nét, nhanh, một lượt)</item>
+        <item>FSR 4.1 Lite</item>
     </string-array>
     <string-array name="arr_fsr_sharp">
         <item>Tắt</item>
@@ -811,6 +821,7 @@
         <item>FSR 1 (nét, nhanh)</item>
         <item>Song tuyến tính (nhanh nhất, mờ nhất)</item>
         <item>FSR 3.1 (nét, ổn định)</item>
+        <item>FSR 4.1 Lite</item>
     </string-array>
     <string-array name="arr_screen_scale">
         <item>Lân cận gần nhất</item>
@@ -843,7 +854,7 @@
     <string name="err_not_copied">Chưa sao chép: %1$s. Không giữ lại phần nào của bản sao.</string>
     <string name="game_show_overlay">Hiện lớp phủ trên trò chơi</string>
     <string name="game_default_value">Mặc định (%1$s)</string>
-    <string name="game_recommended_puts_them_back">Chọn Đề xuất để khôi phục các giá trị đó.</string>
+    <string name="game_recommended_summary">Cài đặt phù hợp với trò chơi và thiết bị này.</string>
     <string name="prepare_old_pack_folder_kept">Thư mục gói đã chọn trước đó (%1$s) được giữ nguyên. Trò chơi hiện dùng thư mục này.</string>
     <string name="game_environment_lines">Dòng biến môi trường %1$s</string>
     <plurals name="game_n_lines">
@@ -1497,8 +1508,8 @@
     <string name="game_fp16_on_turnip_faster">Dùng độ chính xác một nửa 16 bit trên Turnip để tính toán shader nhanh hơn và giảm nhiệt</string>
     <string name="game_fp16_default_precision">Độ chính xác mặc định</string>
     <string name="thor_preparing_driver">Đang chuẩn bị trình điều khiển đồ họa…</string>
-    <string name="thor_quiet_screen">Hạn chế hiển thị ở màn hình dưới</string>
-    <string name="thor_quiet_detail">Giảm nội dung hiển thị trên màn hình dưới khi trò chơi đang mở.</string>
+    <string name="thor_quiet_screen">Dùng màn hình dưới</string>
+    <string name="thor_quiet_detail">Hiển thị số liệu, ảnh bìa hoặc màn hình đen theo cài đặt.</string>
     <string name="thor_lower_screen_default">Hiện ứng dụng thường dùng trên màn hình dưới.</string>
     <string name="building_pipelines">Đang tạo pipeline · %1$s</string>
     <string name="building_libraries">Đang tạo thư viện shader · %1$s</string>
@@ -1634,4 +1645,46 @@
     <string name="companion_trust">Gói này chứa mã gốc chạy với quyền truy cập tệp của ứng dụng. Chỉ cài đặt nếu bạn tin tưởng nguồn cung cấp.</string>
     <string name="companion_newer">Tiện ích đồng hành này cần phiên bản ứng dụng mới hơn.</string>
     <string name="companion_invalid">Không cài được tiện ích đồng hành này. Hãy kiểm tra gói và dung lượng trống.</string>
+    <string name="npu_gpu">GPU</string>
+    <string name="npu_fsr">FSR 4.1 Lite</string>
+    <string name="game_fg_unavailable">Không có FG</string>
+    <string name="npu_motion">Ước tính chuyển động LSFG</string>
+    <string name="npu_dsp">Hexagon DSP</string>
+    <string name="npu_kit">Ứng dụng hỗ trợ</string>
+    <string name="npu_auto">NPU · Tự động</string>
+    <string name="npu_burst">NPU · Tăng tốc ngắn hạn</string>
+    <string name="npu_motion_note">Thử nghiệm. Cần chế độ Hiệu suất và tệp Lossless.dll của bạn. Khung hình bổ sung có thể giúp chuyển động mượt hơn nhưng làm chậm trò chơi.</string>
+    <string name="npu_kit_note">Mở ứng dụng đã chọn một lần sau mỗi lần khởi động thiết bị, áp dụng cho mọi trò chơi. Ứng dụng có thể yêu cầu xác nhận.</string>
+    <string name="npu_first">Trước trò chơi đầu tiên</string>
+    <string name="npu_refused">Khi phiên DSP bị từ chối</string>
+    <string name="npu_kit_auto">Mở Thor NPU Kit đã xác minh khi cần. Sau khi khởi động lại, hãy xác nhận việc kích hoạt trong Kit.</string>
+    <string name="npu_missing">Asterwake không thể xác minh bản %1$s này. Hãy tải bản chính thức 0.10.0 trở lên từ GitHub.</string>
+    <string name="npu_confirm">Android ẩn trạng thái DSP. Chỉ xác nhận nếu thiết bị đã hiển thị “NPU on” kể từ lần khởi động lại gần nhất. Chọn sai có thể khiến thiết bị khởi động lại.</string>
+    <string name="npu_stopped">DSP đã dừng.</string>
+    <string name="npu_local">Chỉ dùng tính năng tích hợp</string>
+    <string name="npu_other">Ứng dụng khác…</string>
+    <string name="npu_trusted">Chọn ứng dụng hỗ trợ NPU đáng tin cậy</string>
+    <string name="npu_get">Tải Kit</string>
+    <string name="npu_open">Mở Kit</string>
+    <string name="npu_absent">Cần thiết lập NPU\n\nĐể dùng NPU trên thiết bị này, hãy cài %1$s 0.10.0 trở lên từ GitHub. Ứng dụng này không bắt buộc.</string>
+    <string name="npu_switch">Đã cài đặt %1$s. Hãy chạy kiểm tra rồi chọn “Switch on”. Chỉ xác nhận trong Asterwake sau khi Kit hiển thị “NPU on”.</string>
+    <string name="npu_warning">Hãy lưu trò chơi trước. Bật NPU có thể khiến thiết bị khởi động lại.</string>
+    <string name="npu_graphics">Đã tải thư viện DSP của Qualcomm. Trò chơi vẫn cần xác minh quyền truy cập.</string>
+    <string name="npu_picture_check">Chọn một tính năng trong %1$s. Khi tạo khung hình, hãy kiểm tra cách xử lý chuyển động trong bảng điều khiển trong trò chơi.</string>
+    <string name="npu_enable">Dùng NPU cho trò chơi này</string>
+    <string name="npu_enable_note">Khi khởi chạy, Asterwake yêu cầu quyền truy cập NPU cho các tác vụ được hỗ trợ. Khi tắt, các cài đặt vẫn được giữ lại.</string>
+    <string name="npu_test">Thiết lập và kiểm tra NPU</string>
+    <string name="npu_builtin">Asterwake trực tiếp sử dụng các bộ tăng tốc hiện có. Kiểm tra khả năng hỗ trợ hoặc chọn ứng dụng hỗ trợ cho mọi trò chơi.</string>
+    <string name="npu_result">%1$d trong số %2$d trình điều khiển NNAPI vượt qua bài kiểm tra phép cộng</string>
+    <string name="npu_test_failed">Asterwake không thể kiểm tra trình điều khiển bộ tăng tốc của Android.</string>
+    <string name="npu_no_driver">Không tìm thấy trình điều khiển NNAPI chuyên dụng. Các môi trường thực thi khác vẫn có thể hoạt động.</string>
+    <string name="npu_test_guard">Android không thể xác nhận NPU đang bật. Đã tạm dừng kiểm tra. Chọn ứng dụng hỗ trợ tương thích hoặc tiếp tục chơi bằng CPU và GPU.</string>
+    <string name="npu_included">Asterwake tích hợp %1$s 0.10.0 dưới dạng ứng dụng riêng. Khi được hỏi, hãy cho phép cài đặt từ Asterwake và xác nhận trên Android. Bạn có thể thu hồi quyền sau đó.</string>
+    <string name="npu_risk">Kit cần quyền root và giảm mức bảo vệ hệ thống. Chỉ tiếp tục nếu Check thành công. Sau khi bật, chạy Self-test và Check QNN.</string>
+    <string name="npu_support_note">Cài đặt hỗ trợ NPU tùy chọn (%1$s) một lần cho mọi trò chơi. Bạn có thể tiếp tục chơi bằng GPU.</string>
+    <string name="npu_support_invalid">Không thể xác minh Asterwake NPU. Bạn có thể tiếp tục chơi bằng GPU.</string>
+    <string name="npu_install_failed">Chưa cài đặt xong. Hãy thử lại hoặc đóng thiết lập.</string>
+    <string name="npu_return">Bật NPU trong ứng dụng hỗ trợ rồi quay lại để kiểm tra quyền truy cập.</string>
+    <string name="npu_open_helper">Mở ứng dụng hỗ trợ</string>
+    <string name="npu_manual">Đã bật thủ công…</string>
 </resources>
