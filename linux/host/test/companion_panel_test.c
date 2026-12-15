@@ -1,7 +1,8 @@
 // companion_panel.c against a panel in memory (NX_COMPANION_PANEL_TEST) and stand-ins of the host's companion functions (dm/host/companion.h): the package is
 // opened with the panel's upright size once the host stops answering "not yet", the runtime is ticked and told at the end that the page is not shown, the page
 // goes on the panel turned by its orientation, a page the runtime clears leaves the panel black and a later page is drawn, and a page of another shape is
-// fitted and centred with black around it. Touches that wait reach the runtime one press or release a tick, at the page's pixels.
+// fitted and centred with black around it. Touches that wait reach the runtime one press or release a tick, at the page's pixels;
+// a long drag keeps its press, its last position and its release, and the tap after it arrives whole; of more taps than can wait, whole taps arrive.
 // Run by dm/tools/tests/test_linux_companion_panel.py: companion_panel_test <png path>
 #include "companion_panel.h"
 #include "companion.h"
@@ -35,7 +36,7 @@ void nxhost_companion_arm(void) {}
 void nxhost_companion_tick(void) { CHECK(g_open_asks >= 3, "the runtime was ticked before the package was loaded"); g_ticks++; }
 void nxhost_companion_present(int shown) { if (!shown) g_present_off++; }
 // the touches the runtime was given, each with the number of ticks made before it
-enum { MAX_TOUCHES = 16 };
+enum { MAX_TOUCHES = 512 };
 static struct { int x, y, down, ticks_before; } g_touches[MAX_TOUCHES];
 static int g_touch_count;
 void nxhost_companion_touch(int finger, int x, int y, int down) {
@@ -135,6 +136,45 @@ static void test_touch(const char *png_path) {
               g_touches[i].ticks_before, want[i].down ? "down" : "up", want[i].x, want[i].y, want[i].ticks_before);
 }
 
+// A drag of 62 positions, its lift and a tap, all waiting when the worker comes to them: the drag's press and its last position reach the runtime, then
+// its release, then the tap's press and the tap's release, each before a tick of its own. (All 65 changes once waited in a queue of 64, where the tap's
+// release took the place of its press.)
+static void test_drag_then_tap(const char *png_path) {
+    enum { DRAG = 62 };
+    for (int i = 0; i < DRAG; i++) companion_panel_on_touch(&(struct dsl_touch_point){true, 0.25f, i / (float)(DRAG - 1)}, NULL);
+    companion_panel_on_touch(&(struct dsl_touch_point){false, 0.25f, 1.0f}, NULL);
+    companion_panel_on_touch(&(struct dsl_touch_point){true, 0.5f, 0.5f}, NULL);
+    companion_panel_on_touch(&(struct dsl_touch_point){false, 0.5f, 0.5f}, NULL);
+    g_touch_count = 0;
+    int shown;
+    stbi_image_free(run_script(PAGE_STAYS, png_path, &shown));
+    const int drag_y = PAGE_H - PAGE_H / 4;   // the device's x 0.25 is the page's y 0.75 on a Right Side Up panel
+    const struct { int x, y, down, ticks_before; } want[] = {{0, drag_y, 1, 0}, {PAGE_W - 1, drag_y, 1, 0}, {PAGE_W - 1, drag_y, 0, 1},
+                                                              {PAGE_W / 2, PAGE_H / 2, 1, 2}, {PAGE_W / 2, PAGE_H / 2, 0, 3}};
+    CHECK(g_touch_count == 5, "a drag and a tap: %d touches given to the runtime, wanted 5", g_touch_count);
+    for (int i = 0; i < 5 && i < g_touch_count; i++)
+        CHECK(g_touches[i].x == want[i].x && g_touches[i].y == want[i].y && g_touches[i].down == want[i].down && g_touches[i].ticks_before == want[i].ticks_before,
+              "a drag and a tap, touch %d: %s at %d,%d after %d ticks, wanted %s at %d,%d after %d", i, g_touches[i].down ? "down" : "up", g_touches[i].x,
+              g_touches[i].y, g_touches[i].ticks_before, want[i].down ? "down" : "up", want[i].x, want[i].y, want[i].ticks_before);
+}
+
+// More taps than can wait: the runtime gets whole taps only, a press and then its release, never a release without its press or two presses in a row
+static void test_too_many_taps(const char *png_path) {
+    enum { TAPS = 200, RUN_TICKS = 2 * TAPS };
+    for (int i = 0; i < TAPS; i++) {
+        companion_panel_on_touch(&(struct dsl_touch_point){true, 0.5f, 0.5f}, NULL);
+        companion_panel_on_touch(&(struct dsl_touch_point){false, 0.5f, 0.5f}, NULL);
+    }
+    g_touch_count = 0;
+    char spec[300]; snprintf(spec, sizeof spec, "%dx%d,270,%s", PANEL_W, PANEL_H, png_path);
+    setenv("NX_COMPANION_PANEL_TEST", spec, 1);
+    g_script = PAGE_STAYS; g_open_asks = g_ticks = g_present_off = g_frames_given = g_polls = g_published = g_fresh = 0;
+    companion_panel_run("package", RUN_TICKS);
+    CHECK(g_touch_count >= 100 && g_touch_count < 2 * TAPS && g_touch_count % 2 == 0, "200 taps waiting: %d touches given to the runtime, wanted an even number from 100 to 398", g_touch_count);
+    for (int i = 0; i < g_touch_count; i++)
+        CHECK(g_touches[i].down == (i % 2 == 0), "200 taps waiting, touch %d is %s", i, g_touches[i].down ? "a press after a press" : "a release after a release");
+}
+
 // A page of another shape: fitted to the picture's width or height, centred, black around it
 static void test_fit(void) {
     int w = 100, h = 100, pw = 300, ph = 200;
@@ -152,7 +192,9 @@ int main(int argc, char **argv) {
     test_fit();
     test_run(argv[1]);
     test_clear(argv[1]);
-    test_touch(argv[1]);
+    test_drag_then_tap(argv[1]);
+    test_too_many_taps(argv[1]);
+    test_touch(argv[1]);   // (last: it leaves the finger down)
     if (failures) { fprintf(stderr, "%d failed\n", failures); return 1; }
     printf("companion_panel: ok\n");
     return 0;

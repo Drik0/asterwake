@@ -30,26 +30,36 @@ static int g_up_w, g_up_h, g_rotation;   // the panel's upright picture and orie
 
 static void sleep_ms(int ms) { struct timespec ts = {ms / 1000, (long)(ms % 1000) * 1000000}; nanosleep(&ts, NULL); }
 
-// The touchscreen's thread hands each change of the finger over; the worker gives them to the runtime before its next tick
-enum { TOUCH_QUEUE = 64 };
-static struct { pthread_mutex_t mu; struct dsl_touch_point q[TOUCH_QUEUE]; int n; } g_touch = {PTHREAD_MUTEX_INITIALIZER};
+// The touchscreen's thread hands each change of the finger over; the worker gives them to the runtime before its ticks. Presses and releases are kept, each
+// one; a held finger's positions between them are not, only the newest: a drag made while a tick takes long is hundreds of positions. A touch then waits
+// as at most three changes (its press, its newest position, its release), and a press that finds no room for three is left out with the rest of its touch
+enum { TOUCH_QUEUE = 192, TOUCH_CHANGES = 3 };
+struct touch_change { struct dsl_touch_point point; bool press; };
+static struct { pthread_mutex_t mu; struct touch_change q[TOUCH_QUEUE]; int n; bool down, left_out; } g_touch = {PTHREAD_MUTEX_INITIALIZER};
 void companion_panel_on_touch(const struct dsl_touch_point *point, void *data) {
     (void)data;
     pthread_mutex_lock(&g_touch.mu);
-    if (g_touch.n == TOUCH_QUEUE) g_touch.q[TOUCH_QUEUE - 1] = *point;   // a worker that long behind: the newest state replaces the last one waiting
-    else g_touch.q[g_touch.n++] = *point;
+    bool press = point->down && !g_touch.down, move = point->down && !press;
+    g_touch.down = point->down;
+    if (press) g_touch.left_out = g_touch.n > TOUCH_QUEUE - TOUCH_CHANGES;
+    if (g_touch.left_out) {
+        static bool said;
+        if (press && !said) { said = true; LOG("[RED] %d touch changes wait for the runtime: touches are left out until there is room (said once)\n", g_touch.n); }
+    }
+    else if (move && g_touch.n && g_touch.q[g_touch.n - 1].point.down && !g_touch.q[g_touch.n - 1].press) g_touch.q[g_touch.n - 1].point = *point;
+    else g_touch.q[g_touch.n++] = (struct touch_change){*point, press};
     pthread_mutex_unlock(&g_touch.mu);
 }
-// Before a tick the runtime is given either the finger's waiting positions (a press and its moves) or one release, never a release with what came before
-// or after it. The runtime reads the finger once a tick (AuxRouting::GetTouch) and takes a tap from two readings, the finger down and then gone: a press
-// given with its release, or a release with the next press, is one reading, and that tap is not counted. Changes wait here while a tick takes long (a
-// package's scan of the game's memory inside the tick: 8.8 s every 20 s with Metroid Dread's before gameplay), so several taps can be waiting
+// Before a tick the runtime is given either the finger's waiting positions (a press and its newest position) or one release, never a release with what
+// came before or after it. The runtime reads the finger once a tick (AuxRouting::GetTouch) and takes a tap from two readings, the finger down and then gone:
+// a press given with its release, or a release with the next press, is one reading, and that tap is not counted. Changes wait here while a tick takes long
+// (a package's scan of the game's memory inside the tick: 8.8 s every 20 s with Metroid Dread's before gameplay), so several taps can be waiting
 static void touches_to_runtime(void) {
-    struct dsl_touch_point q[TOUCH_QUEUE]; int n = 0;
+    struct dsl_touch_point q[TOUCH_CHANGES]; int n = 0;
     pthread_mutex_lock(&g_touch.mu);
-    if (g_touch.n && !g_touch.q[0].down) q[n++] = g_touch.q[0];
-    else while (n < g_touch.n && g_touch.q[n].down) { q[n] = g_touch.q[n]; n++; }
-    g_touch.n -= n; memmove(g_touch.q, g_touch.q + n, (size_t)g_touch.n * sizeof *q);
+    if (g_touch.n && !g_touch.q[0].point.down) q[n++] = g_touch.q[0].point;
+    else while (n < g_touch.n && n < TOUCH_CHANGES && g_touch.q[n].point.down) { q[n] = g_touch.q[n].point; n++; }
+    g_touch.n -= n; memmove(g_touch.q, g_touch.q + n, (size_t)g_touch.n * sizeof g_touch.q[0]);
     pthread_mutex_unlock(&g_touch.mu);
     for (int i = 0; i < n; i++) {
         float u, v;
