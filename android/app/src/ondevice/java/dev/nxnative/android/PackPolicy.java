@@ -16,6 +16,17 @@ import java.util.Locale;
 final class PackPolicy {
     private PackPolicy() {}
 
+    /** Android 15+ checks the foreground state of the process hosting the dataSync service. A previous failed Resume may have replaced timeout with refused. */
+    static boolean resumeInPack(int sdk, boolean automatic, String state, String reason) {
+        return sdk >= 35 && !automatic && "paused".equals(state) && ("timeout".equals(reason) || "refused".equals(reason));
+    }
+
+    /** A timeout clears the active slot but leaves the last job on Home. Its explicit Resume stays ahead of the waiting jobs. */
+    static boolean queueManual(boolean busy, boolean waiting, String active, String requested, String resuming) {
+        if (busy) return true;
+        return waiting && !requested.equals(active != null ? active : resuming);
+    }
+
     /** PowerManager.THERMAL_STATUS_* (API 29) */
     static final int NONE = 0, LIGHT = 1, MODERATE = 2, SEVERE = 3, CRITICAL = 4, EMERGENCY = 5, SHUTDOWN = 6;
     static final int BATTERY_MIN = 20;

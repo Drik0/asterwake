@@ -216,7 +216,7 @@ class GpuPrepareClient(unittest.TestCase):
         job = (java / 'Job.java').read_text()
         phase = next(line for line in job.splitlines() if 'synchronized boolean gpuPhase()' in line)
         eligibility = job[job.index('    synchronized boolean interruptedGpuPass()'):job.index('    synchronized void startGpuRecheck()')]
-        restart = worker[worker.index('    private int restartMode()'):worker.index('    /** Android 14+', worker.index('    private int restartMode()'))]
+        restart = worker[worker.index('    private int restartMode()'):worker.index('    @Override public void onTimeout(', worker.index('    private int restartMode()'))]
         accept = worker[worker.index('    private boolean acceptGpuRecheck'):worker.index('    private void work()')]
         recheck = worker[worker.index('    private void runGpuRecheck'):worker.index('    /** Only an acknowledged')]
         self.assertIn('if (missing == null) runGpuRecheck(j);\n                return;', worker)

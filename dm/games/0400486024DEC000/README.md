@@ -161,6 +161,8 @@ For a run past the opening, copy the committed save folder to the new run's `DM_
 
 ## Found on this game
 
+- Resolved (2026-12-15). [Prepare stayed paused after the Android background time limit](../../../docs/reference/packing.md#resume-stays-paused-after-the-android-background-time-limit) on a Pixel 9 Pro.
+
 - Resolved in code (2026-12-12). [The FSR 4.1 Lite size check skipped small scenes](../../../docs/reference/rendering.md#fsr-41-lite-skipped-small-scenes-on-android). Confirm the actual scene dimensions and processor on hardware using the [low-resolution comparison](../../../android/NPU.md#comparing-low-resolution-fsr-runs).
 
 - Open (2026-12-12). [Complete memory stalls during area loads](../../../docs/reference/memory.md#complete-memory-stalls-during-area-loads-android) on a 16 GB AYN Thor with about 7.7 GB pinned. Before pacing, about 3.7% of loads ended in a kill. On the 12-load route, even surviving loads reached 340–400 ms of full stalls in the worst second. Both trials with allocation pacing ended in kills despite 17 s of waiting and 16 MiB of staging released. Load-time block compaction awaits device validation.

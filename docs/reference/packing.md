@@ -230,6 +230,13 @@
 
 ## Packing on the phone
 
+### Resume stays paused after the Android background time limit
+
+- **Symptom:** After a long battery pause, tapping **Resume** on a charging phone leaves Prepare at the same checkpoint. The log says `Time limit already exhausted for foreground service type dataSync`.
+- **Cause:** While waiting for power, the worker releases its wake lock but the service keeps using the [six hours of background time per 24 hours that Android 15 and later allow](https://developer.android.com/develop/background-work/services/fgs/timeout). Opening Home brings the launcher to the foreground. Android [checks the foreground history of the service process](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/services/core/java/com/android/server/am/ActiveServices.java#2442), which runs separately in `:pack`.
+- **Fix:** On Android 15 and later, an explicit **Resume** after a timeout or refused start shows a progress dialog in `:pack`. The dialog waits until it is on top, sends the request once and closes when the service responds. The interrupted job keeps its place ahead of waiting jobs. Automatic starts never open the dialog.
+- **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md) on a Pixel 9 Pro running Android 17. After one tap the saved GPU count advanced from 2,300 to 2,500 of 4,125.
+
 ### Prepare is not offered for a game whose supported build is its base game
 
 - **Symptom:** on Android, **Add game** on a dump folder with `base/exefs` and `base/romfs` but no `updates/` (or a `.nup` with a base package only) does not offer Prepare: it asks to "Pick the pack folder", the game card has no Prepare, and ⋯ has no Prepare again. Only a pack made on a Mac works.

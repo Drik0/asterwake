@@ -60,7 +60,7 @@ import java.util.regex.Pattern;
  * <li>One of this app's games runs (Ondevice.gameRunning, looked at every 5 s, so also a game started from elsewhere and one whose process died): the tool is interrupted and
  *     the job waits like the battery pause, reason "play", so the game has the memory; it goes on by itself when the game ends. A sticky restart while a game runs does not
  *     count the ended start toward the step's failure (PackPolicy.killCounts), and a job that waits for a game is restarted like a running one.</li>
- * <li>Android 14+'s 6 hours a day for dataSync services (onTimeout): paused like Pause, reason "timeout"; the launcher's Resume, once the app is open, goes on.</li>
+ * <li>Android 15+'s 6 hours per 24 hours for dataSync services (onTimeout): paused like Pause, reason "timeout"; the launcher's Resume, once the app is open, goes on.</li>
  * </ul>
  * The launcher binds with a Messenger (MSG_REGISTER with replyTo) and gets MSG_STATE messages, data "job" = job.json's text, as the job changes.
  */
@@ -68,6 +68,7 @@ public final class PackService extends Service {
     static final String ACTION_START = "dev.nxnative.android.pack.START", ACTION_PAUSE = "dev.nxnative.android.pack.PAUSE";
     static final String ACTION_RESUME_QUEUE = "dev.nxnative.android.pack.RESUME_QUEUE", ACTION_CANCEL_QUEUED = "dev.nxnative.android.pack.CANCEL_QUEUED";
     static final String EXTRA_AUTOMATIC = "automatic";
+    static final String EXTRA_RESUME_REPLY = "resume_reply";
     static final String ACTION_GPU_RECHECK = "dev.nxnative.android.pack.GPU_RECHECK", EXTRA_RECHECK_REPLY = "recheck_reply";
     /** Go on anyway: the heat pause is lifted (PackPolicy) until the job stops in this service; EXTRA_FROM says who asked */
     static final String ACTION_GO_ON = "dev.nxnative.android.pack.GO_ON";
@@ -169,6 +170,18 @@ public final class PackService extends Service {
     @Override public IBinder onBind(Intent i) { return messenger.getBinder(); }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        try {
+            return handleStart(intent, startId);
+        } finally {
+            // Keep the progress dialog on top through startForeground, including refusal and stale-job paths.
+            if (intent != null && intent.hasExtra(EXTRA_RESUME_REPLY)) {
+                android.os.ResultReceiver reply = intent.getParcelableExtra(EXTRA_RESUME_REPLY, android.os.ResultReceiver.class);
+                if (reply != null) reply.send(0, null);
+            }
+        }
+    }
+
+    private int handleStart(Intent intent, int startId) {
         String action = intent == null ? null : intent.getAction();
         String path = intent == null ? null : intent.getStringExtra(EXTRA_JOB);
         if (ACTION_CANCEL_QUEUED.equals(action)) {
@@ -216,7 +229,8 @@ public final class PackService extends Service {
         boolean manual = ACTION_START.equals(action) && !intent.getBooleanExtra(EXTRA_AUTOMATIC, false);
         String remembered = active(this);
         List<String> waiting = queued(this);
-        if (manual && path != null && (worker != null || !waiting.isEmpty() && !path.equals(remembered))) {
+        File resuming = manual && intent.hasExtra(EXTRA_RESUME_REPLY) && remembered == null ? Job.remembered(this) : null;
+        if (manual && path != null && PackPolicy.queueManual(worker != null, !waiting.isEmpty(), remembered, path, resuming == null ? null : resuming.getPath())) {
             if ((worker == null || !job.file.getPath().equals(path)) && !waiting.contains(path)) {
                 Job queued = readJob(path);
                 if (queued != null) {
@@ -383,7 +397,7 @@ public final class PackService extends Service {
                 ? START_NOT_STICKY : START_STICKY;
     }
 
-    /** Android 14+'s daily dataSync limit (6 h): pause cleanly and stop within the seconds Android gives (else it ends the app) */
+    /** Android 15+'s daily dataSync limit (6 h): pause cleanly and stop within the seconds Android gives (else it ends the app) */
     @Override public void onTimeout(int startId, int fgsType) {
         Job j = job;
         stepLog(j, "pausing: timeout: Android's daily limit for background work (6 h of dataSync) is reached; " + readings());
@@ -404,8 +418,8 @@ public final class PackService extends Service {
         } catch (RuntimeException e) {   // ForegroundServiceStartNotAllowedException, or the type's time limit used up
             Log.w(TAG, "startForeground refused: " + e);
             if (j != null && !"done".equals(j.state())) {
-                stepLog(j, "pausing: refused: Android did not let the job start in the background (" + e.getClass().getSimpleName() + ")");
-                j.state("paused", "refused", null);
+                stepLog(j, "pausing: refused: " + e);
+                j.state("paused", "timeout".equals(j.reason()) ? "timeout" : "refused", null);
                 save(j, true);
             }
             return false;
@@ -1661,9 +1675,11 @@ public final class PackService extends Service {
         } else {
             String why = state.equals("failed") ? j.error() : Job.reasonText(j.reason());
             b.setContentText(j.stepText() + " · " + pct + " %").setStyle(new Notification.BigTextStyle().bigText(j.stepText() + " · " + pct + " %\n" + why)).setOngoing(false);
-            Intent resume = new Intent(this, PackService.class).setAction(ACTION_START).putExtra(EXTRA_JOB, j.file.getPath());
-            b.addAction(new Notification.Action.Builder(null, Tx.s(state.equals("failed") ? R.string.prepare_retry : R.string.prepare_resume),
-                    PendingIntent.getForegroundService(this, 2, resume, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
+            boolean inPack = PackPolicy.resumeInPack(android.os.Build.VERSION.SDK_INT, false, state, j.reason());
+            Intent resume = new Intent(this, inPack ? PrepareResumeActivity.class : PackService.class).setAction(ACTION_START).putExtra(EXTRA_JOB, j.file.getPath());
+            int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
+            PendingIntent action = inPack ? PendingIntent.getActivity(this, 2, resume, flags) : PendingIntent.getForegroundService(this, 2, resume, flags);
+            b.addAction(new Notification.Action.Builder(null, Tx.s(state.equals("failed") ? R.string.prepare_retry : R.string.prepare_resume), action).build());
         }
         return b.build();
     }

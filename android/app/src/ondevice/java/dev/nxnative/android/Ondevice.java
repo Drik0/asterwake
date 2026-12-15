@@ -895,8 +895,12 @@ final class Ondevice {
                             Tx.s(R.string.common_remove), () -> a.startService(new Intent(a, PackService.class)
                                     .setAction(PackService.ACTION_CANCEL_QUEUED).putExtra(PackService.EXTRA_JOB, paths.get(i)))))
                     .setNegativeButton(Tx.s(R.string.common_close), null);
-            if (!alive()) dialog.setPositiveButton(Tx.s(R.string.prepare_resume), (d, w) ->
-                    a.startForegroundService(new Intent(a, PackService.class).setAction(PackService.ACTION_RESUME_QUEUE)));
+            if (!alive()) dialog.setPositiveButton(Tx.s(R.string.prepare_resume), (d, w) -> {
+                // A timed-out service can leave only the queue, with no active job to tell us why it stopped.
+                if (android.os.Build.VERSION.SDK_INT >= 35)
+                    a.startActivity(new Intent(a, PrepareResumeActivity.class).setAction(PackService.ACTION_RESUME_QUEUE));
+                else a.startForegroundService(new Intent(a, PackService.class).setAction(PackService.ACTION_RESUME_QUEUE));
+            });
             dialog.show();
         }
 
@@ -1480,6 +1484,10 @@ final class Ondevice {
             silentGpu = null;
             if (userAsked) { userAsked = false;
                 if (!sheetShowing() && job != null && job.file.equals(j.file)) h.post(() -> sheet(a));
+            }
+            if (PackPolicy.resumeInPack(android.os.Build.VERSION.SDK_INT, automatic, j.state(), j.reason())) {
+                a.startActivity(new Intent(a, PrepareResumeActivity.class).putExtra(PackService.EXTRA_JOB, j.file.getPath()));
+                return;   // resume() rebinds and reads the job when the progress dialog closes
             }
             Intent start = new Intent(a, PackService.class).setAction(PackService.ACTION_START)
                     .putExtra(PackService.EXTRA_JOB, j.file.getPath()).putExtra(PackService.EXTRA_AUTOMATIC, automatic);
