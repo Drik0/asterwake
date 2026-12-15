@@ -112,10 +112,8 @@ void drmlease_present(const uint32_t *pixels, int stride, bool changed) {
 			dsl_rotate_32(pixels, L.up_w, L.up_h, stride * 4, L.test_panel, L.test_w * 4, L.rotation);
 			L.copy_ms += now_ms() - t0, ++L.copies, L.dirty = false;
 		}
-	} else if (!L.lost) {
-		if (!dsl_lease_alive(L.lease)) {
-			lost("lease ended");
-		} else if (L.dirty) {
+	} else if (drmlease_alive()) {
+		if (L.dirty) {
 			double t0 = now_ms();
 			int ret = dsl_panel_present(L.panel, pixels, stride * 4, DSL_FORMAT_XRGB8888);
 			if (ret == 0) {
@@ -135,7 +133,9 @@ void drmlease_present(const uint32_t *pixels, int stride, bool changed) {
 }
 
 bool drmlease_alive(void) {
-	return L.test_panel || !L.lost;
+	if (L.test_panel) return true;
+	if (!L.lost && !dsl_lease_alive(L.lease)) lost("lease ended");
+	return !L.lost;
 }
 
 static void close_test(void) {

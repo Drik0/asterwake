@@ -17,7 +17,7 @@ int drmlease_rotation(void);
 /* The compositor's and the panel's events, then the upright picture (XRGB8888, stride in pixels) onto the panel if it changed since it was last put
  * there (changed: drawn since the last call). Waits for nothing: while the panel still has a flip to show, the picture waits for the next call. */
 void drmlease_present(const uint32_t *pixels, int stride, bool changed);
-/* false once the lease ended or the compositor's connection failed */
+/* The compositor's events, then false once the lease ended or the compositor's connection failed */
 bool drmlease_alive(void);
 void drmlease_close(void);
 

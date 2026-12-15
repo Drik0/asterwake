@@ -75,12 +75,13 @@ void companion_panel_fit(const uint8_t *page, int w, int h, uint32_t *pic, int p
     }
 }
 
-// 1 the package is loaded, 0 the runtime refused it. The host answers 0 until the game has drawn its first frame (nxhost_companion_arm)
+// 1 the package is loaded, 0 the runtime refused it or the panel was lost while waiting. The host answers 0 until the game has drawn its first frame (nxhost_companion_arm)
 static int open_package(const char *package) {
     char data[1100]; const char *d = getenv("NX_COMPANION_DATA"), *save = getenv("DM_SAVE");
     if (!d || !*d) { snprintf(data, sizeof data, "%s/../companion-data", save && *save ? save : "."); d = data; }
     // main's build ID as the pack has it (its first 16 bytes): the host passes its own when given none
     for (;;) {
+        if (!drmlease_alive()) return 0;   // the panel went before the game drew a frame
         int state = nxhost_companion_open(package, d, strtoull(DM_GAME_ID, NULL, 16), "", g_up_w, g_up_h);
         if (state) return state > 0;
         sleep_ms(OPEN_POLL_MS);
@@ -117,7 +118,7 @@ int companion_panel_run(const char *package, int max_ticks) {
     g_rotation = drmlease_rotation();
     uint32_t *pic = calloc((size_t)g_up_w * g_up_h, 4);
     if (!pic || !open_package(package)) {
-        LOG("%s: the second panel is given back\n", pic ? "the companion package was refused" : "no memory for the panel's picture");
+        LOG("%s: the second panel is given back\n", !pic ? "no memory for the panel's picture" : drmlease_alive() ? "the companion package was refused" : "the panel is gone");
         drmlease_close(); free(pic);
         return -1;
     }
