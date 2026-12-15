@@ -34,7 +34,7 @@ without shaders draws nothing for the shaders it lacks).
   against stand-ins for the NDK headers in `linux/shim/include`. Their implementations are in `linux/shim/*.c`:
   - `shim_aaudio.c`: AAudio on SDL3 audio.
   - `shim_window.c`: `ANativeWindow` as a small record of the SDL window.
-  - `shim_sys.c`: `__system_property_get`, `pthread_gettid_np`.
+  - `shim_sys.c`: `__system_property_get`, `pthread_gettid_np`, `mallopt(M_PURGE)` (glibc: `malloc_trim`).
   - `shim_media.c`, `shim_sensor.c`: stubs.
 - `linux/host/front_sdl.c` stands in for the Android launcher: SDL3 window, gamepads, touch, rumble, forwarded to the
   functions of `dm/host/android/input_android.h`. On X11 the Vulkan surface is an xcb one on its own connection (sharing
@@ -45,6 +45,9 @@ without shaders draws nothing for the shaders it lacks).
   why Android packs run unchanged.
 - `-Dmain=nx_host_main`: `dm/host/main.c`'s `main` is called by `nxhost_main`; the real `main` is in `main_linux.c`.
 - Left out: `dm/host/android/jni_android.c`, libadrenotools (custom GPU drivers).
+- Linked as on Android (`android/host/CMakeLists.txt`), as static libraries: the companion runtime (`aw_companion`, C++) and the NX
+  container reader (`nxarchive`, `dm/host/nx_image.cpp`; CMake downloads its pinned nxformat source at configure time). A profile's
+  `shader_edits.bin` is embedded the same way. The shared host for games without a profile (`nxhost_generic`) is not built.
 - Changes to shared files, inside `#ifdef NX_LINUX` (an Android build compiles them out):
   `dm/gfx/vk_android/vka_dev.c` (instance extensions from the front end; display timing off unless asked, below),
   `dm/gfx/vk_android/vka_present.c` (the surface from the front end) and `dm/gfx/vk_android/vka.h`

@@ -40,3 +40,7 @@ pid_t nx_pthread_gettid(pthread_t t) {
     }
     return *(const pid_t *)((const char *)t + off);
 }
+
+// Bionic's M_PURGE gives the allocator's free pages back to the kernel; glibc does that with malloc_trim
+#undef mallopt
+int nx_mallopt(int param, int value) { return param == M_PURGE ? malloc_trim(0) : mallopt(param, value); }

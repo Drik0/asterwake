@@ -8,4 +8,8 @@
 #include <sys/types.h>
 pid_t nx_pthread_gettid(pthread_t t);   // Bionic's pthread_gettid_np (glibc has it from 2.42): linux/shim/shim_sys.c
 #define pthread_gettid_np nx_pthread_gettid
+#include <malloc.h>
+#define M_PURGE (-101)
+int nx_mallopt(int param, int value);   // Bionic's mallopt with M_PURGE (glibc: malloc_trim): linux/shim/shim_sys.c
+#define mallopt nx_mallopt
 #endif
