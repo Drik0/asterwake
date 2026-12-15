@@ -1961,11 +1961,11 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Cause:** a version 11 patch pak lists the files the update removes in its full directory index with the location `INT32_MIN`. Read as an entry offset, one such record discards the whole pak.
 - **Fix:** general (`uepak.py` `Pak`, `pak_libraries`, `ue_legacy_jobs`). Deletion records go into `Pak.deleted`; a later pak's deletion hides the older mounted file, and the patch's other files are read as usual.
 
-### Unreal pak versions 6, 7 and 9
+### Unreal pak versions 5, 6, 7 and 9
 
-- **Symptom:** the split stops with `pak version 6, only 4, 8 and 11 are read` (or 7, or 9).
-- **Cause:** those versions were not read. Version 6 has compact entries (no hash, fixed 64 KiB blocks, an 18-byte header in front of the data); 7 keeps version 4's index; 9 adds a frozen-index flag before the method names and may store its index frozen (a memory image of the index).
-- **Fix:** general (`uepak.py` `footer`, `Pak`, `frozen_index`). Version 6 also gets the inline shaders of Unreal Engine 4.20 games (standalone Oodle records in the cooked packages); compressed members of version 9 paks are decoded before their shader tables are read.
+- **Symptom:** the split stops with `pak version 6, only 4, 8 and 11 are read` (or 5, 7 or 9).
+- **Cause:** those versions were not read. Version 5 keeps the short footer and full index entries of version 4 but measures compression block offsets from the entry instead of the start of the file. Version 6 has compact entries (no hash, fixed 64 KiB blocks, an 18-byte header in front of the data); 7 keeps version 4's index; 9 adds a frozen-index flag before the method names and may store its index frozen (a memory image of the index).
+- **Fix:** general (`uepak.py` `footer`, `Pak`, `frozen_index`). Version 5 checks for shader archives before assuming inline shaders. Version 6 also gets the inline shaders of Unreal Engine 4.20 games (standalone Oodle records in the cooked packages); compressed members of version 9 paks are decoded before their shader tables are read.
 
 ### Prepare decodes Oodle with a native decoder first
 

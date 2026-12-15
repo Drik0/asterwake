@@ -258,7 +258,7 @@ class R:
         if n < 0: return self.raw(-2 * n).decode('utf-16-le')[:-1]
         return self.raw(n)[:-1].decode('utf-8', 'replace') if n else ''
 
-LEGACY = (4, 6, 7, 8, 9)   # legacy pak versions read (the per-file index); 11 has the encoded one. Version 8 (DRAGON BALL Z: KAKAROT, UE 4.2x) keeps version 4's index with the FPakEntry
+LEGACY = (4, 5, 6, 7, 8, 9)   # legacy pak versions read (the per-file index); 11 has the encoded one. Version 8 (DRAGON BALL Z: KAKAROT, UE 4.2x) keeps version 4's index with the FPakEntry
 #   compression method as an index (from 1) into the footer's method names, and version 11's footer: key GUID, encrypted flag, magic 0xcc from the end, five 32-byte names after the SHA-1
 LEGACY_METHODS = {1: 'Zlib', 2: 'Gzip', 3: 'LZ5', 4: 'Custom'}   # compression flags of a legacy pak (3: DRAGON QUEST XI S's engine, see the header)
 DELETED = -0x80000000   # v11 directory location for a path removed by the patch
@@ -292,7 +292,7 @@ def pak_version(f):
 def footer(f):
     """(encrypted index, index offset, index size, compression method names by number from 1, version); ValueError when the index does not lie inside the file"""
     back, ver = magic_back(f)
-    short = ver in (4, 6, 7)
+    short = ver < 8
     if ver not in (*LEGACY, 11): raise ValueError(f'pak version {ver}, only {", ".join(map(str, LEGACY))} and 11 are read')
     if short != (back == 0x2c) or (ver == 9) != (back == 0xcd): raise ValueError(f'a version {ver} pak footer with its magic {back:#x} bytes from the end, where that version has none')
     if short:
@@ -926,7 +926,7 @@ def inline_in_containers(path):
     return any(t.export_bundles() for t in tocs) and not any(t.of_type(IO_SHADER_LIBRARY) for t in tocs)
 
 def inline_shaders(path, key=None, *, hidden=None):
-    """Whether a pak keeps its shaders inline in its cooked packages rather than in shader code archives: versions 4, 7 and 8 default to inline. Versions 6 and 9 also check for
+    """Whether a pak keeps its shaders inline in its cooked packages rather than in shader code archives: versions 4, 7 and 8 default to inline. Versions 5, 6 and 9 also check for
     shared archives, and version 9 needs cooked packages to count as inline. A version 11 pak whose directory index
     names no .ushaderbytecode and either cooked packages (.uexp; OCTOPATH TRAVELER II: bShareMaterialShaderCode off) or the global shader cache with the cooked packages in the containers beside the pak
     (inline_in_containers; Mario & Luigi: Brothership and Yoshi and the Mysterious Book: the same setting with IoStore on). FINAL FANTASY RESONANCE's pak names the global shader cache too, but its
@@ -936,7 +936,7 @@ def inline_shaders(path, key=None, *, hidden=None):
     with open(path, 'rb') as f:
         enc, _, _, _, ver = footer(f)
         if ver in (4, 7, 8): return True
-        if enc and not key: return ver == 6
+        if enc and not key: return ver in (5, 6)
     pak = Pak(path, key)
     with pak.f:
         names = pak.files
@@ -945,7 +945,7 @@ def inline_shaders(path, key=None, *, hidden=None):
                 names = [n for n in names if posixpath.normpath(pak.mount + n) not in hidden]
             hidden.update(posixpath.normpath(pak.mount + n) for n in pak.deleted)
         if any(n.lower().endswith('.ushaderbytecode') for n in names): return False
-        if ver == 6 or any(n.lower().endswith('.uexp') for n in names): return True
+        if ver in (5, 6) or any(n.lower().endswith('.uexp') for n in names): return True
         if ver == 9 or not pak.files: return None
         if any('GlobalShaderCache-' in n for n in names) and inline_in_containers(path): return True
         if len(names) < len(pak.files) and not io_shader_tocs(os.path.dirname(path)): return None

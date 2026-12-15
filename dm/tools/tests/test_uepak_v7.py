@@ -1,4 +1,4 @@
-"""Legacy pak v7 footer and relative compression blocks."""
+"""Legacy pak v4, v5, v7 and v8 footer and relative compression blocks."""
 import hashlib
 from pathlib import Path
 import struct
@@ -18,7 +18,7 @@ def fstr(s):
 
 class PakV7(unittest.TestCase):
     def test_legacy_entries(self):
-        for version in (4, 7, 8):
+        for version in (4, 5, 7, 8):
             for compressed in (False, True):
                 with self.subTest(version=version, compressed=compressed):
                     raw = b'LSLG-test-shader' * 64
@@ -39,10 +39,12 @@ class PakV7(unittest.TestCase):
 
                     entry += struct.pack('<BI', 0, len(raw))
                     body = bytes(off) + entry + data
+                    shared = version == 5 and compressed
+                    member = 'test.ushaderbytecode' if shared else 'test.bin'
                     index = (
                         fstr('../../../') +
                         struct.pack('<i', 1) +
-                        fstr('test.bin') + entry
+                        fstr(member) + entry
                     )
                     footer = struct.pack(
                         '<BIIQQ', 0, uepak.PAK_MAGIC,
@@ -58,8 +60,8 @@ class PakV7(unittest.TestCase):
                         try:
                             self.assertEqual(pak.version, version)
                             self.assertEqual(pak.count, 1)
-                            self.assertEqual(pak.read('test.bin'), raw)
-                            self.assertIs(uepak.inline_shaders(p), True)
+                            self.assertEqual(pak.read(member), raw)
+                            self.assertIs(uepak.inline_shaders(p), not shared)
                         finally:
                             pak.f.close()
 
