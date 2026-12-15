@@ -6,12 +6,16 @@ Back to the [guides](README.md).
 
 ## Which one to use
 
+On supported Adreno 6xx, 7xx and 8xx devices, **Universal v3** is the recommended default across games.
+A game's own driver choice takes priority. Games without a specific driver rule follow your selection in Settings.
+Kirby Air Riders uses its bundled R3 driver when available to keep outdoor lighting correct.
+
 | Game | Driver |
 |---|---|
 | Donkey Kong Bananza (`040074A01BF12000`) | both: about 30 fps on each |
 | Mario Kart World (`0400C3F00006E000`) | not compared yet |
 | Pokémon Pokopia (`0400A3A01EE4C000`) | both: about 60 fps on each |
-| The Legend of Zelda: Ocarina of Time (`0400486024DEC000`, experimental) | **System only** |
+| The Legend of Zelda: Ocarina of Time (`0400486024DEC000`, experimental) | **Universal v3** on supported Adreno devices |
 | Splatoon Raiders (`0400380020056000`, experimental) | a white scene was seen on System: if you see it, try Turnip |
 
 If a game draws wrongly or crashes on one driver, try the other one and say which you used when you report it
@@ -28,8 +32,8 @@ If a game draws wrongly or crashes on one driver, try the other one and say whic
 
 - **For every game:** Settings › **GPU driver** and pick **System (the phone's own driver)** or an installed driver. It
   takes effect at the next game start.
-- **For one game:** the game's ⋯ button › **Game settings** › **GPU driver**: **Default** (the one from Settings),
-  **System**, or an installed driver.
+- For one game, open ⋯ › **Game settings** › **GPU driver**. The first option shows the recommended driver or the
+  default from Settings. You can also choose **System** or an installed driver.
 - To remove drivers, open Settings › **GPU driver** › **Remove…**. Check one or more installed drivers and confirm
   the list. The picker stays open. If you remove the default driver, **System** becomes the default.
   Your original ZIP files stay where they are. Bundled drivers return the next time the app starts.

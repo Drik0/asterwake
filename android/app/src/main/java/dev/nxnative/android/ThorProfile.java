@@ -56,6 +56,12 @@ final class ThorProfile {
         File driver = new File(GpuDriver.root(c), name);
         return new File(driver, "meta.json").isFile() && new File(driver, "libvulkan_freedreno.so").isFile();
     }
+    /** Without a game-specific driver rule, show the current bundled default as recommended.
+     *  A different choice in Settings, including System, still applies to those games. */
+    static String defaultRecommendation(Context c) {
+        if (!DRIVER.equals(Prefs.of(c).getString("gpu_driver", DRIVER)) || !DRIVER.equals(mainDefault())) return null;
+        return present(c, DRIVER) && String.valueOf(BuildConfig.VERSION_CODE).equals(readStamp(stamp(c, DRIVER))) ? DRIVER : null;
+    }
     static boolean needsDriver(Context c, String title) {
         return BuildConfig.NX_THOR_DRIVER && supportsBundledDriver(title) && GpuDriver.choice(c, title) == null && !present(c, driverFor(title));
     }

@@ -347,16 +347,17 @@ final class Prefs {
     private static String pinnedFor, pinnedDriver;
     static void pinDriver(Context c, String titleId) { pinnedDriver = recommendedDriver(c, titleId); pinnedFor = titleId; }
 
-    /** The recommended driver choice (Recommend.SYSTEM or an installed driver's folder) of the rows matching the phone's own driver, null for none (or none installed) */
+    /** A game-specific pick or matching driver row takes priority over the bundled default. */
     static String recommendedDriver(Context c, String titleId) {
         if (titleId == null) return null;
         if (titleId.equals(pinnedFor)) return pinnedDriver;
         if (ThorProfile.bundledSelected(c, titleId)) return ThorProfile.driverFor(titleId);
         Profile p = Profile.of(titleId);
-        if (p == null || p.recommend.isEmpty()) return null;
+        if (p == null) return null;
+        if (p.recommend.isEmpty()) return ThorProfile.defaultRecommendation(c);
         java.util.Map<String, String> sys = facts(c, Recommend.SYSTEM);
         String want = Recommend.driver(Recommend.parse(p.recommend), sys);
-        if (want == null) return null;
+        if (want == null) return ThorProfile.defaultRecommendation(c);
         java.util.Map<String, java.util.Map<String, String>> inst = new java.util.LinkedHashMap<>();
         java.util.List<GpuDriver.Info> drivers = GpuDriver.installed(c);   // the bundled Turnip first: the stock and test builds beside it sort ahead of it by folder
         drivers.sort(java.util.Comparator.comparing(i -> !i.dir.getName().equals(ThorProfile.driverFor(titleId))));
@@ -370,9 +371,8 @@ final class Prefs {
         return i == null ? Recommend.SYSTEM : i.dir.getName();
     }
 
-    /** The recommended values for a game on this phone, setting → value in a row's words (the driver as a driver choice): the rows on the facts of the driver it starts
-     *  with, and the driver rows on the phone's own driver's. Empty without rows, or before the readiness check has run on that driver (only "any" rows then) */
-    static java.util.Map<String, String> recommended(Context c, String titleId) {
+    /** Resolve game options against the selected driver. Games without rows need no driver lookup for option getters. */
+    private static java.util.Map<String, String> profileSettings(Context c, String titleId) {
         Profile p = titleId == null ? null : Profile.of(titleId);
         if (p == null || p.recommend.isEmpty()) return java.util.Collections.emptyMap();
         GpuDriver.Info driver = GpuDriver.selected(c, titleId);
@@ -385,12 +385,19 @@ final class Prefs {
                     && Readiness.queryWaitSupported(driver.queryWaitSkip, f, true, 0);
             f.put(v3, supported ? "1" : "0");
         }
-        java.util.Map<String, String> out = new java.util.LinkedHashMap<>(Recommend.values(Recommend.parse(p.recommend), f));
+        return Recommend.values(Recommend.parse(p.recommend), f);
+    }
+
+    /** The default driver can be recommended even when a game has no other settings to recommend. */
+    static java.util.Map<String, String> recommended(Context c, String titleId) {
+        java.util.Map<String, String> out = new java.util.LinkedHashMap<>(profileSettings(c, titleId));
         String d = recommendedDriver(c, titleId);
         if (d != null) out.put(Recommend.DRIVER, d);
         return out;
     }
-    static String rec(Context c, String titleId, String setting) { return recommended(c, titleId).get(setting); }
+    static String rec(Context c, String titleId, String setting) {
+        return Recommend.DRIVER.equals(setting) ? recommendedDriver(c, titleId) : profileSettings(c, titleId).get(setting);
+    }
 
     /** Every recommended setting the game offers (Game settings shows each), as it stands: its value, the player's own or not, the recommendation */
     static java.util.List<Recommend.State> recStates(Context c, String titleId) {
