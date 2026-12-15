@@ -676,10 +676,26 @@ JNIEXPORT jstring JNICALL Java_dev_nxnative_android_Native_fsr4Status(JNIEnv *en
     (void)cls; char b[160] = ""; if (nxhost_fsr4_status) nxhost_fsr4_status(b, sizeof b, mode, time, size); return (*env)->NewStringUTF(env, b);
 }
 #pragma weak nxhost_ndsr_status
-extern int nxhost_vk_prepare_compute(void);
-JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_prepareCompute(JNIEnv *env, jclass cls) {
+extern int nxhost_vk_prepare_compute(int (*limit)(void *), void *arg);
+typedef struct { JNIEnv *env; jobject supplier; jmethodID get; } import_limit;
+// Only the calling thread samples Android's current limits. No JNI references go to compiler threads.
+static int import_workers(void *arg) {
+    import_limit *l = arg;
+    JNIEnv *env = l->env;
+    jint value = (*env)->CallIntMethod(env, l->supplier, l->get);
+    return (*env)->ExceptionCheck(env) ? 0 : value;
+}
+JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_prepareCompute(JNIEnv *env, jclass cls, jobject supplier) {
+    (void)cls;
+    jclass type = (*env)->GetObjectClass(env, supplier);
+    if (!type) return -1;
+    import_limit limit = {env, supplier, (*env)->GetMethodID(env, type, "getAsInt", "()I")};
+    return limit.get ? nxhost_vk_prepare_compute(import_workers, &limit) : -1;
+}
+extern void nxhost_vk_stop_import(void);
+JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_stopImport(JNIEnv *env, jclass cls) {
     (void)env; (void)cls;
-    return nxhost_vk_prepare_compute();
+    nxhost_vk_stop_import();
 }
 extern void nxhost_compute_feedback(uint64_t values[6]);
 JNIEXPORT jlongArray JNICALL Java_dev_nxnative_android_Native_computeCacheReport(JNIEnv *env, jclass cls) {

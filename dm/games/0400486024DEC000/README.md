@@ -161,6 +161,8 @@ For a run past the opening, copy the committed save folder to the new run's `DM_
 
 ## Found on this game
 
+- Improved (2026-12-15). [Preparing GPU used only one core](../../../docs/reference/packing.md#preparing-gpu-uses-only-one-core). On a Pixel 9 Pro with separate empty driver caches, the first 100 compute pipelines took 108.3 s with one worker and 96.4 s with up to seven. Both runs saved all 100. This measured preparation only. The system driver still failed the memory mapping check for play.
+
 - Resolved (2026-12-15). [Prepare stayed paused after the Android background time limit](../../../docs/reference/packing.md#resume-stays-paused-after-the-android-background-time-limit) on a Pixel 9 Pro.
 
 - Resolved in code (2026-12-12). [The FSR 4.1 Lite size check skipped small scenes](../../../docs/reference/rendering.md#fsr-41-lite-skipped-small-scenes-on-android). Confirm the actual scene dimensions and processor on hardware using the [low-resolution comparison](../../../android/NPU.md#comparing-low-resolution-fsr-runs).

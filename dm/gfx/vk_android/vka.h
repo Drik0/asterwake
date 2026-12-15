@@ -681,7 +681,11 @@ uint64_t vka_compute_cache_id(int *accepted);
 unsigned vka_compute_pass_list(uint64_t **keys, unsigned *resume, unsigned *skipped);   // remaining library keys after the verified prefix
 int vka_compute_pass_done(unsigned done, unsigned total, unsigned skipped);   // caller checkpoints first, then publishes the prefix including prior skips
 void vka_compute_report_log(void);
-int vka_pso_prep_begin(uint64_t k); void vka_pso_prep_end(uint64_t k);   // a GPU preparation compile of shader k (0: it ended the process before: not made)
+int vka_pso_prep_slots(int limit);
+int vka_pso_prep_heavy(uint64_t k);
+int vka_pso_prep_skip(uint64_t k);
+void vka_pso_prep_begin(const uint64_t *keys, int n);
+void vka_pso_prep_end(const uint64_t *keys, int n);
 int vka_pso_checkpoint(void);        // synchronously persist cache and stamp; nonzero only on success
 void vka_pso_prepare_hold(void);      // the boot hold (DM_VK_PREPARE): the game's submission waits while the prewarm threads make the list (mtl_prepare)
 void vka_pso_save(int force);         // the VkPipelineCache and the prewarm list to the app's files (DM_TEMP): due DM_VK_PCACHE_SAVE_S after the last save, on the saver thread; force 1 = now, on the caller's; 2 = after a slow pipeline (due DM_VK_PCACHE_SAVE_SLOW_S)

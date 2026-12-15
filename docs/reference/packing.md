@@ -308,6 +308,13 @@
 - **Fix:** the decision is `PackPolicy` (pure Java, `PackPolicyJvmTest`). Every pause and every going on is a line in the step's log and logcat (`[pack] <time> pausing: thermal: thermal status severe (…); thermal status 3 (severe), headroom 0.62, battery 80 %`), and the card and the notification show the readings. A heat pause below `CRITICAL` offers **Go on anyway** (the card's button, the notification's action, `PackService.ACTION_GO_ON`, adb `--ez ondevice_go_on true`), which lifts the heat pause until the job stops in that service; `CRITICAL` or worse still pauses. The battery pause has no override. Tests: `dm/tools/tests/test_android_packpolicy.py`.
 - **Found on:** [Pokémon Pokopia](../../dm/games/0400A3A01EE4C000/README.md#found-on-this-game) on an Ayaneo Pocket DS (Snapdragon G3x Gen 2, Android 13; GitHub issue #38). The cause on that device is open (the HAL's readings); the pause rule applies to every game.
 
+### Preparing GPU uses only one core
+
+- **Symptom:** Settings › Shader workers allows seven workers, but Preparing GPU compiles only one pipeline at a time even on a cool phone with enough memory.
+- **Cause:** the setting controlled shader translation. The separate GPU service compiled compute pipelines in a serial loop.
+- **Fix:** the [GPU pass](../../android/SHADERS.md#gpu-preparation-for-generated-imports) now checks the worker limit and resource pressure between groups. Known expensive shaders and drivers with a history of device loss or mapping exhaustion still run one at a time. Each checkpoint covers only work saved in the driver cache.
+- **Found on:** [Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game) on a Pixel 9 Pro.
+
 ### The phone's shaders step translates on about one core
 
 - **Symptom:** Prepare's "Translating shaders" is far slower than the cores allow: Pokémon Pokopia's step reached about 225 of 8,161 shaders in 10 minutes on the phone. The step's threads (`J`, cores less two) are busy, but the process uses about one core.

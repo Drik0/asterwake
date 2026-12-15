@@ -15,6 +15,7 @@
 #include "vka_layerreq.h"
 #include "vka_cachefile.h"
 #include "vka_modmap.h"
+#include "vka_psogate.h"
 #include "plat/plat.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -115,7 +116,7 @@ static void half_bcast(uint64_t key, int run, int lib_stage, uint32_t **w, size_
 }
 // DM_VK_ONE_LANE_BASE (restart; default 1): 1 = a one-lane compute shader takes the base module, and single_lane leaves a module that addresses whole subgroups as built;
 // 0 = neither (the shuffle module is rewritten like any other)
-static int g_one_lane_base = -1;
+static _Atomic int g_one_lane_base = -1;
 static int one_lane_base(void) {
     if (g_one_lane_base < 0) { const char *ev = getenv("DM_VK_ONE_LANE_BASE"); g_one_lane_base = !(ev && *ev && !atoi(ev)); }
     return g_one_lane_base;
@@ -1161,16 +1162,35 @@ int vka_shlib_check_all(const vka_shlib *L) {
 // Import uses a separate process with its per-build cache lease held. No surface, draws,
 // guest memory or title-specific recipe is needed for an unspecialized compute pipeline.
 // Graphics and binding-mask specializations remain exact-state work learned during play.
-extern int plat_maps_count(int *max);
-static int import_has_room(void) {
-    FILE *f = fopen("/proc/meminfo", "r"); char line[128]; unsigned long long kb = 0;
-    while (f && fgets(line, sizeof line, f))
-        if (sscanf(line, "MemAvailable: %llu kB", &kb) == 1) break;
-    if (f) fclose(f);
-    int max = 0, maps = plat_maps_count(&max);
-    // Import has no waiting frame: leave the same memory reserve as background prewarm.
-    return kb >= (unsigned long long)VKA_ENV("DM_VK_PREWARM_MEM_MB", 2048) * 1024 && max > 0 && maps < max / 2;   // (half: one compile on Qualcomm's took 58,000 of 65,530, vka_pwbusy.h)
+// Keep shader and layout creation on the import thread. Only independent driver
+// calls overlap. A bounded group drains before another pressure check or cache save.
+typedef struct {
+    vka_shader *cs;
+    vka_layout layout;
+    int result;
+} import_job;
+
+static void *import_compile(void *arg) {
+    import_job *job = arg;
+    vka_fp_host("vk-import");
+    if (job->cs) job->result = vka_prepare_compute_pipeline(job->cs, &job->layout);
+    return NULL;
 }
+
+static void import_run(import_job *jobs, int count) {
+    pthread_t threads[VKPG_CAP_MAX];
+    uint64_t keys[VKPG_CAP_MAX];
+    int n = 0, started = 0;
+    for (int i = 0; i < count; i++)
+        if (jobs[i].cs) keys[n++] = jobs[i].cs->key;
+    vka_pso_prep_begin(keys, n);
+    while (started < count && !vka_compiler_thread(&threads[started], import_compile, &jobs[started]))
+        started++;
+    for (int i = started; i < count; i++) import_compile(&jobs[i]);
+    for (int i = 0; i < started; i++) pthread_join(threads[i], NULL);
+    vka_pso_prep_end(keys, n);
+}
+
 // Publish the cursor only after the corresponding driver cache is durable. The play
 // lease may end this process between any two shaders, including during a checkpoint.
 static int compute_cursor_save(const char *path, uint64_t id, unsigned done, unsigned total, unsigned skipped) {
@@ -1193,7 +1213,7 @@ static unsigned compute_cursor_read(const char *path, uint64_t identity, unsigne
     return done;
 }
 
-__attribute__((visibility("default"))) int nxhost_vk_prepare_compute(void) {
+__attribute__((visibility("default"))) int nxhost_vk_prepare_compute(int (*limit)(void *), void *arg) {
     vka_fp_host("vk-import");
     if (!vka_init() || !lib_ready() || g_lib_empty) return -1;
     unsigned total = 0, made = 0, failed = 0, skipped = 0; int partial = 0;
@@ -1205,22 +1225,42 @@ __attribute__((visibility("default"))) int nxhost_vk_prepare_compute(void) {
     made = resume - skipped;
     if (progress && !compute_cursor_save(progress, identity, resume, total, skipped)) return -3;
     VLOGQ(pso, "import GPU preparation: starting at %u/%u verified compute pipelines", resume, total);
-    for (unsigned i = 0; i < g_lib.h->entry_count; i++) {
-        const dmsh_vk_entry *e = &g_lib.ent[i];
-        if (e->stage != DMSH_VK_STAGE_CS || ++ordinal <= resume) continue;
-        if (!import_has_room()) { partial = 1; break; }
-        vka_shader *sh[VKA_NSTAGE] = {0}; sh[5] = vka_shader_make(&g_lib, e->key);
-        vka_layout layout;
-        // A driver's compiler can end this process on one shader (std::bad_alloc past vm.max_map_count on Qualcomm's, issue 28), and a retry met the same one again.
-        // Its key is noted before the compile (vka_pwbusy.h); the next start finds it and leaves that shader to play
-        int result = sh[5] && vka_layout_of(sh, 1, &layout) ? 1 : -1;
-        if (result > 0 && (result = vka_pso_prep_begin(e->key)) > 0) { result = vka_prepare_compute_pipeline(sh[5], &layout); vka_pso_prep_end(e->key); }
-        if (result > 0) made++;
-        else if (result < 0) failed++;
-        else skipped++;
-        if ((made + failed + skipped) % 25 == 0) {
-            VLOGQ(pso, "import GPU preparation: %u/%u compute pipelines, %u failed", made + failed + skipped, total, failed);
+    unsigned i = 0;
+    int last = 0;
+    while (made + failed + skipped < total) {
+        int slots = vka_pso_prep_slots(limit(arg));
+        if (!slots) { partial = 1; break; }
+        if (slots != last) {
+            VLOGQ(pso, "import GPU preparation: up to %d workers at %u/%u", slots, ordinal, total);
+            last = slots;
         }
+        import_job jobs[VKPG_CAP_MAX];
+        int count = 0;
+        while (count < slots && i < g_lib.h->entry_count) {
+            const dmsh_vk_entry *e = &g_lib.ent[i];
+            if (e->stage != DMSH_VK_STAGE_CS) { i++; continue; }
+            if (ordinal < resume) { i++; ordinal++; continue; }
+            // Even on a cold cache, keep the large matrix kernels alone. On a
+            // later run the driver also knows which other compiles took seconds.
+            int alone = vka_pso_prep_heavy(e->key) || (e->flags & DMSH_VK_F_HMMA);
+            if (alone && count) break;
+            i++; ordinal++;
+            import_job *job = &jobs[count++];
+            vka_shader *sh[VKA_NSTAGE] = {0};
+            sh[5] = vka_shader_make(&g_lib, e->key);
+            job->cs = sh[5] && vka_layout_of(sh, 1, &job->layout) ? sh[5] : NULL;
+            job->result = job->cs ? 0 : -1;
+            if (job->cs && vka_pso_prep_skip(e->key)) job->cs = NULL;
+            if (alone || ordinal % 100 == 0) break;
+        }
+        import_run(jobs, count);
+        for (int j = 0; j < count; j++) {
+            if (jobs[j].result > 0) made++;
+            else if (jobs[j].result < 0) failed++;
+            else skipped++;
+        }
+        if (ordinal / 25 != (ordinal - count) / 25)
+            VLOGQ(pso, "import GPU preparation: %u/%u compute pipelines, %u failed", ordinal, total, failed);
         if (progress && !failed && ordinal % 100 == 0 &&
                 (!vka_pso_checkpoint() || !compute_cursor_save(progress, identity, ordinal, total, skipped))) return -3;
     }
