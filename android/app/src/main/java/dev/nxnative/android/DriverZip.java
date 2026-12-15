@@ -6,7 +6,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -33,6 +36,21 @@ final class DriverZip {
 
     /** meta.json's fields: { name (may be empty), libraryName }, or null when it is not a driver's meta.json */
     interface MetaReader { String[] read(byte[] json); }
+
+    /** Remove only the checked installs, under the same lock as replacement. Installed zips are flat, so never follow a link or descend into a folder. */
+    static List<File> remove(File root, List<File> checked) {
+        List<File> removed = new ArrayList<>();
+        synchronized (LOCK) {
+            for (File dir : checked) {
+                if (!root.equals(dir.getParentFile()) || dir.getName().startsWith(".") || Files.isSymbolicLink(dir.toPath())) continue;
+                File[] files = dir.listFiles();
+                if (files == null || Arrays.stream(files).anyMatch(File::isDirectory)) continue;
+                for (File f : files) f.delete();
+                if (dir.delete()) removed.add(dir);
+            }
+        }
+        return removed;
+    }
 
     static void deleteTree(File f) {
         File[] l = f.listFiles();

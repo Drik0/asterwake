@@ -395,7 +395,7 @@
     <string name="game_ram_saver_strong">Güçlü</string>
     <string name="game_ram_saver_note">Açık, oyunu telefon RAM\'inin yaklaşık %70\'inin altında tutar; dokular daha sık yüklenir. Güçlü, 8 GB\'lık telefonlar içindir: ayrıca en yumuşak dokular ve önceden hazırlanan daha az pipeline</string>
     <string name="game_recommended_for_this_phone">Bu telefon için önerilen</string>
-    <string name="game_remove_picked">Seçileni kaldır…</string>
+    <string name="game_remove_count">Kaldır (%1$d)</string>
     <string name="game_remove_ticked">İşaretlileri kaldır</string>
     <string name="game_removing">Kaldırılıyor…</string>
     <string name="game_repeated_meshes_drawn_as_one">Tekrarlanan ağlar tek çizimde</string>
@@ -522,7 +522,7 @@
     <string name="common_pick_the_pack_folder_the">Paket klasörünü seçin (pack.tsv ve shaders/ olan klasör)</string>
     <string name="prepare_a_copy_is_already_running">Bir kopyalama zaten çalışıyor.</string>
     <string name="prepare_copy_into_the_app">Uygulamaya kopyala</string>
-    <string name="game_remove_driver">Sürücüyü kaldır</string>
+    <string name="game_remove_drivers">Sürücüleri kaldır</string>
     <string name="settings_settings">Ayarlar</string>
     <string name="settings_turn_adb_control_on">ADB denetimi açılsın mı?</string>
     <string name="settings_turn_on">Aç</string>
@@ -712,9 +712,9 @@
     <string name="game_gpu_driver_installed_picked">GPU sürücüsü kuruldu ve seçildi: %1$s</string>
     <string name="game_gpu_driver_colon">GPU sürücüsü: %1$s</string>
     <string name="game_system_driver">sistem</string>
-    <string name="game_remove_driver_question">Kaldırılsın mı: %1$s?</string>
-    <string name="game_remove_driver_message">Silinen: bu sürücünün uygulama içindeki kopyası (%1$s).\n\nKalan: kurduğunuz zip, oyunlarınız, paketleriniz ve kayıtlarınız. Başka birini seçene kadar oyun telefonun kendi sürücüsünü kullanır.</string>
-    <string name="game_driver_removed">Kaldırıldı: %1$s; sistem sürücüsü kullanılıyor</string>
+    <string name="game_remove_drivers_question">Seçilen sürücüler kaldırılsın mı?</string>
+    <string name="game_remove_driver_message">Yalnızca yüklü kopyalar silinir. ZIP dosyaları, oyunlar ve kayıtlar korunur. Uygulamayla gelen sürücüler uygulama yeniden başlatıldığında geri yüklenir.</string>
+    <string name="game_driver_reset">Sistem sürücüsü varsayılan sürücü olacak.</string>
     <string name="game_no_zip_assets">%1$s: sürümlerinde .zip eki yok</string>
     <string name="game_not_installed_reason">Kurulmadı: %1$s</string>
     <string name="game_installed_and_picked">Kuruldu ve seçildi: %1$s</string>

@@ -396,7 +396,7 @@
     <string name="game_ram_saver_strong">Intensa</string>
     <string name="game_ram_saver_note">Ativada limita o jogo a cerca de 70 % da RAM do celular, mas exige carregar texturas com mais frequência. Intensa é para celulares com 8 GB e também usa as texturas menos nítidas e prepara menos pipelines com antecedência</string>
     <string name="game_recommended_for_this_phone">Recomendado para este celular</string>
-    <string name="game_remove_picked">Remover selecionados…</string>
+    <string name="game_remove_count">Remover (%1$d)</string>
     <string name="game_remove_ticked">Remover marcados</string>
     <string name="game_removing">Removendo…</string>
     <string name="game_repeated_meshes_drawn_as_one">Malhas repetidas renderizadas de uma só vez</string>
@@ -557,7 +557,7 @@
     <string name="common_pick_the_pack_folder_the">Escolha a pasta do pacote (a que contém pack.tsv e shaders/)</string>
     <string name="prepare_a_copy_is_already_running">Já há uma cópia em andamento.</string>
     <string name="prepare_copy_into_the_app">Copiar para o app</string>
-    <string name="game_remove_driver">Remover driver</string>
+    <string name="game_remove_drivers">Remover drivers</string>
     <string name="settings_settings">Configurações</string>
     <string name="settings_turn_adb_control_on">Ativar controle via ADB?</string>
     <string name="settings_turn_on">Ativar</string>
@@ -750,9 +750,9 @@
     <string name="game_gpu_driver_installed_picked">Driver da GPU instalado e selecionado: %1$s</string>
     <string name="game_gpu_driver_colon">Driver da GPU: %1$s</string>
     <string name="game_system_driver">sistema</string>
-    <string name="game_remove_driver_question">Remover %1$s?</string>
-    <string name="game_remove_driver_message">Será excluída a cópia deste driver no app (%1$s).\n\nO .zip usado na instalação, os jogos, os pacotes e os dados salvos serão mantidos. O jogo usará o driver do celular até você escolher outro.</string>
-    <string name="game_driver_removed">%1$s removido. Usando o driver do sistema</string>
+    <string name="game_remove_drivers_question">Remover os drivers selecionados?</string>
+    <string name="game_remove_driver_message">Apenas as cópias instaladas serão excluídas. Os arquivos ZIP, jogos e dados salvos serão mantidos. Os drivers incluídos voltarão ao reiniciar o aplicativo.</string>
+    <string name="game_driver_reset">O driver do sistema será o padrão.</string>
     <string name="game_no_zip_assets">%1$s: nenhum arquivo .zip nas versões publicadas</string>
     <string name="game_not_installed_reason">Não instalado: %1$s</string>
     <string name="game_installed_and_picked">%1$s instalado e selecionado</string>

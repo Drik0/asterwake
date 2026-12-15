@@ -397,7 +397,7 @@
     <string name="game_ram_saver_strong">Усиленная</string>
     <string name="game_ram_saver_note">Включённый режим ограничивает игру примерно 70 % ОЗУ телефона, но текстуры загружаются чаще. Усиленный режим для телефонов с 8 ГБ дополнительно снижает детализацию текстур до минимума и готовит меньше конвейеров заранее</string>
     <string name="game_recommended_for_this_phone">Рекомендуется для этого телефона</string>
-    <string name="game_remove_picked">Удалить выбранное…</string>
+    <string name="game_remove_count">Удалить (%1$d)</string>
     <string name="game_remove_ticked">Удалить отмеченное</string>
     <string name="game_removing">Удаление…</string>
     <string name="game_repeated_meshes_drawn_as_one">Повторяющиеся сетки отрисовываются за один вызов</string>
@@ -558,7 +558,7 @@
     <string name="common_pick_the_pack_folder_the">Выберите папку пакета (с pack.tsv и shaders/)</string>
     <string name="prepare_a_copy_is_already_running">Копирование уже идёт.</string>
     <string name="prepare_copy_into_the_app">Скопировать в приложение</string>
-    <string name="game_remove_driver">Удалить драйвер</string>
+    <string name="game_remove_drivers">Удалить драйверы</string>
     <string name="settings_settings">Настройки</string>
     <string name="settings_turn_adb_control_on">Включить управление через ADB?</string>
     <string name="settings_turn_on">Включить</string>
@@ -754,9 +754,9 @@
     <string name="game_gpu_driver_installed_picked">Драйвер GPU установлен и выбран: %1$s</string>
     <string name="game_gpu_driver_colon">Драйвер GPU: %1$s</string>
     <string name="game_system_driver">системный</string>
-    <string name="game_remove_driver_question">Удалить %1$s?</string>
-    <string name="game_remove_driver_message">Будет удалена копия драйвера в приложении (%1$s).\n\nОстанутся исходный архив zip, игры, пакеты и сохранения. Игра будет использовать системный драйвер, пока вы не выберете другой.</string>
-    <string name="game_driver_removed">Удалён драйвер %1$s. Используется системный драйвер</string>
+    <string name="game_remove_drivers_question">Удалить выбранные драйверы?</string>
+    <string name="game_remove_driver_message">Будут удалены только установленные копии. ZIP-файлы, игры и сохранения останутся. Встроенные драйверы вернутся при перезапуске приложения.</string>
+    <string name="game_driver_reset">Системный драйвер станет драйвером по умолчанию.</string>
     <string name="game_no_zip_assets">%1$s: в выпусках нет файлов .zip</string>
     <string name="game_not_installed_reason">Не установлено: %1$s</string>
     <string name="game_installed_and_picked">Установлен и выбран %1$s</string>

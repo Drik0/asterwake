@@ -412,7 +412,7 @@
     <string name="game_ram_saver_strong">Strong</string>
     <string name="game_ram_saver_note">On keeps the game under about 70 % of the phone\'s RAM, at the cost of more texture loading. Strong is for phones with 8 GB: also the softest textures and fewer pipelines prepared ahead</string>
     <string name="game_recommended_for_this_phone">Recommended for this phone</string>
-    <string name="game_remove_picked">Remove picked…</string>
+    <string name="game_remove_count">Remove (%1$d)</string>
     <string name="game_remove_ticked">Remove ticked</string>
     <string name="game_removing">Removing…</string>
     <string name="game_repeated_meshes_drawn_as_one">Repeated meshes drawn as one</string>
@@ -583,7 +583,7 @@
     <string name="common_pick_the_pack_folder_the">Pick the pack folder (the one with pack.tsv and shaders/)</string>
     <string name="prepare_a_copy_is_already_running">A copy is already running.</string>
     <string name="prepare_copy_into_the_app">Copy into the app</string>
-    <string name="game_remove_driver">Remove driver</string>
+    <string name="game_remove_drivers">Remove drivers</string>
     <string name="settings_settings">Settings</string>
     <string name="settings_turn_adb_control_on">Turn ADB control on?</string>
     <string name="settings_turn_on">Turn on</string>
@@ -789,9 +789,9 @@
     <string name="game_gpu_driver_installed_picked">GPU driver installed and picked: %1$s</string>
     <string name="game_gpu_driver_colon">GPU driver: %1$s</string>
     <string name="game_system_driver">system</string>
-    <string name="game_remove_driver_question">Remove %1$s?</string>
-    <string name="game_remove_driver_message">Deleted: this driver\'s copy inside the app (%1$s).\n\nKept: the zip you installed it from, your games, packs and saves. The game uses the phone\'s own driver until you pick another.</string>
-    <string name="game_driver_removed">Removed %1$s; the system driver is used</string>
+    <string name="game_remove_drivers_question">Remove selected drivers?</string>
+    <string name="game_remove_driver_message">This deletes only the installed copies. Your ZIP files, games and saves are kept. Bundled drivers return when the app restarts.</string>
+    <string name="game_driver_reset">The system driver will become the default.</string>
     <string name="game_no_zip_assets">%1$s: no .zip assets in its releases</string>
     <string name="game_not_installed_reason">Not installed: %1$s</string>
     <string name="game_installed_and_picked">Installed and picked %1$s</string>

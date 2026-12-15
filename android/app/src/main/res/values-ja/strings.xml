@@ -394,7 +394,7 @@
     <string name="game_ram_saver_strong">強</string>
     <string name="game_ram_saver_note">オンにするとテクスチャの読み込みが増える代わりに、ゲームのRAM使用量を端末の約70 %以下に抑えます。「強」は8 GB端末向けで、さらにテクスチャを最も粗くし、事前に準備するパイプラインを減らします</string>
     <string name="game_recommended_for_this_phone">この端末の推奨設定</string>
-    <string name="game_remove_picked">選択した項目を削除…</string>
+    <string name="game_remove_count">削除（%1$d）</string>
     <string name="game_remove_ticked">チェックした項目を削除</string>
     <string name="game_removing">削除しています…</string>
     <string name="game_repeated_meshes_drawn_as_one">同じメッシュをまとめて描画します</string>
@@ -555,7 +555,7 @@
     <string name="common_pick_the_pack_folder_the">パックフォルダ（pack.tsvとshaders/があるもの）を選択してください</string>
     <string name="prepare_a_copy_is_already_running">すでにコピー中です。</string>
     <string name="prepare_copy_into_the_app">アプリにコピー</string>
-    <string name="game_remove_driver">ドライバを削除</string>
+    <string name="game_remove_drivers">ドライバーの削除</string>
     <string name="settings_settings">設定</string>
     <string name="settings_turn_adb_control_on">ADB操作をオンにしますか？</string>
     <string name="settings_turn_on">オンにする</string>
@@ -742,9 +742,9 @@
     <string name="game_gpu_driver_installed_picked">GPUドライバをインストールして選択しました：%1$s</string>
     <string name="game_gpu_driver_colon">GPUドライバ：%1$s</string>
     <string name="game_system_driver">システム</string>
-    <string name="game_remove_driver_question">%1$sを削除しますか？</string>
-    <string name="game_remove_driver_message">削除対象：アプリ内のこのドライバのコピー（%1$s）。\n\nインストール元のzip、ゲーム、パック、セーブは残ります。別のドライバを選ぶまで端末標準のドライバを使用します。</string>
-    <string name="game_driver_removed">%1$sを削除しました。システムドライバを使用します</string>
+    <string name="game_remove_drivers_question">選択したドライバーを削除しますか？</string>
+    <string name="game_remove_driver_message">インストール済みのコピーのみを削除します。ZIP ファイル、ゲーム、セーブデータは残ります。アプリに付属のドライバーはアプリの再起動時に復元されます。</string>
+    <string name="game_driver_reset">システムドライバーが既定になります。</string>
     <string name="game_no_zip_assets">%1$s：リリースに.zipファイルがありません</string>
     <string name="game_not_installed_reason">インストールできませんでした：%1$s</string>
     <string name="game_installed_and_picked">%1$sをインストールして選択しました</string>

@@ -6,6 +6,9 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -152,6 +155,23 @@ public final class DriverZipJvmTest {
         // no name in meta.json: the fallback, made safe
         d = install(root, zip(new String[][] {{"meta.json", "{\"libraryName\": \"a.so\"}"}, {"a.so", "a"}}), "../My driver.adpkg");
         check(d.getName().equals("My_driver.adpkg") && d.getParentFile().equals(root), "fallback name made safe: " + d.getName());
+        // Remove two installed copies in one pass. A staged folder, an outside file and the unmarked driver must survive.
+        File keep = new File(root, "Turnip_v32");
+        File other = install(root, zip(new String[][] {{"meta.json", metaJson("Other", "o.so", "1")}, {"o.so", "o"}}), "fallback");
+        File unexpected = install(root, zip(new String[][] {{"meta.json", metaJson("Nested", "n.so", "1")}, {"n.so", "n"}}), "fallback");
+        check(new File(unexpected, "folder/files").mkdirs(), "unexpected subfolder in a flat install");
+        File outside = new File(t, "downloads");
+        check(outside.mkdir(), "create a separate download folder");
+        File source = new File(outside, "original.zip");
+        Files.write(source.toPath(), good);
+        check(stale.mkdir(), "stage an install");
+        check(DriverZip.remove(root, Collections.emptyList()).isEmpty() && d.exists(), "empty removal leaves the list alone");
+        List<File> removed = DriverZip.remove(root, Arrays.asList(d, stale, outside, unexpected, other));
+        check(removed.equals(Arrays.asList(d, other)), "report only the two removed drivers");
+        check(!d.exists() && !other.exists() && stale.isDirectory() && source.isFile(), "only installed copies removed");
+        check(new File(unexpected, "meta.json").isFile() && new File(unexpected, "n.so").isFile(), "failed removal keeps the driver intact");
+        check(new File(keep, "meta.json").isFile(), "unmarked driver remains installed");
+        check(DriverZip.remove(root, Collections.singletonList(keep)).contains(keep) && !keep.exists(), "another removal in the same session");
         System.out.println("ok " + n);
     }
 }

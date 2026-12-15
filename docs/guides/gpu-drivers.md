@@ -30,8 +30,9 @@ If a game draws wrongly or crashes on one driver, try the other one and say whic
   takes effect at the next game start.
 - **For one game:** the game's ⋯ button › **Game settings** › **GPU driver**: **Default** (the one from Settings),
   **System**, or an installed driver.
-- **Remove a driver:** Settings › **GPU driver** › **Remove picked…** deletes the app's copy of the picked driver; the
-  game then uses the system driver.
+- To remove drivers, open Settings › **GPU driver** › **Remove…**. Check one or more installed drivers and confirm
+  the list. The picker stays open. If you remove the default driver, **System** becomes the default.
+  Your original ZIP files stay where they are. Bundled drivers return the next time the app starts.
 
 Settings › **Readiness check** shows the GPU and the driver picked. The developer details are in
 [android/README.md, Custom GPU drivers](../../android/README.md#custom-gpu-drivers).

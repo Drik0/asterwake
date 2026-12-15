@@ -396,7 +396,7 @@
     <string name="game_ram_saver_strong">Fort</string>
     <string name="game_ram_saver_note">Activé garde le jeu sous environ 70 % de la RAM du téléphone, au prix de textures chargées plus souvent. Fort est pour les téléphones de 8 Go : en plus, les textures les plus douces et moins de pipelines préparés à l\'avance</string>
     <string name="game_recommended_for_this_phone">Recommandé pour ce téléphone</string>
-    <string name="game_remove_picked">Retirer la sélection…</string>
+    <string name="game_remove_count">Retirer (%1$d)</string>
     <string name="game_remove_ticked">Retirer les éléments cochés</string>
     <string name="game_removing">Retrait…</string>
     <string name="game_repeated_meshes_drawn_as_one">Maillages répétés dessinés en un seul</string>
@@ -523,7 +523,7 @@
     <string name="common_pick_the_pack_folder_the">Choisissez le dossier du pack (celui avec pack.tsv et shaders/)</string>
     <string name="prepare_a_copy_is_already_running">Une copie est déjà en cours.</string>
     <string name="prepare_copy_into_the_app">Copier dans l\'app</string>
-    <string name="game_remove_driver">Retirer le pilote</string>
+    <string name="game_remove_drivers">Retirer des pilotes</string>
     <string name="settings_settings">Paramètres</string>
     <string name="settings_turn_adb_control_on">Activer le contrôle ADB ?</string>
     <string name="settings_turn_on">Activer</string>
@@ -716,9 +716,9 @@
     <string name="game_gpu_driver_installed_picked">Pilote GPU installé et choisi : %1$s</string>
     <string name="game_gpu_driver_colon">Pilote GPU : %1$s</string>
     <string name="game_system_driver">système</string>
-    <string name="game_remove_driver_question">Retirer %1$s ?</string>
-    <string name="game_remove_driver_message">Supprimé : la copie de ce pilote dans l\'app (%1$s).\n\nConservé : le zip depuis lequel vous l\'avez installé, vos jeux, packs et sauvegardes de jeu. Le jeu utilise le pilote propre du téléphone jusqu\'à ce que vous en choisissiez un autre.</string>
-    <string name="game_driver_removed">%1$s retiré ; le pilote système est utilisé</string>
+    <string name="game_remove_drivers_question">Retirer les pilotes sélectionnés ?</string>
+    <string name="game_remove_driver_message">Seules les copies installées seront supprimées. Vos fichiers ZIP, jeux et sauvegardes seront conservés. Les pilotes fournis avec l’appli seront réinstallés au prochain démarrage de l’appli.</string>
+    <string name="game_driver_reset">Le pilote système deviendra le pilote par défaut.</string>
     <string name="game_no_zip_assets">%1$s : aucun fichier .zip dans ses versions</string>
     <string name="game_not_installed_reason">Non installé : %1$s</string>
     <string name="game_installed_and_picked">%1$s installé et choisi</string>

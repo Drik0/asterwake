@@ -394,7 +394,7 @@
     <string name="game_ram_saver_strong">강하게</string>
     <string name="game_ram_saver_note">켬은 게임을 휴대전화 RAM의 약 70 % 아래로 유지하며, 대신 텍스처를 더 자주 불러옵니다. 강하게는 8GB 휴대전화용입니다. 가장 부드러운 텍스처, 미리 준비하는 파이프라인 감소가 더해집니다</string>
     <string name="game_recommended_for_this_phone">이 휴대폰 권장 설정</string>
-    <string name="game_remove_picked">선택 항목 삭제…</string>
+    <string name="game_remove_count">삭제 (%1$d)</string>
     <string name="game_remove_ticked">체크한 항목 삭제</string>
     <string name="game_removing">삭제하는 중…</string>
     <string name="game_repeated_meshes_drawn_as_one">반복되는 메시를 하나로 그려요</string>
@@ -521,7 +521,7 @@
     <string name="common_pick_the_pack_folder_the">팩 폴더 선택(pack.tsv와 shaders/가 있는 폴더)</string>
     <string name="prepare_a_copy_is_already_running">이미 복사가 진행 중이에요.</string>
     <string name="prepare_copy_into_the_app">앱으로 복사</string>
-    <string name="game_remove_driver">드라이버 삭제</string>
+    <string name="game_remove_drivers">드라이버 삭제</string>
     <string name="settings_settings">설정</string>
     <string name="settings_turn_adb_control_on">ADB 제어를 켤까요?</string>
     <string name="settings_turn_on">켜기</string>
@@ -708,9 +708,9 @@
     <string name="game_gpu_driver_installed_picked">GPU 드라이버 설치 및 선택됨: %1$s</string>
     <string name="game_gpu_driver_colon">GPU 드라이버: %1$s</string>
     <string name="game_system_driver">시스템</string>
-    <string name="game_remove_driver_question">%1$s을(를) 삭제할까요?</string>
-    <string name="game_remove_driver_message">삭제 대상: 앱 안에 있는 이 드라이버 복사본(%1$s).\n\n유지: 설치에 사용한 zip, 게임, 팩, 세이브. 다른 드라이버를 선택할 때까지 게임은 휴대폰 기본 드라이버를 사용해요.</string>
-    <string name="game_driver_removed">%1$s 삭제됨. 시스템 드라이버를 사용해요</string>
+    <string name="game_remove_drivers_question">선택한 드라이버를 삭제할까요?</string>
+    <string name="game_remove_driver_message">설치된 복사본만 삭제합니다. ZIP 파일, 게임 및 저장 데이터는 유지됩니다. 앱에 포함된 드라이버는 앱을 다시 시작하면 복원됩니다.</string>
+    <string name="game_driver_reset">시스템 드라이버가 기본값으로 설정됩니다.</string>
     <string name="game_no_zip_assets">%1$s: 릴리스에 .zip 파일이 없어요</string>
     <string name="game_not_installed_reason">설치 안 됨: %1$s</string>
     <string name="game_installed_and_picked">%1$s 설치 및 선택됨</string>

@@ -394,7 +394,7 @@
     <string name="game_ram_saver_strong">强</string>
     <string name="game_ram_saver_note">“开”让游戏占用保持在手机内存的约 70 % 以下，代价是更频繁地加载纹理。“强”适合 8 GB 手机：另外使用最柔和的纹理，并减少预先准备的管线</string>
     <string name="game_recommended_for_this_phone">此手机推荐</string>
-    <string name="game_remove_picked">移除所选…</string>
+    <string name="game_remove_count">移除（%1$d）</string>
     <string name="game_remove_ticked">移除已勾选项</string>
     <string name="game_removing">正在移除…</string>
     <string name="game_repeated_meshes_drawn_as_one">重复的网格合并绘制</string>
@@ -521,7 +521,7 @@
     <string name="common_pick_the_pack_folder_the">选择游戏包文件夹（包含 pack.tsv 和 shaders/ 的那个）</string>
     <string name="prepare_a_copy_is_already_running">已有复制任务正在运行。</string>
     <string name="prepare_copy_into_the_app">复制到应用中</string>
-    <string name="game_remove_driver">移除驱动</string>
+    <string name="game_remove_drivers">移除驱动程序</string>
     <string name="settings_settings">设置</string>
     <string name="settings_turn_adb_control_on">开启 ADB 控制？</string>
     <string name="settings_turn_on">开启</string>
@@ -708,9 +708,9 @@
     <string name="game_gpu_driver_installed_picked">GPU 驱动已安装并选用：%1$s</string>
     <string name="game_gpu_driver_colon">GPU 驱动：%1$s</string>
     <string name="game_system_driver">系统</string>
-    <string name="game_remove_driver_question">移除 %1$s？</string>
-    <string name="game_remove_driver_message">删除的内容：应用内此驱动的副本（%1$s）。\n\n保留的内容：你用来安装它的 zip、你的游戏、游戏包和存档。在你选择其他驱动之前，游戏将使用手机自带的驱动。</string>
-    <string name="game_driver_removed">已移除 %1$s；使用系统驱动</string>
+    <string name="game_remove_drivers_question">移除所选的驱动程序？</string>
+    <string name="game_remove_driver_message">只删除已安装的副本。ZIP 文件、游戏和存档都会保留。重启应用后会恢复内置驱动程序。</string>
+    <string name="game_driver_reset">系统驱动程序将成为默认驱动程序。</string>
     <string name="game_no_zip_assets">%1$s：其发布版本中没有 .zip 资源</string>
     <string name="game_not_installed_reason">未安装：%1$s</string>
     <string name="game_installed_and_picked">已安装并选用 %1$s</string>

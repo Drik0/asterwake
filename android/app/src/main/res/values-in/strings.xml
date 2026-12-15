@@ -394,7 +394,7 @@
     <string name="game_ram_saver_strong">Maksimal</string>
     <string name="game_ram_saver_note">Aktif membatasi penggunaan RAM game hingga sekitar 70 % RAM ponsel, tetapi tekstur lebih sering dimuat. Maksimal ditujukan untuk ponsel 8 GB. Tekstur juga menjadi paling buram dan lebih sedikit pipeline disiapkan sebelumnya</string>
     <string name="game_recommended_for_this_phone">Disarankan untuk ponsel ini</string>
-    <string name="game_remove_picked">Hapus pilihan…</string>
+    <string name="game_remove_count">Hapus (%1$d)</string>
     <string name="game_remove_ticked">Hapus yang dicentang</string>
     <string name="game_removing">Menghapus…</string>
     <string name="game_repeated_meshes_drawn_as_one">Mesh berulang dirender sekaligus</string>
@@ -555,7 +555,7 @@
     <string name="common_pick_the_pack_folder_the">Pilih folder paket (yang berisi pack.tsv dan shaders/)</string>
     <string name="prepare_a_copy_is_already_running">Penyalinan sedang berlangsung.</string>
     <string name="prepare_copy_into_the_app">Salin ke aplikasi</string>
-    <string name="game_remove_driver">Hapus driver</string>
+    <string name="game_remove_drivers">Hapus driver</string>
     <string name="settings_settings">Setelan</string>
     <string name="settings_turn_adb_control_on">Aktifkan kontrol ADB?</string>
     <string name="settings_turn_on">Aktifkan</string>
@@ -742,9 +742,9 @@
     <string name="game_gpu_driver_installed_picked">Driver GPU diinstal dan dipilih: %1$s</string>
     <string name="game_gpu_driver_colon">Driver GPU: %1$s</string>
     <string name="game_system_driver">sistem</string>
-    <string name="game_remove_driver_question">Hapus %1$s?</string>
-    <string name="game_remove_driver_message">Dihapus: salinan driver ini di aplikasi (%1$s).\n\nTetap disimpan: file zip penginstalan, game, paket, dan data simpanan. Game menggunakan driver bawaan ponsel hingga Anda memilih yang lain.</string>
-    <string name="game_driver_removed">%1$s dihapus. Driver sistem digunakan</string>
+    <string name="game_remove_drivers_question">Hapus driver yang dipilih?</string>
+    <string name="game_remove_driver_message">Hanya salinan yang terinstal yang akan dihapus. File ZIP, game, dan data simpanan tetap ada. Driver bawaan akan kembali saat aplikasi dimulai ulang.</string>
+    <string name="game_driver_reset">Driver sistem akan menjadi driver default.</string>
     <string name="game_no_zip_assets">%1$s: tidak ada file .zip dalam rilisnya</string>
     <string name="game_not_installed_reason">Tidak diinstal: %1$s</string>
     <string name="game_installed_and_picked">%1$s diinstal dan dipilih</string>

@@ -395,7 +395,7 @@
     <string name="game_ram_saver_strong">Stark</string>
     <string name="game_ram_saver_note">An hält das Spiel unter etwa 70 % des Arbeitsspeichers, dafür werden Texturen öfter geladen. Stark ist für Geräte mit 8 GB: zusätzlich die weichsten Texturen und weniger vorab vorbereitete Pipelines</string>
     <string name="game_recommended_for_this_phone">Empfohlen für dieses Handy</string>
-    <string name="game_remove_picked">Ausgewählte entfernen…</string>
+    <string name="game_remove_count">Entfernen (%1$d)</string>
     <string name="game_remove_ticked">Markierte entfernen</string>
     <string name="game_removing">Wird entfernt…</string>
     <string name="game_repeated_meshes_drawn_as_one">Wiederholte Meshes als eines gezeichnet</string>
@@ -522,7 +522,7 @@
     <string name="common_pick_the_pack_folder_the">Wähle den Paketordner (den mit pack.tsv und shaders/)</string>
     <string name="prepare_a_copy_is_already_running">Ein Kopiervorgang läuft bereits.</string>
     <string name="prepare_copy_into_the_app">In die App kopieren</string>
-    <string name="game_remove_driver">Treiber entfernen</string>
+    <string name="game_remove_drivers">Treiber entfernen</string>
     <string name="settings_settings">Einstellungen</string>
     <string name="settings_turn_adb_control_on">ADB-Steuerung einschalten?</string>
     <string name="settings_turn_on">Einschalten</string>
@@ -712,9 +712,9 @@
     <string name="game_gpu_driver_installed_picked">GPU-Treiber installiert und ausgewählt: %1$s</string>
     <string name="game_gpu_driver_colon">GPU-Treiber: %1$s</string>
     <string name="game_system_driver">System</string>
-    <string name="game_remove_driver_question">%1$s entfernen?</string>
-    <string name="game_remove_driver_message">Gelöscht: die Kopie dieses Treibers in der App (%1$s).\n\nBehalten: die ZIP-Datei, aus der du ihn installiert hast, deine Spiele, Pakete und Spielstände. Das Spiel nutzt den eigenen Treiber des Handys, bis du einen anderen auswählst.</string>
-    <string name="game_driver_removed">%1$s entfernt; der Systemtreiber wird verwendet</string>
+    <string name="game_remove_drivers_question">Ausgewählte Treiber entfernen?</string>
+    <string name="game_remove_driver_message">Nur die installierten Kopien werden gelöscht. ZIP-Dateien, Spiele und Spielstände bleiben erhalten. Mitgelieferte Treiber sind beim nächsten App-Start wieder verfügbar.</string>
+    <string name="game_driver_reset">Der Systemtreiber wird zum Standard.</string>
     <string name="game_no_zip_assets">%1$s: keine .zip-Dateien in seinen Releases</string>
     <string name="game_not_installed_reason">Nicht installiert: %1$s</string>
     <string name="game_installed_and_picked">%1$s installiert und ausgewählt</string>

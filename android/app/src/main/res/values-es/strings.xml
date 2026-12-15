@@ -396,7 +396,7 @@
     <string name="game_ram_saver_strong">Fuerte</string>
     <string name="game_ram_saver_note">Activado mantiene el juego por debajo de un 70 % de la RAM del teléfono, a cambio de cargar texturas más a menudo. Fuerte es para teléfonos con 8 GB: además, las texturas más suaves y menos pipelines preparados de antemano</string>
     <string name="game_recommended_for_this_phone">Recomendado para este teléfono</string>
-    <string name="game_remove_picked">Quitar lo elegido…</string>
+    <string name="game_remove_count">Quitar (%1$d)</string>
     <string name="game_remove_ticked">Quitar lo marcado</string>
     <string name="game_removing">Quitando…</string>
     <string name="game_repeated_meshes_drawn_as_one">Mallas repetidas dibujadas como una</string>
@@ -523,7 +523,7 @@
     <string name="common_pick_the_pack_folder_the">Elige la carpeta del paquete (la que tiene pack.tsv y shaders/)</string>
     <string name="prepare_a_copy_is_already_running">Ya hay una copia en curso.</string>
     <string name="prepare_copy_into_the_app">Copiar en la app</string>
-    <string name="game_remove_driver">Quitar controlador</string>
+    <string name="game_remove_drivers">Quitar controladores</string>
     <string name="settings_settings">Ajustes</string>
     <string name="settings_turn_adb_control_on">¿Activar el control ADB?</string>
     <string name="settings_turn_on">Activar</string>
@@ -716,9 +716,9 @@
     <string name="game_gpu_driver_installed_picked">Controlador de GPU instalado y elegido: %1$s</string>
     <string name="game_gpu_driver_colon">Controlador de GPU: %1$s</string>
     <string name="game_system_driver">sistema</string>
-    <string name="game_remove_driver_question">¿Quitar %1$s?</string>
-    <string name="game_remove_driver_message">Eliminado: la copia de este controlador dentro de la app (%1$s).\n\nConservado: el zip desde el que lo instalaste, tus juegos, paquetes y partidas. El juego usa el controlador propio del teléfono hasta que elijas otro.</string>
-    <string name="game_driver_removed">Se quitó %1$s; se usa el controlador del sistema</string>
+    <string name="game_remove_drivers_question">¿Quitar los controladores seleccionados?</string>
+    <string name="game_remove_driver_message">Solo se eliminarán las copias instaladas. Se conservarán los archivos ZIP, los juegos y las partidas guardadas. Los controladores incluidos volverán al reiniciar la aplicación.</string>
+    <string name="game_driver_reset">El controlador del sistema será el predeterminado.</string>
     <string name="game_no_zip_assets">%1$s: sin archivos .zip en sus versiones</string>
     <string name="game_not_installed_reason">No instalado: %1$s</string>
     <string name="game_installed_and_picked">Instalado y elegido: %1$s</string>

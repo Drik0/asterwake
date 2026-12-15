@@ -397,7 +397,7 @@
     <string name="game_ram_saver_strong">Mocne</string>
     <string name="game_ram_saver_note">Włączone utrzymuje grę poniżej około 70 % pamięci RAM telefonu kosztem częstszego wczytywania tekstur. Mocne jest dla telefonów z 8 GB: dodatkowo najbardziej miękkie tekstury i mniej potoków przygotowanych z wyprzedzeniem</string>
     <string name="game_recommended_for_this_phone">Zalecane dla tego telefonu</string>
-    <string name="game_remove_picked">Usuń wybrane…</string>
+    <string name="game_remove_count">Usuń (%1$d)</string>
     <string name="game_remove_ticked">Usuń zaznaczone</string>
     <string name="game_removing">Usuwanie…</string>
     <string name="game_repeated_meshes_drawn_as_one">Powtarzane siatki rysowane jako jedna</string>
@@ -524,7 +524,7 @@
     <string name="common_pick_the_pack_folder_the">Wybierz folder pakietu (ten z pack.tsv i shaders/)</string>
     <string name="prepare_a_copy_is_already_running">Kopiowanie już trwa.</string>
     <string name="prepare_copy_into_the_app">Kopiuj do aplikacji</string>
-    <string name="game_remove_driver">Usuń sterownik</string>
+    <string name="game_remove_drivers">Usuń sterowniki</string>
     <string name="settings_settings">Ustawienia</string>
     <string name="settings_turn_adb_control_on">Włączyć sterowanie ADB?</string>
     <string name="settings_turn_on">Włącz</string>
@@ -720,9 +720,9 @@
     <string name="game_gpu_driver_installed_picked">Sterownik GPU zainstalowany i wybrany: %1$s</string>
     <string name="game_gpu_driver_colon">Sterownik GPU: %1$s</string>
     <string name="game_system_driver">systemowy</string>
-    <string name="game_remove_driver_question">Usunąć: %1$s?</string>
-    <string name="game_remove_driver_message">Usunięte: kopia tego sterownika w aplikacji (%1$s).\n\nZachowane: zip, z którego go zainstalowano, twoje gry, pakiety i zapisy. Gra używa sterownika telefonu, dopóki nie wybierzesz innego.</string>
-    <string name="game_driver_removed">Usunięto: %1$s; używany jest sterownik systemowy</string>
+    <string name="game_remove_drivers_question">Usunąć wybrane sterowniki?</string>
+    <string name="game_remove_driver_message">Usunięte zostaną tylko zainstalowane kopie. Pliki ZIP, gry i zapisy gier pozostaną bez zmian. Dołączone sterowniki wrócą po ponownym uruchomieniu aplikacji.</string>
+    <string name="game_driver_reset">Sterownik systemowy stanie się domyślny.</string>
     <string name="game_no_zip_assets">%1$s: brak plików .zip w jego wydaniach</string>
     <string name="game_not_installed_reason">Nie zainstalowano: %1$s</string>
     <string name="game_installed_and_picked">Zainstalowano i wybrano: %1$s</string>
