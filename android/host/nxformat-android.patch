@@ -33,3 +33,49 @@
 +                    file = at_component(&file, name, true, mode)?;
                  }
              }
+--- a/packer/src/recipe.rs
++++ b/packer/src/recipe.rs
+@@ -116,3 +116,3 @@
+ /// Every file of every snapshot, by (size, SHA-256).
+-fn archive_files(
++pub(crate) fn archive_files(
+     archive: &Path,
+--- a/packer/src/import/mod.rs
++++ b/packer/src/import/mod.rs
+@@ -7,2 +7,3 @@
+ mod nup;
++pub(crate) use nup::restore;
+ mod secure;
+--- a/packer/src/import/nup.rs
++++ b/packer/src/import/nup.rs
+@@ -516,3 +516,9 @@
+ fn read_toc(file: &mut File, limits: &ImportLimits) -> Result<(Toc, u64), WriterError> {
+-    let physical = file.metadata()?.len();
++    read_toc_with_length(file, limits, file.metadata()?.len())
++}
++
++#[path = "restore.rs"]
++pub(crate) mod restore;
++
++fn read_toc_with_length(file: &mut File, limits: &ImportLimits, physical: u64) -> Result<(Toc, u64), WriterError> {
+     let mut sb = [0u8; SUPERBLOCK];
+--- a/packer/src/cli.rs
++++ b/packer/src/cli.rs
+@@ -1039,3 +1039,3 @@
+ fn check_nup(args: &[String], o: &Options) -> Result<(), Box<dyn std::error::Error>> {
+-    if args.len() != 3 {
++    if args.len() != (if args[0] == "check-nup" { 3 } else { 4 }) {
+         return Err(usage().into());
+@@ -1053,2 +1053,7 @@
+     };
++    if matches!(args[0].as_str(), "index-nup" | "restore-nup") {
++        let nup = Path::new(&args[1]);
++        let nx = Path::new(&args[2]);
++        return Ok(import::restore::convert(nup, nx, Path::new(&args[3]), args[0] == "restore-nup", &limits, &options)?);
++    }
+     let check = import::check_nup(
+@@ -2516,3 +2521,3 @@
+     }
+-    if args.first().map(String::as_str) == Some("check-nup") {
++    if matches!(args.first().map(String::as_str), Some("check-nup" | "index-nup" | "restore-nup")) {
+         return check_nup(&args, &o);

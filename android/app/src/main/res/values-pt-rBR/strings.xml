@@ -508,6 +508,12 @@
     <string name="nx_big_file">Um arquivo compactado ocupa %1$d MiB após a descompactação. O NX pode carregar pequenas partes mais rápido.</string>
     <string name="nx_small">Apenas arquivos pequenos estão compactados. É improvável que o desempenho melhore.</string>
     <string name="nx_unavailable">Não foi possível verificar os arquivos do jogo. A origem foi mantida.</string>
+    <string name="nx_only">Manter apenas NX</string>
+    <string name="nx_restore">Converter de volta para NUP</string>
+    <string name="nx_only_delete">Substituir o arquivo %1$s original no app por %2$s? Para economizar espaço, o app apagará o arquivo %1$s após a verificação. O NUP reconstruído pode ser diferente do original. Deixe espaço para arquivos temporários. O pacote e os dados salvos serão mantidos.</string>
+    <string name="nx_only_move">Após a verificação, você pode mover o NUP original para outro dispositivo.</string>
+    <string name="nx_only_warning">O jogo pode engasgar com NX.</string>
+    <string name="nx_only_unavailable">É preciso ter uma conversão verificada, um pacote completo e um único NUP sem complementos.</string>
     <string name="nx_manage">Gerenciar arquivo NX…</string>
     <string name="nx_pick">Escolher arquivo NX…</string>
     <string name="nx_convert_action">Converter para NX neste dispositivo</string>

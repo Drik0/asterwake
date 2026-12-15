@@ -1100,24 +1100,26 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         String id = getIntent().getStringExtra("title_id"), name = getIntent().getStringExtra("name");
         bootName = name != null && !name.isEmpty() ? name : String.valueOf(id);
         File game = new File(getIntent().getStringExtra("game")), packDir = new File(getIntent().getStringExtra("pack"));
-        OrigFill.startIfNeeded(this, id, game, packDir);   // a companion needs main's original code at the rewriter's runs: older packs lack the file
+        boolean nxOnly = NxPlayback.only(this, id, game);
+        if (!nxOnly) OrigFill.startIfNeeded(this, id, game, packDir);   // a companion needs main's original code at the rewriter's runs: older packs lack the file
         File files = getExternalFilesDir(null);
         NxPlayback.Selection nx = null;
         try {
             Pack pack = Pack.read(packDir);
             runProfileKey = Native.configure(pack);
-            String romfs = pack.romfsPath(game);   // a folder's RomFS folder, or <file>.nup:<selector>/romfs (NUP.md)
-            if (romfs == null) throw new IOException(Nup.isNup(game) ? game.getName() + " has no " + pack.romfsSelector() + " with a RomFS" : "no RomFS in " + game);
+            String romfs = nxOnly ? null : pack.romfsPath(game);   // a folder's RomFS folder, or <file>.nup:<selector>/romfs (NUP.md)
+            if (!nxOnly && romfs == null) throw new IOException(Nup.isNup(game) ? game.getName() + " has no " + pack.romfsSelector() + " with a RomFS" : "no RomFS in " + game);
             File temp = mkdirs(GpuCacheLease.cacheDirectory(files, id, runProfileKey));
             if (!takeGpuCache(GpuCacheLease.scope(getNoBackupFilesDir(), id, runProfileKey))) return;
             stats.offline = ComputeProgress.read(ComputeProgress.file(this, temp, id));
             if (readinessHold(id)) return;   // after the pack's own checks (a missing pack says so first), before the save is locked or anything is written
             // A .nup used where it is (PickedNup): the host gets a descriptor of it, fd:<n>/<name>, wherever it would get the file's path (DM_ROMFS, the add-on links);
             // it stays open for this process's life, and the host duplicates it for each image it opens (nup_image.h)
-            int nupFd = PickedNup.is(this, game.getPath()) ? PickedNup.detachedFd(this, game) : -1;
+            int nupFd = !nxOnly && PickedNup.is(this, game.getPath()) ? PickedNup.detachedFd(this, game) : -1;
             if (nupFd >= 0) romfs = PickedPath.forHost(romfs, game, nupFd);
             nx = NxPlayback.selection(this, id, game, pack);
             if (nx != null) romfs = nx.spec();
+            if (romfs == null) throw new IOException(Tx.s(R.string.nx_only_unavailable));
             // The user's lines, read first: the paths the launcher sets cannot be changed by them (guard), but the test app's env-<id>.txt may name a test save folder (one game's file only: a global DM_SAVE would point every game at one save)
             List<String> user = new ArrayList<>(guard(AdvancedSettings.lines(this, id, PROTECTED), "Advanced", false));   // Settings > Advanced and the game's Advanced switches: before env.txt, so its lines and the game's own win
             List<String> envTxt = guard(userEnv(new File(files, "env.txt")), "env.txt", false);
@@ -1158,7 +1160,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             File hostLib = ShaderLibs.hostLibrary(packDir, id, BuildConfig.NX_DMSH_VK_CHAIN, BuildConfig.NX_DMSH_VK_ABI, BuildConfig.NX_DMSH_VK_ABI_COMPAT);
             runLibrary = hostLib != null;
             runKept = hostLib != null && ShaderLibs.keptVerifies(hostLib) ? hostLib : null;   // (a sampled keep: its played shaders are verified; a known transition's are not)
-            seedDump = runLayer && !runLibrary ? game.getPath() : null; seedVersion = pack.version;
+            seedDump = !nxOnly && runLayer && !runLibrary ? game.getPath() : null; seedVersion = pack.version;
             int dropped = runLayer ? LayerGuard.dropCovered(layerRoot, hostLib, id) : 0;   // (layer off: no watcher and no build, the old requests are left as they are and no line claims them dropped)
             if (dropped > 0) unknownNotes.add("[nxlaunch] shader layer: " + dropped + " requests the shader library already has are dropped");
             env.add(0, "NX_BUILD_TAG=" + Prefs.buildTag(this) + " \u00b7 signer " + Prefs.signerId(this));   // nxlaunch.c writes it as the log's first line; the signer says which key signed the APK (Signer)

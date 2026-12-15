@@ -506,6 +506,12 @@
     <string name="nx_big_file">Ukuran satu file setelah diekstrak mencapai %1$d MiB. NX mungkin lebih cepat memuat bagian kecil.</string>
     <string name="nx_small">Hanya file kecil yang dikompresi. Kecil kemungkinan performa meningkat.</string>
     <string name="nx_unavailable">Tidak dapat memeriksa file game. Sumber tidak berubah.</string>
+    <string name="nx_only">Simpan NX saja</string>
+    <string name="nx_restore">Konversi kembali ke NUP</string>
+    <string name="nx_only_delete">Ganti berkas %1$s asli di penyimpanan aplikasi dengan %2$s? Untuk menghemat ruang, aplikasi menghapus berkas %1$s setelah verifikasi. NUP yang dibuat ulang bisa berbeda dari aslinya. Sisakan ruang untuk berkas sementara. Paket dan simpanan tetap ada.</string>
+    <string name="nx_only_move">Setelah verifikasi, Anda dapat memindahkan sendiri NUP asli ke perangkat lain.</string>
+    <string name="nx_only_warning">Permainan bisa tersendat dengan NX.</string>
+    <string name="nx_only_unavailable">Perlu konversi terverifikasi, paket lengkap, dan satu NUP tanpa konten tambahan.</string>
     <string name="nx_manage">Kelola arsip NX…</string>
     <string name="nx_pick">Pilih arsip NX…</string>
     <string name="nx_convert_action">Konversi ke NX di perangkat ini</string>

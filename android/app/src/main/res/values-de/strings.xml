@@ -1639,6 +1639,12 @@
     <string name="nx_big_file">Eine Datei ist entpackt %1$d MiB groß. NX kann kleine Teile schneller laden.</string>
     <string name="nx_small">Nur kleine Dateien sind komprimiert. Ein Geschwindigkeitsvorteil ist unwahrscheinlich.</string>
     <string name="nx_unavailable">Die Dateien konnten nicht geprüft werden. Die Quelle bleibt unverändert.</string>
+    <string name="nx_only">Nur NX behalten</string>
+    <string name="nx_restore">Zurück in NUP konvertieren</string>
+    <string name="nx_only_delete">Die ursprüngliche %1$s-Datei im App-Speicher durch %2$s ersetzen? Um Platz zu sparen, löscht die App die %1$s-Datei nach der Prüfung. Die neu erstellte NUP-Datei kann vom Original abweichen. Lass Platz für temporäre Dateien. Paket und Spielstände bleiben erhalten.</string>
+    <string name="nx_only_move">Nach der Prüfung kannst du die ursprüngliche NUP-Datei selbst vom Gerät verschieben.</string>
+    <string name="nx_only_warning">Bei NX kann es zu Rucklern kommen.</string>
+    <string name="nx_only_unavailable">Erfordert eine geprüfte Konvertierung, ein vollständiges Paket und eine einzelne NUP-Datei ohne Zusatzinhalte.</string>
     <string name="nx_manage">NX-Archiv verwalten…</string>
     <string name="nx_pick">NX-Archiv auswählen…</string>
     <string name="nx_convert_action">Auf diesem Gerät in NX umwandeln</string>

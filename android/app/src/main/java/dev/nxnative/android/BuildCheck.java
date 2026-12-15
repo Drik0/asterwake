@@ -193,6 +193,26 @@ final class BuildCheck {
                     + Words.s("err_its_code_would_crash_with", "). Its code would crash with this game: Prepare again rewrites the game's code from this dump (a few minutes; shaders are kept).\n\nBuild IDs that differ: ") + diff, diff.toString());
         Profile prof = Profile.of(p.titleId);
         Map<Long, Map<String, String>> sup = prof == null ? Map.of() : prof.buildMap();
+        Result supported = supported(p, want);
+        if (!supported.ok()) return supported;
+        // its RomFS is the data of that version (RomfsCheck: game.tsv romfs_check), else the game takes another version's data and may crash. The version the message
+        // names is the build's own (its profile row's), not the folder it was found in: a base/ that holds an update's code needs that update's RomFS (Forgejo #417)
+        String romfs;
+        try { romfs = p.romfsPath(game); } catch (IOException e) { romfs = null; }
+        long codeVersion = parse(gv);
+        for (Map.Entry<Long, Map<String, String>> row : sup.entrySet()) if (sameBuild(row.getValue(), want)) { codeVersion = row.getKey(); break; }
+        String bad = RomfsCheck.check(prof, romfs, want.get("main"), codeVersion);
+        if (bad != null) {
+            int a = bad.indexOf('('), b = bad.lastIndexOf(").");
+            return new Result(Kind.ROMFS, bad, a >= 0 && b > a ? bad.substring(a + 1, b) : bad);
+        }
+        return OK;
+    }
+
+    /** The APK's supported builds still apply when NX supplies the game data. */
+    static Result supported(Pack p, Map<String, String> want) {
+        Profile prof = Profile.of(p.titleId);
+        Map<Long, Map<String, String>> sup = prof == null ? Map.of() : prof.buildMap();
         if (!sup.isEmpty()) {
             // one of the profile's builds, by its build IDs (not by the version number: a dump may keep that build's code in another package, DumpLayout)
             boolean ok = false;
@@ -205,23 +225,13 @@ final class BuildCheck {
                     if (have != null && !have.startsWith(e.getValue()) && !e.getValue().startsWith(have))
                         bad.append(bad.length() == 0 ? "" : "; ").append(e.getKey()).append(": pack ").append(shortId(have)).append(", app ").append(shortId(e.getValue()));
                 }
+                String name = p.name.isEmpty() ? p.titleId : p.name;
                 StringBuilder s = new StringBuilder();
                 for (Long v : sup.keySet()) s.append(s.length() == 0 ? "" : ", ").append(v);
                 // a pack made with Try anyway (or elsewhere) for a build the profile does not list: Play anyway can start it, after a warning (MainActivity.launch)
                 return new Result(Kind.UNSUPPORTED, Words.s("err_the_pack_is_for", "The pack is for ") + name + " (" + Profile.versionName(parse(p.version)) + Words.s("err_a_version_this_app_does", "), a version this app does not support (it supports ")
                         + prof.supportedShort() + ").", (row == null ? "pack version " + p.version + ", app supports " + s : bad.toString()) + "\n" + prof.supported());
             }
-        }
-        // its RomFS is the data of that version (RomfsCheck: game.tsv romfs_check), else the game takes another version's data and may crash. The version the message
-        // names is the build's own (its profile row's), not the folder it was found in: a base/ that holds an update's code needs that update's RomFS (Forgejo #417)
-        String romfs;
-        try { romfs = p.romfsPath(game); } catch (IOException e) { romfs = null; }
-        long codeVersion = parse(gv);
-        for (Map.Entry<Long, Map<String, String>> row : sup.entrySet()) if (sameBuild(row.getValue(), want)) { codeVersion = row.getKey(); break; }
-        String bad = RomfsCheck.check(prof, romfs, want.get("main"), codeVersion);
-        if (bad != null) {
-            int a = bad.indexOf('('), b = bad.lastIndexOf(").");
-            return new Result(Kind.ROMFS, bad, a >= 0 && b > a ? bad.substring(a + 1, b) : bad);
         }
         return OK;
     }

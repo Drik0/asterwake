@@ -81,6 +81,8 @@ public final class FrontendLaunch extends Activity {
         if (p == null && u != null) p = u.getLastPathSegment();
         if (p == null) return null;
         File f = new File(Frontend.normal(p));
+        for (Game g : Game.load(this))
+            if (GameList.samePath(g.gameDir, f.getPath()) && g.nxOnly(this)) return g;
         if (Environment.isExternalStorageManager() && f.canRead()) return null;   // a path the app reads: as any game
         return PickedNup.byName(this, f.getName());
     }
@@ -88,7 +90,7 @@ public final class FrontendLaunch extends Activity {
     /** Whether the game of this title ID on the list lies in app storage (Copy into the app) */
     private boolean copiedGame(String tid) {
         if (tid == null) return false;
-        for (Game g : Game.load(this)) if (g.titleId.equals(tid) && CopyPlan.inApp(AppStorage.root(this), g.gameDir)) return true;
+        for (Game g : Game.load(this)) if (g.titleId.equals(tid) && NxPlayback.appLocal(this, g)) return true;
         return false;
     }
 
@@ -101,7 +103,12 @@ public final class FrontendLaunch extends Activity {
                 String p = PathUtil.documentToPath(u);   // ES-DE's %ROMSAF%: a document of a picked tree
                 if (p != null) return p;
                 p = Frontend.embeddedPath(u.getPath());
-                return p != null && new File(Frontend.normal(p)).exists() ? p : null;
+                if (p == null) return null;
+                File target = new File(Frontend.normal(p));
+                if (target.exists()) return p;
+                for (Game g : Game.load(this))
+                    if (GameList.samePath(g.gameDir, target.getPath()) && g.nxOnly(this)) return p;
+                return null;
             }
             return null;
         }
@@ -124,7 +131,7 @@ public final class FrontendLaunch extends Activity {
         try {
             p = Pack.read(packDir);
             if (!p.titleId.equalsIgnoreCase(id)) return null;
-            if (Nup.isNup(game) ? p.romfsPath(game) == null : p.romfs(game) == null) return null;
+            if (!NxPlayback.only(this, id, game) && (Nup.isNup(game) ? p.romfsPath(game) == null : p.romfs(game) == null)) return null;
         } catch (IOException e) {
             return null;
         }
@@ -148,7 +155,7 @@ public final class FrontendLaunch extends Activity {
         File game = new File(g.gameDir);
         new Thread(() -> {
             boolean picked = PickedNup.is(this, g.gameDir);
-            boolean missing = picked ? PickedNup.problem(this, game) != null : recent && !game.canRead();
+            boolean missing = !NxPlayback.only(this, g.titleId, game) && (picked ? PickedNup.problem(this, game) != null : recent && !game.canRead());
             Game r = missing ? null : ready(game, g.titleId);
             runOnUiThread(() -> { if (isFinishing()) return; if (r != null) play(r); else home(recent ? null : game); });
         }, "nx-frontend").start();

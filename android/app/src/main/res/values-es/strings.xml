@@ -1647,6 +1647,12 @@
     <string name="nx_big_file">Un archivo ocupa %1$d MiB al descomprimirse. NX podría cargar partes pequeñas más rápido.</string>
     <string name="nx_small">Solo hay archivos pequeños comprimidos. Es poco probable que mejore la velocidad.</string>
     <string name="nx_unavailable">No se pudieron comprobar los archivos. El origen no ha cambiado.</string>
+    <string name="nx_only">Conservar solo NX</string>
+    <string name="nx_restore">Volver a convertir a NUP</string>
+    <string name="nx_only_delete">¿Sustituir el archivo %1$s original de la aplicación por %2$s? Para ahorrar espacio se eliminará el archivo %1$s tras verificar la conversión. El NUP reconstruido puede diferir del original. Deja espacio para archivos temporales. Se conservarán el paquete y las partidas.</string>
+    <string name="nx_only_move">Tras la verificación, puedes mover el NUP original a otro dispositivo.</string>
+    <string name="nx_only_warning">El juego puede dar tirones con NX.</string>
+    <string name="nx_only_unavailable">Se necesita una conversión verificada, un paquete completo y un solo NUP sin complementos.</string>
     <string name="nx_manage">Gestionar archivo NX…</string>
     <string name="nx_pick">Elegir un archivo NX…</string>
     <string name="nx_convert_action">Convertir a NX en este dispositivo</string>

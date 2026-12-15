@@ -1655,6 +1655,12 @@
     <string name="nx_big_file">Після розпакування файл займає %1$d МіБ. NX може швидше завантажувати невеликі частини.</string>
     <string name="nx_small">Стиснені лише малі файли. Прискорення малоймовірне.</string>
     <string name="nx_unavailable">Не вдалося перевірити файли. Джерело не змінено.</string>
+    <string name="nx_only">Залишити лише NX</string>
+    <string name="nx_restore">Перетворити назад у NUP</string>
+    <string name="nx_only_delete">Замінити початковий файл %1$s у сховищі застосунку на %2$s? Щоб заощадити місце, застосунок видалить файл %1$s після перевірки. Відновлений NUP може відрізнятися від початкового. Залиште місце для тимчасових файлів. Пакет і збереження залишаться.</string>
+    <string name="nx_only_move">Після перевірки ви можете самостійно перенести оригінал NUP на інший пристрій.</string>
+    <string name="nx_only_warning">Під час гри з NX можливі затримки.</string>
+    <string name="nx_only_unavailable">Потрібні перевірена конвертація, повний пакет і один файл NUP без доповнень.</string>
     <string name="nx_manage">Керувати архівом NX…</string>
     <string name="nx_pick">Вибрати архів NX…</string>
     <string name="nx_convert_action">Перетворити на NX на цьому пристрої</string>

@@ -506,6 +506,12 @@
     <string name="nx_big_file">Một tệp nén có kích thước %1$d MiB sau khi giải nén. NX có thể tải từng phần nhỏ nhanh hơn.</string>
     <string name="nx_small">Chỉ các tệp nhỏ được nén. Khả năng tăng tốc là thấp.</string>
     <string name="nx_unavailable">Không kiểm tra được tệp trò chơi. Nguồn dữ liệu vẫn giữ nguyên.</string>
+    <string name="nx_only">Chỉ giữ NX</string>
+    <string name="nx_restore">Chuyển lại sang NUP</string>
+    <string name="nx_only_delete">Thay tệp %1$s gốc trong ứng dụng bằng %2$s? Để tiết kiệm dung lượng, ứng dụng sẽ xoá tệp %1$s sau khi xác minh. Tệp NUP tạo lại có thể khác bản gốc. Hãy chừa chỗ cho tệp tạm. Gói và dữ liệu lưu vẫn được giữ.</string>
+    <string name="nx_only_move">Sau khi xác minh, bạn có thể tự chuyển NUP gốc sang thiết bị khác.</string>
+    <string name="nx_only_warning">Trò chơi có thể bị giật khi dùng NX.</string>
+    <string name="nx_only_unavailable">Cần bản chuyển đổi đã xác minh, gói đầy đủ và một NUP không có nội dung bổ sung.</string>
     <string name="nx_manage">Quản lý tệp lưu trữ NX…</string>
     <string name="nx_pick">Chọn tệp lưu trữ NX…</string>
     <string name="nx_convert_action">Chuyển sang NX trên thiết bị này</string>

@@ -125,8 +125,17 @@ final class StorageUi {
         d[0] = b.show();
     }
 
+    // A standalone NX archive supplies RomFS, not the code needed to prepare its pack again.
+    private static void protectPacks(MainActivity a, List<Game> games, List<StorageScan.Item> items) {
+        for (Game g : games) {
+            if (NxPlayback.only(a, g.titleId, new File(g.gameDir)))
+                items.removeIf(i -> GameList.canon(i.file.getPath()).equals(GameList.canon(g.packDir)));
+        }
+    }
+
     private static void gameData(MainActivity a, StorageScan.Roots r, List<Game> games, Game g) {
         List<StorageScan.Item> l = StorageScan.gameData(r, listed(List.of(g)).get(0), listed(games));
+        protectPacks(a, games, l);
         if (l.isEmpty()) { a.error(Tx.s(R.string.err_no_data_that_can_go, g.name)); return; }
         confirm(a, r, Tx.s(R.string.game_remove_name_data_question, g.name), l, Tx.s(R.string.game_the_game_stays_in_your));
     }
@@ -140,7 +149,10 @@ final class StorageUi {
         if (note != null) m.append(" ").append(note);
         else m.append(" ").append(Tx.s(R.string.game_saves_never_removed));
         Ui.confirmDanger(a, title, m, Tx.s(R.string.common_remove), () -> {
-            String why = busy(a, Game.load(a));   // something may have started while the list showed
+            List<Game> current = Game.load(a);
+            protectPacks(a, current, l);
+            if (l.isEmpty() || NxPlayback.checking()) { a.error(Tx.s(R.string.nx_only_unavailable)); return; }
+            String why = busy(a, current);   // something may have started while the list showed
             if (why != null) { a.error(why); return; }
             AlertDialog wait = new PadFocus.Builder(a).setMessage(Tx.s(R.string.game_removing)).setCancelable(false).show();
             new Thread(() -> {

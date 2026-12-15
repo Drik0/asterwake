@@ -1647,6 +1647,12 @@
     <string name="nx_big_file">Un fichier atteint %1$d Mio après décompression. NX peut accélérer les lectures partielles.</string>
     <string name="nx_small">Seuls de petits fichiers sont compressés. Un gain de vitesse est peu probable.</string>
     <string name="nx_unavailable">Vérification impossible. La source reste inchangée.</string>
+    <string name="nx_only">Garder uniquement NX</string>
+    <string name="nx_restore">Reconvertir en NUP</string>
+    <string name="nx_only_delete">Remplacer le fichier %1$s original de l’application par un fichier %2$s ? Pour libérer de la place, l’application supprimera le fichier %1$s après vérification. Le NUP reconstruit peut différer de l’original. Prévoyez de la place pour les fichiers temporaires. Le pack et les sauvegardes seront conservés.</string>
+    <string name="nx_only_move">Après vérification, vous pourrez déplacer le fichier NUP d’origine vers un autre appareil.</string>
+    <string name="nx_only_warning">Le jeu peut saccader avec NX.</string>
+    <string name="nx_only_unavailable">Il faut une conversion vérifiée, un pack complet et un seul NUP sans contenu additionnel.</string>
     <string name="nx_manage">Gérer l’archive NX…</string>
     <string name="nx_pick">Choisir une archive NX…</string>
     <string name="nx_convert_action">Convertir en NX sur cet appareil</string>

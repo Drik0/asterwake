@@ -1655,6 +1655,12 @@
     <string name="nx_big_file">Plik po rozpakowaniu zajmuje %1$d MiB. NX może szybciej wczytywać małe fragmenty.</string>
     <string name="nx_small">Skompresowane są tylko małe pliki. Przyspieszenie jest mało prawdopodobne.</string>
     <string name="nx_unavailable">Nie udało się sprawdzić plików. Źródło nie uległo zmianie.</string>
+    <string name="nx_only">Zachowaj tylko NX</string>
+    <string name="nx_restore">Przywróć format NUP</string>
+    <string name="nx_only_delete">Zastąpić oryginalny plik %1$s w pamięci aplikacji plikiem %2$s? Aby zwolnić miejsce, aplikacja usunie plik %1$s po weryfikacji. Odtworzony NUP może się różnić od oryginału. Zostaw miejsce na pliki tymczasowe. Pakiet i zapisy gry pozostaną.</string>
+    <string name="nx_only_move">Po weryfikacji możesz samodzielnie przenieść oryginalny NUP na inne urządzenie.</string>
+    <string name="nx_only_warning">Gra w formacie NX może się zacinać.</string>
+    <string name="nx_only_unavailable">Wymagana jest zweryfikowana konwersja, kompletny pakiet i pojedynczy plik NUP bez dodatków.</string>
     <string name="nx_manage">Zarządzaj archiwum NX…</string>
     <string name="nx_pick">Wybierz archiwum NX…</string>
     <string name="nx_convert_action">Konwertuj do NX na tym urządzeniu</string>

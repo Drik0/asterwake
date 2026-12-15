@@ -1671,6 +1671,12 @@
     <string name="nx_big_file">يبلغ حجم أحد الملفات بعد فك الضغط %1$d ميبيبايت. قد يحمّل NX الأجزاء الصغيرة بشكل أسرع.</string>
     <string name="nx_small">الملفات المضغوطة صغيرة فقط. من غير المرجح أن تزيد السرعة.</string>
     <string name="nx_unavailable">تعذر فحص ملفات اللعبة. لم يتغير المصدر.</string>
+    <string name="nx_only">الاحتفاظ بملف NX فقط</string>
+    <string name="nx_restore">التحويل مجددًا إلى NUP</string>
+    <string name="nx_only_delete">هل تريد استبدال ملف %1$s الأصلي في مساحة التطبيق بملف %2$s؟ سيحذف التطبيق ملف %1$s بعد التحقق لتوفير المساحة. قد يختلف ملف NUP المُعاد إنشاؤه عن الأصل. اترك مساحة للملفات المؤقتة. ستبقى الحزمة وملفات الحفظ.</string>
+    <string name="nx_only_move">بعد التحقق يمكنك نقل ملف NUP الأصلي خارج الجهاز بنفسك.</string>
+    <string name="nx_only_warning">قد يتقطع اللعب بصيغة NX.</string>
+    <string name="nx_only_unavailable">يلزم تحويل موثّق وحزمة كاملة وملف NUP واحد بلا إضافات.</string>
     <string name="nx_manage">إدارة أرشيف NX…</string>
     <string name="nx_pick">اختيار أرشيف NX…</string>
     <string name="nx_convert_action">التحويل إلى NX على هذا الجهاز</string>

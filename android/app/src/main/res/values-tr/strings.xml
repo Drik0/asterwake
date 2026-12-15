@@ -1639,6 +1639,12 @@
     <string name="nx_big_file">Bir dosya açıldığında %1$d MiB yer kaplıyor. NX küçük bölümleri daha hızlı yükleyebilir.</string>
     <string name="nx_small">Yalnızca küçük dosyalar sıkıştırılmış. Hız artışı beklenmiyor.</string>
     <string name="nx_unavailable">Dosyalar denetlenemedi. Kaynak değişmedi.</string>
+    <string name="nx_only">Yalnızca NX’i tut</string>
+    <string name="nx_restore">NUP biçimine geri dön</string>
+    <string name="nx_only_delete">Uygulama alanındaki özgün %1$s dosyası %2$s ile değiştirilsin mi? Uygulama yer kazanmak için doğrulamadan sonra %1$s dosyasını siler. Yeniden oluşturulan NUP özgün dosyadan farklı olabilir. Geçici dosyalar için yer bırakın. Paket ve kayıtlar korunur.</string>
+    <string name="nx_only_move">Doğrulamadan sonra asıl NUP dosyasını başka bir cihaza taşıyabilirsiniz.</string>
+    <string name="nx_only_warning">NX ile oynarken takılmalar olabilir.</string>
+    <string name="nx_only_unavailable">Doğrulanmış bir dönüştürme, eksiksiz bir paket ve eklentisiz tek bir NUP gerekir.</string>
     <string name="nx_manage">NX arşivini yönet…</string>
     <string name="nx_pick">NX arşivi seç…</string>
     <string name="nx_convert_action">Bu cihazda NX biçimine dönüştür</string>

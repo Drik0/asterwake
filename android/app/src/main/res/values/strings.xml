@@ -532,6 +532,12 @@
     <string name="nx_big_file">A compressed file expands to %1$d MiB. NX may load small parts faster.</string>
     <string name="nx_small">Only small files are compressed. A speedup is unlikely.</string>
     <string name="nx_unavailable">Couldn’t check the game files. The source is unchanged.</string>
+    <string name="nx_only">Keep only NX</string>
+    <string name="nx_restore">Convert back to NUP</string>
+    <string name="nx_only_delete">Replace the original %1$s file in app storage with %2$s? To save space, the app deletes the %1$s file after verification. A rebuilt NUP can differ from the original. Leave room for temporary files. Your pack and saves stay.</string>
+    <string name="nx_only_move">After verification, you can move the original NUP off this device yourself.</string>
+    <string name="nx_only_warning">NX playback may stutter.</string>
+    <string name="nx_only_unavailable">This requires a verified conversion, a complete pack and one NUP without add-ons.</string>
     <string name="nx_manage">Manage NX archive…</string>
     <string name="nx_pick">Choose NX archive…</string>
     <string name="nx_convert_action">Convert to NX on this device</string>

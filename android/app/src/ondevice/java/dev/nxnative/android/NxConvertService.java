@@ -19,10 +19,12 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import dev.nxnative.android.NxPlayback.Conversion;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.text.NumberFormat;
+import java.util.UUID;
 
 /** A user-requested conversion in its own process, bound to the screen showing its progress. */
 public final class NxConvertService extends Service {
@@ -40,7 +42,10 @@ public final class NxConvertService extends Service {
             cancelled = false;
             Game game = new Game(intent.getStringExtra("title"), intent.getStringExtra("name"),
                     intent.getStringExtra("game"), intent.getStringExtra("pack"));
-            new Thread(() -> run(game, receiver), "nx-convert").start();
+            Conversion mode = Conversion.valueOf(intent.getStringExtra("mode"));
+            String id = intent.getStringExtra("session");
+            File scratch = new File(work(this), UUID.fromString(id).toString());
+            new Thread(() -> run(game, receiver, mode, scratch), "nx-convert").start();
         } else if (receiver != null) {
             sendError(receiver, Tx.s(R.string.nx_checking));
         }
@@ -85,48 +90,93 @@ public final class NxConvertService extends Service {
         ticker = null;
     }
 
-    private void run(Game game, ResultReceiver result) {
-        File scratch = new File(NxPlayback.archives(this), ".conversion-work");
+    private static File work(Context c) {
+        return new File(NxPlayback.archives(c), ".conversion-work");
+    }
+
+    // Snapshot old staging folders once, before the launcher can start a new
+    // session. A killed converter can leave gigabytes behind.
+    private static boolean cleaned;
+    static void cleanInterrupted(Context c) {
+        if (cleaned) return;
+        cleaned = true;
+        File[] old = work(c).listFiles();
+        if (old != null && old.length > 0)
+            new Thread(() -> { for (File file : old) Job.deleteTree(file); }, "nx-clean").start();
+    }
+
+    private void run(Game game, ResultReceiver result, Conversion mode, File scratch) {
         String error = null;
+        Bundle ready = new Bundle();
+        boolean staged = false;
         try {
-            if (!NxPlayback.canConvert(this, game)) throw new IOException(Tx.s(R.string.nx_build_ids));
-            NxPlayback.buildRows(Pack.read(new File(game.packDir)));
+            boolean restore = mode == Conversion.RESTORE;
+            boolean reuse = mode.reuse();
+            boolean replace = mode.replace();
+            File input = new File(game.gameDir);
+            if (!restore) {
+                if (!NxPlayback.canConvert(this, game)) throw new IOException(Tx.s(R.string.nx_build_ids));
+                NxPlayback.buildRows(Pack.read(new File(game.packDir)));
+                if (replace && !NxPlayback.ownCopy(AppStorage.root(this), input))
+                    throw NxPlayback.unavailable();
+            }
             System.loadLibrary("nxconvert_jni");
             synchronized (this) {
                 if (cancelled) return;
                 token = createToken();
                 if (token == 0) throw new IOException(Tx.s(R.string.nx_convert_failed));
             }
-            Job.deleteTree(scratch);
             Files.createDirectories(scratch.toPath());
-            File archive = new File(scratch, "game.nx");
+            File archive = restore || reuse ? NxPlayback.currentArchive(this, game, mode)
+                    : new File(scratch, "game.nx");
+            ready.putString("archive", archive.getName());
+            boolean resume = restore && input.exists();
             long usableMiB = (scratch.getUsableSpace() >> 20) - 1024;
-            try (ParcelFileDescriptor fd = NxPlayback.conversionInput(this, game)) {
-                long bytes = fd.getStatSize();
-                if (bytes <= 0) throw new IOException(Tx.s(R.string.nx_file_missing));
-                if (usableMiB < Math.max(128, ((bytes - 1) >> 20) + 1))
-                    throw new IOException(Tx.s(R.string.nx_convert_space));
-                startProgress(result);
-                try {
-                    error = convert(fd.getFd(), archive.getPath(), Profile.switch2(game.titleId),
-                            (int) Math.min(usableMiB, Integer.MAX_VALUE), token);
-                } finally {
-                    stopProgress();
+            if (!resume && (usableMiB < 128 || restore && (usableMiB << 20) < NxPlayback.restoreBytes(this, game)))
+                throw new IOException(Tx.s(R.string.nx_convert_space));
+            if (replace) ready.putString("digest", SaveStore.sha256(input));
+            synchronized (this) { if (cancelled) return; }
+            if (!restore && !reuse) {
+                try (ParcelFileDescriptor fd = NxPlayback.conversionInput(this, game)) {
+                    long bytes = fd.getStatSize();
+                    if (bytes <= 0) throw new IOException(Tx.s(R.string.nx_file_missing));
+                    if (usableMiB < ((bytes - 1) >> 20) + 1)
+                        throw new IOException(Tx.s(R.string.nx_convert_space));
+                    startProgress(result);
+                    try {
+                        error = convert(fd.getFd(), archive.getPath(), Profile.switch2(game.titleId),
+                                (int) Math.min(usableMiB, Integer.MAX_VALUE), token);
+                    } finally {
+                        stopProgress();
+                    }
                 }
             }
-            if (error == null) {
-                result.send(VERIFYING, null);
-                org.json.JSONObject selection = NxPlayback.checkConverted(game, archive);
-                synchronized (this) {
-                    if (cancelled) return;
-                    NxPlayback.useConverted(this, game, archive, selection);
+            if (!resume && error == null && mode != Conversion.EXTERNAL) {
+                File nup = restore ? new File(scratch, "game.nup") : input;
+                if (restore) startProgress(result);
+                else result.send(VERIFYING, null);
+                try {
+                    File index = NxPlayback.index(restore ? archive : new File(scratch, "game.nx"));
+                    if (mode.verifyExternal()) {
+                        try (ParcelFileDescriptor fd = NxPlayback.conversionInput(this, game)) {
+                            error = verify("/proc/self/fd/" + fd.getFd(), archive.getPath(), index.getPath(), false, token);
+                        }
+                    } else error = verify(nup.getPath(), archive.getPath(), index.getPath(), restore, token);
+                } finally {
+                    if (restore) stopProgress();
+                }
+            }
+            synchronized (this) {
+                if (!cancelled && error == null) {
+                    result.send(COMPLETE, ready);
+                    staged = true;
                 }
             }
         } catch (IOException | SecurityException | LinkageError e) {
             error = e.getMessage();
             if (error == null) error = Tx.s(R.string.nx_convert_failed);
         } finally {
-            Job.deleteTree(scratch);
+            if (!staged) Job.deleteTree(scratch);
             synchronized (this) {
                 if (token != 0) {
                     freeToken(token);
@@ -138,8 +188,7 @@ public final class NxConvertService extends Service {
         synchronized (this) {
             if (cancelled) return;
         }
-        if (error == null) result.send(COMPLETE, null);
-        else sendError(result, error);
+        if (error != null) sendError(result, error);
     }
 
     private static void sendError(ResultReceiver receiver, String error) {
@@ -154,16 +203,18 @@ public final class NxConvertService extends Service {
     private static native void freeToken(long token);
     private static native String convert(int fd, String output, boolean switch2, int tempMiB, long token);
 
-    static Session start(MainActivity activity, Game game, Runnable refresh) {
+    private static native String verify(String nup, String archive, String index, boolean restore, long token);
+
+    static Session start(MainActivity activity, Game game, Conversion mode, Runnable refresh) {
         if (!NxPlayback.beginCheck()) return null;
-        Session session = new Session(activity, refresh);
+        Session session = new Session(activity, refresh, mode);
         Intent intent = new Intent(activity, NxConvertService.class)
-                .putExtra("title", game.titleId).putExtra("name", game.name)
+                .putExtra("session", session.id).putExtra("mode", mode.name()).putExtra("title", game.titleId).putExtra("name", game.name)
                 .putExtra("game", game.gameDir).putExtra("pack", game.packDir)
                 .putExtra("result", new ResultReceiver(new Handler(Looper.getMainLooper())) {
                     @Override protected void onReceiveResult(int code, Bundle data) {
                         if (code == FAILED) session.finish(data.getString("error"));
-                        else if (code == COMPLETE) session.finish(null);
+                        else if (code == COMPLETE) session.publish(game, data);
                         else session.progress(code);
                     }
                 });
@@ -178,15 +229,21 @@ public final class NxConvertService extends Service {
     }
 
     static final class Session implements ServiceConnection, AutoCloseable {
+        final String id = UUID.randomUUID().toString();
+        final File scratch;
         final MainActivity activity;
         final AlertDialog dialog;
         final Runnable refresh;
         final ProgressBar bar;
         final TextView status, percent;
         final NumberFormat format = NumberFormat.getPercentInstance();
-        boolean bound, closed;
+        final Conversion mode;
+        boolean bound, closed, publishing;
+        long freed;
 
-        Session(MainActivity activity, Runnable refresh) {
+        Session(MainActivity activity, Runnable refresh, Conversion mode) {
+            this.mode = mode;
+            scratch = new File(work(activity), id);
             this.activity = activity;
             this.refresh = refresh;
             LinearLayout box = new LinearLayout(activity);
@@ -200,7 +257,8 @@ public final class NxConvertService extends Service {
             box.addView(line, Ui.fill());
             bar = Ui.add(box, Ui.progress(activity), 12);
             bar.setMax(COMPLETE);
-            dialog = Ui.sheet(activity, Tx.s(R.string.nx_convert_action), box).setCancelable(false)
+            dialog = Ui.sheet(activity, Tx.s(mode == Conversion.RESTORE ? R.string.nx_restore
+                    : mode.reuse() ? R.string.nx_checking : R.string.nx_convert_action), box).setCancelable(false)
                     .setNegativeButton(android.R.string.cancel, (d, w) -> close()).create();
         }
 
@@ -224,13 +282,52 @@ public final class NxConvertService extends Service {
             finish(Tx.s(R.string.nx_convert_failed));
         }
 
+        // Serialize publication with launcher operations. Cancelling while native
+        // work is in flight leaves the original untouched. Once publication starts,
+        // hold the gate through the final file move even if the screen closes.
+        void publish(Game game, Bundle data) {
+            if (closed) {
+                // A completion queued just before Cancel belongs only to this session.
+                new Thread(() -> Job.deleteTree(scratch), "nx-discard").start();
+                return;
+            }
+            publishing = true;
+            progress(VERIFYING);
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
+            Context app = activity.getApplicationContext();
+            new Thread(() -> {
+                String error = null;
+                try {
+                    freed = NxPlayback.publish(app, game, mode, scratch, data.getString("digest"), data.getString("archive"));
+                } catch (IOException | SecurityException | LinkageError e) {
+                    error = e.getMessage() == null ? Tx.s(R.string.nx_convert_failed) : e.getMessage();
+                } finally {
+                    Job.deleteTree(scratch);
+                }
+                String message = error;
+                activity.runOnUiThread(() -> {
+                    publishing = false;
+                    if (closed) NxPlayback.endCheck();
+                    else finish(message);
+                });
+            }, "nx-publish").start();
+        }
+
         void finish(String error) {
+            if (publishing) return;
             if (closed) return;
             close();
             if (activity.isFinishing() || activity.isDestroyed()) return;
             refresh.run();
-            if (error == null) Toast.makeText(activity, Tx.s(R.string.nx_using_archive), Toast.LENGTH_SHORT).show();
-            else activity.error(Tx.s(R.string.nx_read_failed, error));
+            if (error != null) activity.error(Tx.s(R.string.nx_read_failed, error));
+            else if (mode == Conversion.VERIFY_EXTERNAL)
+                Ui.explain(activity, Tx.s(R.string.nx_only), Tx.s(R.string.nx_only_move), null)
+                        .setPositiveButton(android.R.string.ok, null).show();
+            else {
+                String message = Tx.s(mode.toOriginal() ? R.string.nx_using_original : R.string.nx_using_archive);
+                if (freed > 0) message += " " + Tx.s(R.string.game_n_freed, StorageScan.bytes(freed));
+                Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+            }
         }
 
         @Override public void close() {
@@ -238,7 +335,7 @@ public final class NxConvertService extends Service {
             closed = true;
             if (bound) activity.unbindService(this);
             dialog.dismiss();
-            NxPlayback.endCheck();
+            if (!publishing) NxPlayback.endCheck();
         }
     }
 }

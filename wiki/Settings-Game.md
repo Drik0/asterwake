@@ -14,9 +14,13 @@ New games use the original files by default. To try NX playback for a prepared s
 
 The progress bar shows the share of expected file data processed. It can pause while the converter finishes writing. Asterwake then checks the archive. You can cancel before the switch and keep playing from the original.
 
-Once the archive passes validation, Play switches to NX and keeps using the prepared pack and saves. Keep the original files available. The Play button shows the format on wide screens. On narrow screens, look under the game title.
+**Converting a game copied into the app replaces the original file.** After verification, Asterwake deletes the NUP to save space and keeps NX with a small index. The prepared pack and saves stay. NX may stutter. **Convert back to NUP** rebuilds the game and removes NX after checking the result. The NUP can use different compression or layout. Keep a separate backup if you need the exact original file.
 
-At the top of **Storage · NX**, tap **Original format** or **NX** to choose the source for the next launch. Switching keeps both copies and requires no conversion. The conversion button stays hidden until you remove the selection through **Manage NX archive…**. Removing the selection deletes an app-created copy and leaves a file you chose elsewhere intact.
+Convert back before preparing the game again. Replacement needs a complete pack and one self-contained NUP without add-ons. If the app already holds both formats, select **NX → Keep only NX** to verify the existing conversion and free space.
+
+Asterwake leaves files opened in place or selected with the file picker alone. For a NUP opened in place, convert it and choose **Keep only NX**. Once verification finishes, you can move the NUP off the device yourself. To go back, return the original to its previous location and choose **Remove NX selection**. The app verifies the NUP before removing its NX copy.
+
+When both sources are available, **Original format** and **NX** choose the next launch source. **Manage NX archive…** lets you remove a selection without deleting a file you picked.
 
 ## Switch 2 Edition
 

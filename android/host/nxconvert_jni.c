@@ -82,3 +82,30 @@ JNIEXPORT jstring JNICALL Java_dev_nxnative_android_NxConvertService_convert(
     (*env)->ReleaseStringUTFChars(env, output, dest);
     return rc ? (*env)->NewStringUTF(env, *why ? why : "NXConvert failed.") : NULL;
 }
+
+// Both commands verify the full NUP and NX before the launcher replaces a file.
+JNIEXPORT jstring JNICALL Java_dev_nxnative_android_NxConvertService_verify(
+        JNIEnv *env, jclass cls, jstring nup, jstring archive, jstring index_path, jboolean restore, jlong token) {
+    (void)cls;
+    const char *source = (*env)->GetStringUTFChars(env, nup, NULL);
+    if (!source) return NULL;
+    const char *nx = (*env)->GetStringUTFChars(env, archive, NULL);
+    if (!nx) {
+        (*env)->ReleaseStringUTFChars(env, nup, source);
+        return NULL;
+    }
+    const char *index = (*env)->GetStringUTFChars(env, index_path, NULL);
+    if (!index) {
+        (*env)->ReleaseStringUTFChars(env, archive, nx);
+        (*env)->ReleaseStringUTFChars(env, nup, source);
+        return NULL;
+    }
+    char why[512] = {0};
+    const char *args[] = {restore ? "restore-nup" : "index-nup", source, nx, index, "--frontend"};
+    Conversion *job = (Conversion *)(uintptr_t)token;
+    int rc = nxformat_run(args, sizeof args / sizeof *args, log_line, job, job->cancel, why, sizeof why);
+    (*env)->ReleaseStringUTFChars(env, index_path, index);
+    (*env)->ReleaseStringUTFChars(env, archive, nx);
+    (*env)->ReleaseStringUTFChars(env, nup, source);
+    return rc ? (*env)->NewStringUTF(env, *why ? why : "NX verification failed.") : NULL;
+}

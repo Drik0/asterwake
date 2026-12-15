@@ -506,6 +506,12 @@
     <string name="nx_big_file">展開すると%1$d MiBになる圧縮ファイルがあります。NXでは一部だけを高速に読み込める場合があります。</string>
     <string name="nx_small">圧縮されているのは小さなファイルだけです。高速化はあまり期待できません。</string>
     <string name="nx_unavailable">ゲームファイルを確認できませんでした。読み込み元は変更していません。</string>
+    <string name="nx_only">NX のみ残す</string>
+    <string name="nx_restore">NUP に戻す</string>
+    <string name="nx_only_delete">アプリ内の元の %1$s ファイルを %2$s に置き換えますか？ 容量を節約するため、検証後に %1$s ファイルを削除します。再作成した NUP は元のファイルと異なる場合があります。一時ファイル用の空き容量が必要です。パックとセーブデータは残ります。</string>
+    <string name="nx_only_move">検証後、元の NUP はご自身で別の端末に移動できます。</string>
+    <string name="nx_only_warning">NX では動作がカクつく場合があります。</string>
+    <string name="nx_only_unavailable">検証済みの変換データ、完全なパック、追加コンテンツのない単一の NUP が必要です。</string>
     <string name="nx_manage">NXアーカイブを管理…</string>
     <string name="nx_pick">NXアーカイブを選択…</string>
     <string name="nx_convert_action">この端末でNXに変換</string>

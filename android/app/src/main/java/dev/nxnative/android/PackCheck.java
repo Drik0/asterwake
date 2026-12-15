@@ -42,7 +42,7 @@ final class PackCheck {
         if (m != null) return "The pack's game code is unfinished (" + m + ".android.key is missing: an update of the pack was stopped part way). Prepare again finishes it (a few minutes; shaders are kept).";
         Job j = rewriting(c, p.dir, game, p.titleId);
         if (j != null) return "The pack's game code is being rewritten (" + j.name() + ": " + j.statusText(false) + "). Let preparing finish first.";
-        return build(p, game);
+        return NxPlayback.build(c, p, game).message;
     }
 
     /** The job that is rewriting the code of this pack folder or stopped while it did (its rewrite step is running in job.json), else null */
