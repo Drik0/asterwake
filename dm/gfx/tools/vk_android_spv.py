@@ -250,7 +250,10 @@ def pool_ubo_textures(m):
     uses = m.uses()
     def literal_reference(x, ident):
         op = x[0] & 0xffff
-        return (op in (OP_CONSTANT, OP_CAPABILITY, OP_EXTENSION, OP_NAME, OP_MEMBER_DECORATE, OP_EXECUTION_MODE)
+        # Type declarations cannot consume a descriptor pointer value. In particular,
+        # the Workgroup storage class in OpTypePointer can look like a use of ID 4.
+        return (OP_TYPE_VOID <= op <= OP_TYPE_POINTER
+                or op in (OP_CONSTANT, OP_CAPABILITY, OP_EXTENSION, OP_NAME, OP_MEMBER_DECORATE, OP_EXECUTION_MODE)
                 or (op == OP_EXT_INST and ident not in x[5:])
                 or (op == OP_COMPOSITE_EXTRACT and x[3] != ident))
     loads = {}

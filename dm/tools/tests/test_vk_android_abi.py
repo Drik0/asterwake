@@ -425,6 +425,42 @@ class Rewrites(unittest.TestCase):
         self.assertEqual(spv.pool_ubo_textures(m), 0)
         self.assertEqual(m.data(), result)
 
+    def test_compute_handle_index_from_shared_memory(self):
+        # Row 201, lane 3: word 807 (descriptor 403 before the old clamp).
+        # The live workgroup load must reach both table reads, including the
+        # handle ORed with an independent sampler word.
+        source = (DYNAMIC_UBO.replace('%row = OpConstant %u 19', '%initial = OpConstant %u 201')
+                  .replace('%main = OpFunction', '%ptr = OpTypePointer Workgroup %u\n'
+                           '%shared = OpVariable %ptr Workgroup\n%main = OpFunction')
+                  .replace('%label = OpLabel', '%label = OpLabel\nOpStore %shared %initial\n%row = OpLoad %u %shared'))
+        m = self.module(source)
+        self.valid(m)
+        store, = (x for x in m.ins if x[0] & 0xffff == spv.OP_STORE)
+        row, = (x[2] for x in m.ins if x[0] & 0xffff == spv.OP_LOAD and x[3] == store[1])
+        self.assertEqual(m.consts[store[2]][1], [201])
+        self.assertEqual(spv.pool_ubo_textures(m), 2)
+        self.valid(m)
+        banks = {r['name']: r['id'] for r in m.resources() if r['desc'] == spv.VK_UNIFORM_BUFFER}
+        reads = [x for x in m.ins if x[0] & 0xffff == spv.OP_ACCESS_CHAIN and x[3] == banks['cp_c4']]
+        self.assertEqual([(x[5], m.consts[x[6]][1]) for x in reads], [(row, [3]), (row, [3])])
+        # Trace the handle back through the bitcasts and loads, so using just
+        # the sampler word or the clamped descriptor index cannot pass.
+        defs = {x[2]: x for x in m.ins if x[0] & 0xffff in
+                (spv.OP_BITCAST, spv.OP_LOAD, spv.OP_ACCESS_CHAIN, spv.OP_BITWISE_OR)}
+        handle, = (x for x in defs.values() if x[0] & 0xffff == spv.OP_BITWISE_OR)
+        def source_bank(v):
+            for op in (spv.OP_BITCAST, spv.OP_LOAD, spv.OP_ACCESS_CHAIN):
+                self.assertEqual(defs[v][0] & 0xffff, op)
+                v = defs[v][3]
+            return v
+        self.assertEqual([source_bank(v) for v in handle[3:]], [banks['cp_c4'], banks['cp_c2']])
+        indices = {x[2]: (x[0] & 0xffff, m.consts[x[4]][1][0]) for x in m.ins
+                   if x[0] & 0xffff in (spv.OP_BITWISE_AND, spv.OP_SHR_LOGICAL) and x[3] == handle[2]}
+        pools = {r['id']: r['desc'] for r in m.resources() if r['count'] == 0}
+        self.assertEqual({pools[x[3]]: indices[x[4]] for x in m.ins
+                          if x[0] & 0xffff == spv.OP_ACCESS_CHAIN and x[4] in indices},
+                         {spv.VK_SAMPLED_IMAGE: (spv.OP_BITWISE_AND, 0xfffff), spv.VK_SAMPLER: (spv.OP_SHR_LOGICAL, 20)})
+
     def test_ubo_pool_scope(self):
         storage = DYNAMIC_UBO.replace('0 1 Unknown', '0 2 Rgba32f').replace('%sampled = OpTypeSampledImage %image\n', '').replace('%sampled', '%image')
         for description, source in {
@@ -434,6 +470,7 @@ class Rewrites(unittest.TestCase):
                 'buffer textures': DYNAMIC_UBO.replace('OpCapability Shader', 'OpCapability Shader\nOpCapability SampledBuffer')
                                                .replace('2D 0 1 0 1', 'Buffer 0 0 0 1'),
                 'unknown index': DYNAMIC_UBO.replace('%elt = OpIAdd', '%elt = OpISub'),
+                'other pointer uses': DYNAMIC_UBO.replace('OpReturn', '%r = OpCopyObject %pe %p\n%s = OpCopyObject %pe %q\nOpReturn'),
                 'unrelated bindings': DYNAMIC_UBO.replace('cp_t2da_cb4_0', 'cp_something').replace('cp_t2da_cb196612_10568000', 'cp_other')
         }.items():
             with self.subTest(description):
