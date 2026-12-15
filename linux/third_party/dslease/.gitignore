@@ -1,0 +1,7 @@
+*.o
+*.a
+tests/rotate_test
+tests/panel_test
+tests/vulkan_test
+tests/touch_test
+tests/revoke_test
