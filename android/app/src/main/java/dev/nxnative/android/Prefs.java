@@ -375,7 +375,17 @@ final class Prefs {
     static java.util.Map<String, String> recommended(Context c, String titleId) {
         Profile p = titleId == null ? null : Profile.of(titleId);
         if (p == null || p.recommend.isEmpty()) return java.util.Collections.emptyMap();
-        java.util.Map<String, String> out = new java.util.LinkedHashMap<>(Recommend.values(Recommend.parse(p.recommend), facts(c, driverChoice(c, titleId))));
+        GpuDriver.Info driver = GpuDriver.selected(c, titleId);
+        String folder = driver == null ? Recommend.SYSTEM : driver.dir.getName();
+        java.util.Map<String, String> f = facts(c, folder);
+        // A cached probe identifies the GPU, but the package in the same folder can change on update.
+        String v3 = "feature.bundled_query_wait_v3";
+        if (p.recommend.contains(v3)) {
+            boolean supported = driver != null && ThorProfile.bundledV3(c, folder, driver.packageVersion)
+                    && Readiness.queryWaitSupported(driver.queryWaitSkip, f, true, 0);
+            f.put(v3, supported ? "1" : "0");
+        }
+        java.util.Map<String, String> out = new java.util.LinkedHashMap<>(Recommend.values(Recommend.parse(p.recommend), f));
         String d = recommendedDriver(c, titleId);
         if (d != null) out.put(Recommend.DRIVER, d);
         return out;
@@ -402,6 +412,7 @@ final class Prefs {
         out.add(state(Recommend.KEEP_GPU_UP, Recommend.onOff(keepGpuUp(c, titleId)), own(c, "vk_adpf_span_any", titleId), r));
         out.add(state(Recommend.PSO_ASYNC, Recommend.onOff(psoAsync(c, titleId)), own(c, "vk_pso_async", titleId), r));
         out.add(state(Recommend.PREDICT_PIPELINES, Recommend.onOff(predictPipelines(c, titleId)), AdvancedSettings.own(c, "DM_VK_PREDICT", titleId) != null, r));
+        if (r.containsKey(Recommend.SKIP_QUERY_WAITS)) out.add(state(Recommend.SKIP_QUERY_WAITS, Recommend.onOff(skipQueryWaits(c, titleId)), own(c, "skip_query_waits", titleId), r));
         if (skipLayersGame(titleId)) out.add(state(Recommend.SKIP_LAYERS, Recommend.onOff(skipLayers(c, titleId)), own(c, "vk_skip_layers", titleId), r));
         for (Profile.Option o : p.options) {
             String k = Recommend.OPTION + o.env;
@@ -722,7 +733,7 @@ final class Prefs {
      */
     static boolean keepGpuUp(Context c, String titleId) { return of(c).getBoolean(gameKey("vk_adpf_span_any", titleId), Recommend.bool(rec(c, titleId, Recommend.KEEP_GPU_UP), false)); }
     static void keepGpuUp(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("vk_adpf_span_any", titleId), on).commit(); }
-    static boolean skipQueryWaits(Context c, String titleId) { return of(c).getBoolean(gameKey("skip_query_waits", titleId), false); }
+    static boolean skipQueryWaits(Context c, String titleId) { return of(c).getBoolean(gameKey("skip_query_waits", titleId), Recommend.bool(rec(c, titleId, Recommend.SKIP_QUERY_WAITS), false)); }
     static void skipQueryWaits(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("skip_query_waits", titleId), on).commit(); }
 
     /** Game settings › Fast FP16 shader math (TU_DEBUG=fp16, FD_MESA_DEBUG=fp16: Mesa reads them, the host reads no DM_ switch): native 16-bit half-precision ALU instructions on Turnip. Off by default */

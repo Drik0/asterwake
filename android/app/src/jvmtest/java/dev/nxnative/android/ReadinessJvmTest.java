@@ -46,6 +46,7 @@ public final class ReadinessJvmTest {
         Map<String, String> gen8 = Readiness.facts(query + "\ngpu.device=0x44050001");
         check(Readiness.turnip8xx(gen8, 0) && Readiness.queryWaitSupported(true, gen8, false, 0), "8xx keeps counts and can batch waits");
         Map<String, String> old = Readiness.facts("driver.id=18\ngpu.device=0x43050a01");
+        check(Readiness.queryWaitSupported(true, old, true, 0), "cached 740 on upgrade without a kernel model");
         check(Readiness.queryWaitSupported(true, old, true, 740), "upgraded package before first launch");
         check(!Readiness.queryWaitSupported(false, old, true, 740), "previous package");
         check(!Readiness.queryWaitSupported(true, old, false, 0), "unprobed third-party build");

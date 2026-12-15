@@ -39,6 +39,9 @@ Settings › **Readiness check** shows the GPU and the driver picked. The develo
 
 ## Visibility settings
 
+For Ocarina of Time on Adreno 740 with the bundled Universal v3 driver, the app recommends **Skip query waits**
+on and **Skip occlusion counts** off once it has checked the GPU. Your saved choices still take priority.
+
 **Skip query waits** keeps the game's occlusion counts. On supported Turnip drivers it lets the GPU finish a group of
 queries together. Universal v3 waits before publishing results, before a global draw condition needs them and when
 joining command streams. Some draws still need their own waits. If the game freezes, turn this setting off and

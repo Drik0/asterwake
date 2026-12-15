@@ -145,6 +145,17 @@ public final class RecommendJvmTest {
         check(Recommend.driver(oot, thorOld) == null, "Ocarina of Time: Qualcomm 0x802a4035 (Adreno 740): no system driver");
         Map<String, String> thorTurnip = Map.of("gpu.vendor", "0x5143", "gpu.device", "0x43050a01", "driver.id", "18");
         Map<String, String> thorSettings = Recommend.values(oot, thorTurnip);
+        String skipCounts = "option.DM_VK_OCCLUSION";
+        Map<String, String> probe = new LinkedHashMap<>(thorTurnip);
+        probe.put("feature.tu_query_wait_skip", "1");
+        check("on".equals(thorSettings.get(skipCounts)) && !thorSettings.containsKey(Recommend.SKIP_QUERY_WAITS)
+                && thorSettings.equals(Recommend.values(oot, probe)), "query support alone keeps the previous recommendation");
+        probe.put("feature.bundled_query_wait_v3", "1");
+        Map<String, String> v3 = Recommend.values(oot, probe);
+        check("on".equals(v3.get(Recommend.SKIP_QUERY_WAITS)) && "off".equals(v3.get(skipCounts)), "bundled v3 on 740 keeps counts");
+        probe.put("gpu.device", "0x44050001");
+        check(!Recommend.values(oot, probe).containsKey(Recommend.SKIP_QUERY_WAITS), "8xx keeps wait skipping optional");
+        check(Recommend.prefKeys(Recommend.SKIP_QUERY_WAITS, false).equals(List.of("skip_query_waits")), "reset the per-game wait choice");
         check(thorSettings.entrySet().containsAll(Map.of("res_preset", "performance", "upscaler", "sgsr1", "fps_cap", "60", "vegetation", "on",
                 "hold60", "off", "skip_layers", "off", "keep_gpu_up", "on", "pso_async", "on", "predict_pipelines", "on").entrySet()), "Ocarina of Time on Thor with Turnip: " + thorSettings);
         check(Integer.valueOf(0).equals(Recommend.cap(thorSettings.get("fps_cap"), true)), "no host cap on Thor with Turnip");

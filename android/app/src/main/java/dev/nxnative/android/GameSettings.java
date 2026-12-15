@@ -491,9 +491,9 @@ final class GameSettings {
         GpuDriver.Info selectedDriver = GpuDriver.selected(a, id);
         boolean turnip8xx = GpuDriver.turnip8xx(a, selectedDriver);
         Ui.Setting queryWait = GpuDriver.queryWaitSupported(a, selectedDriver)
-                ? new Ui.Setting(a, "⏱", Tx.s(R.string.game_skip_query_waits), null)
-                    .toggle(a, Prefs.skipQueryWaits(a, id), (button, on) -> Prefs.skipQueryWaits(a, id, on))
-                    .badge(Tx.s(R.string.game_experimental)).value(Tx.s(R.string.game_skip_query_waits_note))
+                ? track(recRows, Recommend.SKIP_QUERY_WAITS, new Ui.Setting(a, "⏱", Tx.s(R.string.game_skip_query_waits), null)
+                    .toggle(a, Prefs.skipQueryWaits(a, id), (button, on) -> { Prefs.skipQueryWaits(a, id, on); refresh[0].run(); })
+                    .badge(Tx.s(R.string.game_experimental)).value(Tx.s(R.string.game_skip_query_waits_note)))
                 : null;
 
         // ---- Game options: the profile's own switches ----

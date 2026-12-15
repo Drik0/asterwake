@@ -254,12 +254,13 @@ final class Readiness {
      * The driver also checks the actual sample counter at device creation. */
     static boolean queryWaitSupported(boolean packageSupport, Map<String, String> facts, boolean bundled, int bundledModel) {
         if (!packageSupport) return false;
-        long family = (long)num(facts.getOrDefault("gpu.device", "")) >> 24;
+        long device = (long)num(facts.getOrDefault("gpu.device", ""));
+        long family = device >> 24;
         if (facts.containsKey("gpu.device") && family != 0x43 && family != 7 && family != 0x44 && family != 8) return false;
         if (facts.containsKey("driver.id") && !"18".equals(facts.get("driver.id"))) return false;
         String support = facts.get("feature.tu_query_wait_skip");
         if (support != null) return "1".equals(support) && facts.containsKey("driver.id") && facts.containsKey("gpu.device");
-        return bundled && (turnip8xx(facts, bundledModel) || bundledModel == 735 || bundledModel == 740
+        return bundled && (turnip8xx(facts, bundledModel) || device == 0x43050a01L || bundledModel == 735 || bundledModel == 740
                 || bundledModel == 750 || bundledModel == 753);
     }
 

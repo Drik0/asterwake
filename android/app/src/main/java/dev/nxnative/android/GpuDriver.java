@@ -43,9 +43,10 @@ final class GpuDriver {
     }
 
     static final class Info {
-        final File dir; final String name, version, vendor, library;
+        final File dir; final String name, version, vendor, library, packageVersion;
         final boolean queryWaitSkip;
         Info(File dir, JSONObject m) {
+            packageVersion = m.optString("packageVersion", "");
             queryWaitSkip = m.optBoolean("supportsQueryWaitSkip");
             this.dir = dir;
             name = m.optString("name", dir.getName()); version = m.optString("driverVersion", ""); vendor = m.optString("vendor", ""); library = m.optString("libraryName", "");

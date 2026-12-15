@@ -23,9 +23,9 @@ final class Recommend {
     /** The settings a row can set, in the order the log and the summary list them; "option.&lt;ENV&gt;" (a profile option row) comes after them */
     static final String RES_PRESET = "res_preset", DRIVER = "driver", UPSCALER = "upscaler", HOLD60 = "hold60", FPS_CAP = "fps_cap", DRS = "drs",
             VEGETATION = "vegetation", KEEP_GPU_UP = "keep_gpu_up", PSO_ASYNC = "pso_async", PREDICT_PIPELINES = "predict_pipelines",
-            SKIP_LAYERS = "skip_layers", OPTION = "option.";
+            SKIP_LAYERS = "skip_layers", SKIP_QUERY_WAITS = "skip_query_waits", OPTION = "option.";
     static final List<String> SETTINGS = Collections.unmodifiableList(Arrays.asList(RES_PRESET, DRIVER, UPSCALER, HOLD60, FPS_CAP, DRS, VEGETATION,
-            KEEP_GPU_UP, PSO_ASYNC, PREDICT_PIPELINES, SKIP_LAYERS));
+            KEEP_GPU_UP, PSO_ASYNC, PREDICT_PIPELINES, SKIP_LAYERS, SKIP_QUERY_WAITS));
 
     // Computed from the device's memory for profiles with ram_saver on, independent of GPU matching.
     static final String RAM_SAVER = "ram_saver";
@@ -232,6 +232,7 @@ final class Recommend {
             case KEEP_GPU_UP: return Collections.singletonList("vk_adpf_span_any");
             case PSO_ASYNC: return Collections.singletonList("vk_pso_async");
             case PREDICT_PIPELINES: return Collections.singletonList("adv:DM_VK_PREDICT");
+            case SKIP_QUERY_WAITS: return Collections.singletonList(SKIP_QUERY_WAITS);
             case SKIP_LAYERS: return Collections.singletonList("vk_skip_layers");
             default: return setting.startsWith(OPTION) ? Collections.singletonList("opt_" + setting.substring(OPTION.length())) : Collections.emptyList();
         }
@@ -250,6 +251,7 @@ final class Recommend {
             case KEEP_GPU_UP: return "Keep GPU clock up";
             case PSO_ASYNC: return "Background pipelines";
             case PREDICT_PIPELINES: return "Predict unseen pipelines";
+            case SKIP_QUERY_WAITS: return "Skip query waits";
             case SKIP_LAYERS: return "Skip hidden layers";
             default: return setting;
         }

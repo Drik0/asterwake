@@ -83,8 +83,12 @@ class Fixture {
         Prefs.in.put("ndsr_choice2",2); check(mode(c,k)==1 && mode(c,o)==2);   // a recommendation beats the global pick
         Prefs.in.put("ndsr_choice2"+k,3); check(mode(c,k)==3);
         check("label1".equals(ThorProfile.label(ThorProfile.DRIVER)) && "label2".equals(ThorProfile.label(ThorProfile.OQ)) && ThorProfile.label(ThorProfile.R3) == null);   // r3 keeps its own name
+        check(ThorProfile.bundledV3(c, ThorProfile.DRIVER, "3") && !ThorProfile.bundledV3(c, ThorProfile.DRIVER, "2"));
+        check(!ThorProfile.bundledV3(c, ThorProfile.OQ, "3"));
         check(!ThorProfile.staleBundled(c)); BuildConfig.VERSION_CODE = 392; check(ThorProfile.staleBundled(c));   // an update: the bundled builds are an older APK's
+        check(!ThorProfile.bundledV3(c, ThorProfile.DRIVER, "3"));
         ThorProfile.ensureBundled(c); check(GpuDriver.installs==6 && !ThorProfile.staleBundled(c));   // all three installed again, once
+        check(ThorProfile.bundledV3(c, ThorProfile.DRIVER, "3"));
         check(ThorProfile.mainDefault().equals(ThorProfile.DRIVER));   // every other game's, until the main screen has a pick (no gpu_model file: unreadable counts)
         File model = new File(c.dir, "gpu_model"); ThorProfile.gpuModel = model.getPath();
         for (String g : new String[] {"Adreno740v2", "Adreno610v1", "Adreno830v2", "Adreno 650"}) {   // any Adreno 6xx-8xx phone, whatever its model name: the same defaults
