@@ -99,6 +99,14 @@ Folded on a phone; tap **Show**. These are for testers; the defaults are the tes
 | **Use lower screen** | On the AYN Thor, use the global lower screen setting for this game. Stats shows the dashboard, Cover shows the game art and Off shows black. Turn this per-game switch off to keep the usual lower app. An enabled companion can still use the screen. | On |
 | **Extra environment** | One `KEY=VALUE` line per setting, for testers. | None |
 
+## Optional NPU processing
+
+1. Open the game’s **Performance** tab and turn on **Use NPU for this game**. It starts off. Turning it off again keeps your choices.
+2. Under **Picture**, select a supported feature such as FSR 4.1 Lite with Auto. If prompted, install **Asterwake NPU** once for all games and confirm in Android. You can decline, keep playing on the GPU and return to this row later.
+3. Open **NPU setup and test** if your device needs activation. The Android test checks the driver only. To check whether a game is using the NPU, look at the in-game readings during play. Lite can stay idle when the game supplies no compatible image.
+
+**FSR 4 ML (2× · 1080p SDR)** is experimental. Turn on **Frame generation** in Settings first. The option appears only for supported games and hardware. It needs a 1080p SDR image before the game draws its interface, plus motion and depth data.
+
 ## Frame generation
 
 - **What it does:** adds generated frames between the game's frames, using Lossless Scaling's frame generation (LSFG). It needs a `Lossless.dll` you already own: the app looks in `Documents/Emulation/bios`, `Switch2` and `Download` on the phone's storage and copies the first it finds, or you pick one with **Pick Lossless.dll**. Without a usable file the overlay says LSFG is unavailable.
