@@ -39,10 +39,15 @@ final class ThorProfile {
      *  supports. Turnip has no Adreno 5xx or older, so those keep the phone's own driver; a model that cannot be read counts as supported. Tested on the Thor's 740 */
     private static boolean startsOnBundled() {
         if (!onAdreno()) return false;
+        int model = adrenoModel();
+        return model == 0 || model >= 600;
+    }
+
+    static int adrenoModel() {
         try {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("Adreno\\D*(\\d{3})").matcher(new String(java.nio.file.Files.readAllBytes(new File(gpuModel).toPath()), java.nio.charset.StandardCharsets.UTF_8));
-            return !m.find() || Integer.parseInt(m.group(1)) >= 600;
-        } catch (IOException | RuntimeException e) { return true; }
+            return m.find() ? Integer.parseInt(m.group(1)) : 0;
+        } catch (IOException | RuntimeException e) { return 0; }
     }
     private static boolean supportsBundledDriver(String title) {
         return (OOT.equals(title) || KIRBY_AIR_RIDERS.equals(title)) && startsOnBundled();

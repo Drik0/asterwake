@@ -44,7 +44,9 @@ final class GpuDriver {
 
     static final class Info {
         final File dir; final String name, version, vendor, library;
+        final boolean queryWaitSkip;
         Info(File dir, JSONObject m) {
+            queryWaitSkip = m.optBoolean("supportsQueryWaitSkip");
             this.dir = dir;
             name = m.optString("name", dir.getName()); version = m.optString("driverVersion", ""); vendor = m.optString("vendor", ""); library = m.optString("libraryName", "");
         }
@@ -103,6 +105,28 @@ final class GpuDriver {
         if (s.equals(SYSTEM)) return null;
         for (Info i : installed(c)) if (i.dir.getName().equals(s)) return i;
         return null;
+    }
+
+    static boolean turnip8xx(Context c, Info driver) {
+        String folder = driver == null ? SYSTEM : driver.dir.getName();
+        java.util.Map<String, String> facts = Prefs.facts(c, folder);
+        int model = ThorProfile.DRIVER.equals(folder) && !facts.containsKey("gpu.device") ? ThorProfile.adrenoModel() : 0;
+        return Readiness.turnip8xx(facts, model);
+    }
+
+    static boolean queryWaitSupported(Context c, Info driver) {
+        if (driver == null || !driver.queryWaitSkip) return false;
+        String folder = driver.dir.getName();
+        java.util.Map<String, String> facts = Prefs.facts(c, folder);
+        int model = ThorProfile.DRIVER.equals(folder) && !facts.containsKey("feature.tu_query_wait_skip")
+                ? ThorProfile.adrenoModel() : 0;
+        return Readiness.queryWaitSupported(driver.queryWaitSkip, facts, ThorProfile.DRIVER.equals(folder), model);
+    }
+
+    static void queryWaitEnv(Context c, String titleId, List<String> env) {
+        if (!Prefs.skipQueryWaits(c, titleId)) return;
+        Info driver = selected(c, titleId);
+        if (queryWaitSupported(c, driver)) Readiness.addQueryWaitSkip(env, driver.dir.getPath());
     }
 
     /** The host's switch for a run of a game (before env.txt, whose lines win) and a line for the log */

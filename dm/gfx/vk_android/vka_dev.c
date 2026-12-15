@@ -380,6 +380,15 @@ static int init_once(void) {
     VLOGQ(dev, "driver: %s (%s), driver ID %d, conformance %u.%u.%u.%u, driver version %#x; %s", pdr.driverName, pdr.driverInfo, pdr.driverID, pdr.conformanceVersion.major,
          pdr.conformanceVersion.minor, pdr.conformanceVersion.subminor, pdr.conformanceVersion.patch, V.props.driverVersion, vka_driver_tag() ? "custom (DM_VK_DRIVER)" : "the system's");
     V.driver_id = (int)pdr.driverID;
+    // A sample count may use all 32 bits even though the draw reads at most one record.
+    const char *oq_mode = getenv("TU_OQ_WFI");
+    unsigned wait_mode = !oq_mode ? 0 : !strcmp(oq_mode, "2") ? 2 : !strcmp(oq_mode, "1") ? 1 : 0;
+    V.query_draw_count = wait_mode &&
+        pdr.driverID == VK_DRIVER_ID_MESA_TURNIP && strstr(pdr.driverInfo, "[tu-oq-wfi]") &&
+        V.draw_count && f2.features.drawIndirectFirstInstance && V.props.limits.maxDrawIndirectCount == UINT32_MAX;
+    vka_visibility_setup(wait_mode);
+    if (oq_mode) VLOG("query waits TU_OQ_WFI=%u, single-draw counts %s", wait_mode, V.query_draw_count ? "supported" : "off");
+    V.sysmem_cache = pdr.driverID == VK_DRIVER_ID_MESA_TURNIP && strstr(pdr.driverInfo, "[tu-sysmem-v1]");
     V.scoped_map = VKA_ENV("DM_VK_TEX_SCOPED", 0);
     V.descriptor_join = VKA_ENV("DM_VK_IMG_SAMP_MEMO", 0);
     V.ub_join = VKA_ENV("DM_VK_UB_JOIN", 0);

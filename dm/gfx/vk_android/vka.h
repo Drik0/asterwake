@@ -139,6 +139,8 @@ typedef struct {
     // The driver (VkPhysicalDeviceDriverProperties.driverID: VK_DRIVER_ID_QUALCOMM_PROPRIETARY, VK_DRIVER_ID_MESA_TURNIP, ...). A per-driver default keys on this and on
     // feature queries, never on the driver's name; each such default keeps its DM_VK_* switch (android/README.md "Custom GPU drivers")
     int driver_id;
+    int query_draw_count;   // Turnip query wait batching with single-draw GPU counts
+    int sysmem_cache;   // Turnip compiled without binning vertex shaders, with a separate cache UUID
     int scoped_map, descriptor_join, ub_join, ub_shadows, replay_hot, tf_barrier, tf_indexed, tf_gs;
     const char *tf_gather_failure;                   // a failed gather setup disables indexed capture for this device
     int qcom_old;                                   // Qualcomm's own driver before 512.800 (512.676 on the Adreno 740): per-driver defaults key on it (vka_dev.c DM_VK_VIN_DYN, vka_pso.c DM_VK_PREWARM)
@@ -814,7 +816,8 @@ void vka_oq_draw(void);          // vka_exec.c Occlusion queries: a draw about t
 int vka_oq_counting(void);       // a samples-passed reset came with occlusion queries on: every draw counts
 uint64_t vka_dead_draws(void);   // vka_draw.c: the draws so far that changed nothing and were not drawn (vka_deaddraw.h)
 void vka_oq_pass_end(void);      // the open pass ends, or a clear is recorded inside it: its query ends
-void vka_rcg_draw(void);         // vka_exec.c Render conditions on the GPU: a draw about to be recorded in the open pass (begins conditional rendering in a predicated block)
+vka_span vka_rcg_draw(int single, vka_span *args);  // predicate for one indirect draw, or begin conditional rendering
+void vka_visibility_setup(unsigned mode);   // register the crash snapshot when the device is selected
 void vka_rcg_pass_end(void);     // the open pass ends: conditional rendering begun in it ends
 int vka_is_ndve_key(uint64_t k);
 

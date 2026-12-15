@@ -699,7 +699,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (!tod.isEmpty()) env.add("DM_TIME=" + tod);
         }
         if (prof != null && prof.vegetationDetail && !Prefs.fullVegetation(this, id)) env.add("DM_VK_VEGETATION=0");
-        if (prof != null) env.addAll(prof.optionsEnv(optEnv -> Prefs.gameOption(this, id, optEnv)));
+        if (prof != null) {
+            List<String> options = prof.optionsEnv(optEnv -> Prefs.gameOption(this, id, optEnv));
+            if (options.contains("DM_VK_OCCLUSION=0") && GpuDriver.turnip8xx(this, GpuDriver.selected(this, id)))
+                Readiness.keepOcclusionCounts(options);
+            env.addAll(options);
+        }
         Lsfg.env(this, env, npu.mlfg ? null : npu.motion ? motionDll : Lsfg.find(this));   // frame generation: the user's Lossless.dll and the settings
         GameUpscaler.env(this, id, env);   // the Upscaler (Game settings, the in-game panel): the game's own upscaler and the present's scaling
         if (Prefs.drsGame(id)) { int[] drs = Prefs.DRS[Prefs.drs(this, id)]; env.add("DM_DRS=" + drs[0] + "," + drs[1]); }   // dynamic resolution range (Prefs.DRS)
@@ -812,6 +817,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         genv.addAll(quietEnv(new File(files, "env.txt")));
         genv.addAll(envLines(Prefs.gameEnv(this, id)));
         genv.addAll(quietEnv(new File(files, "env-" + id + ".txt")));
+        GpuDriver.queryWaitEnv(this, id, genv);
         String[] denv = Readiness.gameEnv(genv, PROTECTED);
         readinessEnv = denv.length;
         probedChoice = probedChoice(denv, id);
@@ -1209,6 +1215,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (!testApp() && user.removeIf(kv -> kv.startsWith("DM_TEST_CRASH="))) unknownNotes.add("[nxlaunch] DM_TEST_CRASH not taken: the test app only");
             if (Prefs.debugLogs(this)) env.add("DM_LOG=all");   // Debug logs (Settings); a DM_LOG line of the player's (user, next) wins: the last line wins
             env.addAll(user);
+            GpuDriver.queryWaitEnv(this, id, env);
             env.add("NX_STEADY_DIR=" + getNoBackupFilesDir().getAbsolutePath());
             env.add("NX_BOOT_ID=" + steadyBootId());
             for (String k : Readiness.unknownSwitches(user, KNOWN_SWITCHES)) unknownNotes.add(Readiness.unknownLine(k, switchFrom(k, files, id), KNOWN_SWITCHES));

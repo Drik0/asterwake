@@ -1492,6 +1492,9 @@
     <string name="game_mods_remove_note">Los archivos del mod se borran de este teléfono. Los archivos del juego se conservan.</string>
     <string name="game_mods_imported">Importado %1$s (%2$d archivos). Se aplica en el próximo inicio.</string>
     <string name="game_mods_refused">No importado: %1$s</string>
+    <string name="game_skip_query_waits">Omitir esperas de consultas</string>
+    <string name="game_skip_query_waits_note">Mantiene los recuentos de oclusión. Puede bloquear la GPU.</string>
+    <string name="game_query_waits_need_counts">Desactiva «%1$s» para usar este ajuste.</string>
     <string name="game_fast_fp16_shader_math">Matemáticas de sombreado FP16 rápidas</string>
     <string name="game_fp16_on_turnip_faster">Media precisión de 16 bits en Turnip: sombreado más rápido y menos calor</string>
     <string name="game_fp16_default_precision">Precisión predeterminada</string>

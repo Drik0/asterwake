@@ -429,7 +429,7 @@ tasks.register('apk', Copy) {
 // Use the same driver that was tested with the Thor renderer settings.
 if (thorDriverPath) {
     def archive = file(thorDriverPath)
-    def expected = '3b614dfdb77e101799398171472f90c9272d0082ee04614b8481f0d6d93caa79'   // android/tools/thor-turnip/universal/build-universal.sh's zip (Mesa c5ef4bd)
+    def expected = 'c047b0465455714063a20e5d541e7d03e76839931e38ed3e3b67f92e4b6b105b'   // android/tools/thor-turnip/universal/build-universal.sh's zip (Mesa c5ef4bd)
     def driverAssets = layout.buildDirectory.dir('generated/thorDriver/assets')
     def driverTask = tasks.register('thorDriverAssets', Sync) {
         inputs.property('expectedSha256', expected)

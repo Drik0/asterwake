@@ -87,7 +87,11 @@ public final class MainActivity extends Activity {
             bundledDrivers = true;
             android.content.Context app = getApplicationContext();
             new Thread(() -> {
-                try { ThorProfile.ensureBundled(app); }
+                try {
+                    ThorProfile.ensureBundled(app);
+                    // The settings page can open while an updated driver is still unpacking.
+                    runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) gameSettingsAgain(); });
+                }
                 catch (IOException e) { android.util.Log.e("nxnative", "Bundled drivers: " + e); }
             }, "thor-drivers").start();
         }

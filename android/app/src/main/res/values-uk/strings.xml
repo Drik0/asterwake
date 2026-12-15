@@ -1500,6 +1500,9 @@
     <string name="game_mods_remove_note">Файли мода буде видалено з цього телефона. Власні файли гри залишаться.</string>
     <string name="game_mods_imported">Імпортовано %1$s (%2$d файлів). Застосується під час наступного запуску.</string>
     <string name="game_mods_refused">Не імпортовано: %1$s</string>
+    <string name="game_skip_query_waits">Пропускати очікування після запитів</string>
+    <string name="game_skip_query_waits_note">Зберігає підрахунок оклюзії. Графічний процесор може зависнути.</string>
+    <string name="game_query_waits_need_counts">Щоб скористатися цим налаштуванням, вимкніть «%1$s».</string>
     <string name="game_fast_fp16_shader_math">Швидка математика шейдерів FP16</string>
     <string name="game_fp16_on_turnip_faster">16-бітна половинна точність на Turnip: швидші шейдери, менше тепла</string>
     <string name="thor_preparing_driver">Підготовка графічного драйвера…</string>

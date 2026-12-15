@@ -18,6 +18,7 @@
 #include "vka_skipwarn.h"
 #include "vka_memu_order.h"
 #include "vka_rcgpu.h"
+#include <unistd.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -238,7 +239,7 @@ static int oq_on(void) {
     if (g_oq >= 0) return g_oq;
     g_oq = 0;
     // Turnip on an Adreno 8xx hangs the GPU without the queries: Ocarina of Time, 16 to 18 s into play, 4 of 4 runs on an 830 (issue 28, cause not found)
-    if (!VKA_ENV("DM_VK_OCCLUSION", 1) && vka_ok() && V.driver_id == VK_DRIVER_ID_MESA_TURNIP && V.props.deviceID >> 24 == 0x44)
+    if (!VKA_ENV("DM_VK_OCCLUSION", 1) && vka_ok() && V.driver_id == VK_DRIVER_ID_MESA_TURNIP && (V.props.deviceID >> 24 == 0x44 || V.props.deviceID >> 24 == 8))
         VLOG("occlusion queries: DM_VK_OCCLUSION=0 not taken on Turnip with an Adreno 8xx (its GPU hangs without them): counted");
     else if (!VKA_ENV("DM_VK_OCCLUSION", 1)) { VLOG("occlusion queries: off (DM_VK_OCCLUSION=0): every samples-passed report writes 1"); return 0; }
     if (!vka_ok()) { VRED("occlusion queries: no device: every samples-passed report writes 1"); return 0; }
@@ -356,6 +357,9 @@ static void oq_stats(char *b, size_t n, double frames) {   // every 300 frames w
 // else keeps the old rule. Reports and resets are not predicated (NVN does not condition them either), so the results still reach memory through oq_done as before.
 // DM_VK_RC_GPU=0: the old rule exactly (no copies, nothing predicated)
 static struct { int tried; VkBuffer buf; VkDeviceMemory mem; volatile uint32_t *map; PFN_vkCmdBeginConditionalRenderingEXT begin; PFN_vkCmdEndConditionalRenderingEXT end; PFN_vkCmdCopyQueryPoolResults copy; } G;
+enum { RC_DIRECT = 1, RC_MESH = 2, RC_PRED = 4 };
+static unsigned g_rc_paths;   // local to the replay worker, reset for each commit
+static uint64_t g_sub_queries0;
 static int g_rcg_on;   // conditional rendering is active in the open pass
 static uint64_t g_rcg_lo, g_rcg_copied;   // queries whose results are copied into the predicate buffer: lo .. copied (sequence numbers; copied: recorded)
 static uint64_t g_rcs_n[RCG_N], g_rcs_d[RCG_N], g_rcs_fb[RCGF_N], g_rcs_gread, g_rcs_gunread, g_rcs_gskip, g_rcs_gskipd, g_rcs_copies;   // statistics (rc_stats)
@@ -367,7 +371,9 @@ static int rcg_init(void) {   // the predicate buffer (one 32-bit result per que
     if (!V.cond_render || g_oq != 1) { VLOGQ(draw, "render conditions on the GPU: off (%s): conditions on occlusion reports in flight draw", !V.cond_render ? "the device has no VK_EXT_conditional_rendering" : "occlusion queries not counted"); return 0; }
     G.begin = (PFN_vkCmdBeginConditionalRenderingEXT)vk.vkGetDeviceProcAddr(V.dev, "vkCmdBeginConditionalRenderingEXT"); G.end = (PFN_vkCmdEndConditionalRenderingEXT)vk.vkGetDeviceProcAddr(V.dev, "vkCmdEndConditionalRenderingEXT");
     G.copy = (PFN_vkCmdCopyQueryPoolResults)vk.vkGetDeviceProcAddr(V.dev, "vkCmdCopyQueryPoolResults");
+    V.query_draw_count = V.query_draw_count && vk.vkCmdDrawIndexedIndirectCount && vk.vkCmdDrawIndirectCount;
     VkBufferCreateInfo bi = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = 4ull * OQ_N, .usage = VK_BUFFER_USAGE_CONDITIONAL_RENDERING_BIT_EXT | VK_BUFFER_USAGE_TRANSFER_DST_BIT};
+    if (V.query_draw_count) bi.usage |= VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
     if (!G.begin || !G.end || !G.copy || vk.vkCreateBuffer(V.dev, &bi, NULL, &G.buf)) { G.buf = VK_NULL_HANDLE; VRED("render conditions on the GPU: no predicate buffer: conditions on occlusion reports in flight draw"); return 0; }
     VkMemoryRequirements mr; vk.vkGetBufferMemoryRequirements(V.dev, G.buf, &mr);
     uint32_t t = vka_mem_type(mr.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, 0); int host = t != UINT32_MAX;   // (host-visible: the statistics read what the GPU decided)
@@ -392,7 +398,21 @@ static void rcg_cmd(const void *a) {
     G.begin(w.cb, &bi);
 }
 static void rcg_rec(uint32_t begin) { rcg_arg w = {g_cb, begin, S.rc_slot, S.rc_inv}; if (!vka_enc_call(rcg_cmd, &w, sizeof w)) rcg_cmd(&w); }   // in order with the encoder's calls
-void vka_rcg_draw(void) { if (S.rc_gpu && !g_rcg_on && g_cb && vka_rp_is_open()) { rcg_rec(1); g_rcg_on = 1; } }   // vka_draw.c: a draw about to be recorded in the open pass
+// With deferred query waits, keep the global draw predicate out of the sample-event stream.
+// The submission barrier already covers indirect reads of the copied 32-bit result.
+// A direct draw needs one scratch record. A mesh batch already has its arguments.
+vka_span vka_rcg_draw(int single, vka_span *args) {
+    if (S.rc_gpu && g_cb && vka_rp_is_open()) {
+        if (rcg_use_count(V.query_draw_count, single, S.rc_inv) &&
+            (!args || vka_scratch(sizeof(VkDrawIndexedIndirectCommand), 4, args))) {
+            vka_rcg_pass_end();   // the preceding draw in this block may have required a global predicate
+            g_rc_paths |= args ? RC_DIRECT : RC_MESH;
+            return (vka_span){.buf = G.buf, .off = 4ull * S.rc_slot};
+        }
+        if (!g_rcg_on) { rcg_rec(1); g_rcg_on = 1; g_rc_paths |= RC_PRED; }
+    }
+    return (vka_span){0};
+}
 void vka_rcg_pass_end(void) { if (g_rcg_on) { g_rcg_on = 0; if (g_cb) rcg_rec(0); } }    // vka_draw.c: the pass ends (conditional rendering begun in it ends in it)
 static void rcg_block_end(void) { vka_rcg_pass_end(); if (S.rc_gpu) { S.rc_gpu = 0; vka_draw_run_break(); } g_rcg_cur = -1; }   // (an instanced run joins no draw across the block's edge)
 // 32-bit results (the predicate is 32 bits): Vulkan wraps or saturates a larger count, so only a query of exactly a multiple of 2^32 samples could read 0
@@ -714,7 +734,50 @@ void vka_exec_hang_parts(void) {
 enum { NHREC = 16 };
 static struct { uint64_t fence, frame, queue, draws, ops, skipped, t_ns, sub_ns; } g_hrec[NHREC];
 static uint64_t g_sub_draws0, g_sub_ops0, g_sub_skip0, g_sub_t0;
+// A signal can interrupt replay or the driver itself. Only inspect published values,
+// never touch a live command buffer, stdio, or a driver entry point in this callback.
+static _Atomic unsigned g_wait_mode;
+static _Atomic uint64_t g_last_visibility;
+// Publish a complete per-fence record for the hang reporter on another thread.
+// Low three bits are paths, the next sixteen are a saturating count. A wait may split a fence.
+static _Atomic uint64_t g_visibility[NHREC];
+static void record_visibility(uint64_t fence, uint64_t queries, unsigned paths) {
+    _Atomic uint64_t *slot = &g_visibility[fence % NHREC];
+    uint64_t prev = atomic_load_explicit(slot, memory_order_relaxed);
+    if ((prev >> 19) == fence) {
+        queries += (prev >> 3) & 0xffff;
+        paths |= prev & 7;
+    }
+    if (queries > 0xffff) queries = 0xffff;
+    atomic_store_explicit(slot, (fence << 19) | (queries << 3) | paths, memory_order_relaxed);
+    atomic_store_explicit(&g_last_visibility, (fence << 3) | paths, memory_order_relaxed);
+}
+
+static char *gpu_field(char *p, const char *label, uint64_t x) {
+    while (*label) *p++ = *label++;
+    char digits[20]; unsigned n = 0;
+    do { digits[n++] = '0' + x % 10; x /= 10; } while (x);
+    while (n) *p++ = digits[--n];
+    return p;
+}
+static void visibility_dump(void) {
+    uint64_t tag = atomic_load_explicit(&g_last_visibility, memory_order_relaxed);
+    char line[256], *p = gpu_field(line, "[dm] [vk] GPU state TU_OQ_WFI=", atomic_load(&g_wait_mode));
+    p = gpu_field(p, " done=", vka_done());
+    p = gpu_field(p, " queued=", vka_fence_queued());
+    p = gpu_field(p, " last_recorded=", tag >> 3);
+    p = gpu_field(p, " count_direct=", !!(tag & RC_DIRECT));
+    p = gpu_field(p, " count_mesh=", !!(tag & RC_MESH));
+    p = gpu_field(p, " predicate=", !!(tag & RC_PRED));
+    *p++ = '\n';
+    if (write(2, line, (size_t)(p - line)) < 0) {}
+}
+void vka_visibility_setup(unsigned mode) {
+    atomic_store(&g_wait_mode, mode);
+    crash_set_gpu_dump(visibility_dump);
+}
 void vka_exec_hang_report(uint64_t fence) {
+    visibility_dump();
     vka_compute_report_log();
     crash_report();
     uint64_t t = now_ns();
@@ -727,7 +790,13 @@ void vka_exec_hang_report(uint64_t fence) {
         else snprintf(when, sizeof when, "the host has not confirmed a successful return from its latest commit");
         VRED("GPU hang: submission %llu (frame %llu, queue serial %llu): %llu draws, %llu clears / copies, %llu skipped, recorded in %.2f ms, %s",
              (unsigned long long)g_hrec[i].fence, (unsigned long long)g_hrec[i].frame, (unsigned long long)g_hrec[i].queue, (unsigned long long)g_hrec[i].draws,
-             (unsigned long long)g_hrec[i].ops, (unsigned long long)g_hrec[i].skipped, g_hrec[i].t_ns / 1e6, when); }
+             (unsigned long long)g_hrec[i].ops, (unsigned long long)g_hrec[i].skipped, g_hrec[i].t_ns / 1e6, when);
+        uint64_t vis = atomic_load_explicit(&g_visibility[i], memory_order_relaxed);
+        unsigned paths = vis & 7, queries = (vis >> 3) & 0xffff;
+        if ((vis >> 19) == f && (paths || queries))
+            VRED("GPU hang visibility fence=%llu queries=%u count_direct=%u count_mesh=%u predicate=%u",
+                 (unsigned long long)f, queries, !!(paths & RC_DIRECT), !!(paths & RC_MESH), !!(paths & RC_PRED));
+    }
     unsigned k = (g_slot_i - 1) % NSLOT;
     if (g_slot_ts[k]) VRED("GPU hang: the submission being recorded (frame %llu) had handed %u parts to the queue, %u of them seen finished", (unsigned long long)g_slot_frame[k],
                            g_slot_parts[k] - 1, g_part_seen);
@@ -754,7 +823,6 @@ int vka_rec_tid(void) { return atomic_load_explicit(&g_rec_tid, memory_order_rel
 // they share went to them about as often as to the replay (Donkey Kong Bananza's level: the replay's recording took 40-45 ms of wall time a frame for 29-35 ms of CPU)
 #include <sys/resource.h>
 #include <errno.h>
-#include <unistd.h>
 static void replay_nice(void) {
     static int tid, orig, cur = 1000;
     int t = gettid(); if (t != tid) { tid = t; errno = 0; int p = getpriority(PRIO_PROCESS, 0); orig = errno ? 0 : p; cur = 1000; }   // (a new recording thread: its own priority first)
@@ -821,6 +889,7 @@ void vka_rp_sub_begin(void) {
     { uint64_t tj0 = now_ns(); vka_mem_join_due(); g_t_join += now_ns() - tj0; }   // parts of a pool placed by parts that a range given to the GPU lies across, joined into one (vka_mem.c "Joining parts"): before anything is recorded
     if (vka_hung()) return;
     g_sub_draws0 = g_stat_draws; g_sub_ops0 = g_stat_ops; g_sub_skip0 = g_stat_skipped; g_sub_t0 = now_ns(); g_n_sub++; g_rc_rec = 1;
+    g_rc_paths = 0; g_sub_queries0 = g_oq_head;
     g_rcg_on = 0; rcg_resolve();   // (Render conditions on the GPU: what the finished submissions' predicated blocks did)
     if (!g_pool) {
         VkCommandPoolCreateInfo pi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, .queueFamilyIndex = V.qf};
@@ -1104,6 +1173,7 @@ static uint64_t sub_commit(uint64_t reserved, int has_sig, uint64_t signal) {
     if (vka_hung()) goto cpu_effects;
     g_rec_ns += now_ns() - g_sub_t0;
     g_hrec[fence % NHREC] = (typeof(g_hrec[0])){fence, g_frame, S.serial, g_stat_draws - g_sub_draws0, g_stat_ops - g_sub_ops0, g_stat_skipped - g_sub_skip0, now_ns() - g_sub_t0, 0};
+    record_visibility(fence, g_oq_head - g_sub_queries0, g_rc_paths);
     vka_tex_gw_commit(fence);
     vka_floor_commit(tail);
     tc0 = now_ns();

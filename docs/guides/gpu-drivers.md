@@ -36,3 +36,27 @@ If a game draws wrongly or crashes on one driver, try the other one and say whic
 
 Settings › **Readiness check** shows the GPU and the driver picked. The developer details are in
 [android/README.md, Custom GPU drivers](../../android/README.md#custom-gpu-drivers).
+
+## Visibility settings
+
+**Skip query waits** keeps the game's occlusion counts. On supported Turnip drivers it lets the GPU finish a group of
+queries together. Universal v3 waits before publishing results, before a global draw condition needs them and when
+joining command streams. Some draws still need their own waits. If the game freezes, turn this setting off and
+restart the game. Include the selected driver and the game log with a report.
+
+**Skip occlusion counts** treats each query as visible. It can reveal hidden objects and makes the wait setting
+inactive. The app keeps real counts on Turnip on Adreno 8xx even if you saved a choice on another driver. Supported
+8xx devices can still use **Skip query waits**.
+
+### Reading a GPU failure report
+
+The Android renderer keeps the latest submission information in memory. A caught fatal signal, watchdog report or
+GPU hang can write a **GPU state** line. Compare **done** with **queued** to see whether work remained outstanding.
+**last_recorded** describes the newest recorded submission. On a hang, match the first pending fence with a
+**GPU hang visibility** entry to check the number of queries and which drawing paths ran. A path flag alone cannot
+identify the stalled draw. A process killed by the system may leave no final line.
+
+To check query ordering on the host, run
+`python3 android/tools/thor-turnip/universal/test-query-waits.py <patched-source-tree>`
+after applying the driver build patches. The test uses a C++17 compiler and checks primary and secondary command
+buffers, ordering before conditional draws, and the extra barrier on Adreno 8xx.

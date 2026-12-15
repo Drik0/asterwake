@@ -236,6 +236,45 @@ final class Readiness {
         return "[RED] " + name + " (" + from + Words.s("ready_is_not_a_switch_of", ") is not a switch of this build: nothing reads it") + (near != null ? Words.s("ready_did_you_mean", "; did you mean ") + near + "?" : "") + Words.s("ready_docs_env_switches_tsv_lists", " (docs/env_switches.tsv lists the switches)");
     }
 
+    /** Mirrors the replay's restriction on skipping counts (vka_exec.c, oq_on). */
+    static boolean turnip8xx(Map<String, String> facts, int bundledModel) {
+        if (facts.containsKey("driver.id") && !"18".equals(facts.get("driver.id"))) return false;
+        if (!facts.containsKey("gpu.device")) return bundledModel >= 800 && bundledModel < 900;
+        long family = (long)num(facts.get("gpu.device")) >> 24;
+        return ("18".equals(facts.get("driver.id")) || bundledModel != 0) && (family == 0x44 || family == 8);
+    }
+
+    /** Ignore a saved option that is hidden for this driver. Leave the preference intact for other drivers. */
+    static void keepOcclusionCounts(List<String> options) {
+        options.removeIf("DM_VK_OCCLUSION=0"::equals);
+    }
+
+    /** A game may have no probe yet, or the previous package's facts under the same folder.
+     * Before a probe, only the bundled build's A7xx gen2/3 and A8xx models qualify.
+     * The driver also checks the actual sample counter at device creation. */
+    static boolean queryWaitSupported(boolean packageSupport, Map<String, String> facts, boolean bundled, int bundledModel) {
+        if (!packageSupport) return false;
+        long family = (long)num(facts.getOrDefault("gpu.device", "")) >> 24;
+        if (facts.containsKey("gpu.device") && family != 0x43 && family != 7 && family != 0x44 && family != 8) return false;
+        if (facts.containsKey("driver.id") && !"18".equals(facts.get("driver.id"))) return false;
+        String support = facts.get("feature.tu_query_wait_skip");
+        if (support != null) return "1".equals(support) && facts.containsKey("driver.id") && facts.containsKey("gpu.device");
+        return bundled && (turnip8xx(facts, bundledModel) || bundledModel == 735 || bundledModel == 740
+                || bundledModel == 750 || bundledModel == 753);
+    }
+
+    /** Apply after all user lines. A driver override, a manual wait mode or skipped counts takes precedence. */
+    static void addQueryWaitSkip(List<String> env, String driverPath) {
+        String driver = null;
+        boolean counts = true;
+        for (String kv : env) {
+            if (kv.startsWith("TU_OQ_WFI=") || kv.startsWith("TU_OQ_NO_WFI=")) return;
+            if (kv.startsWith("DM_VK_DRIVER=")) driver = kv;
+            if (kv.startsWith("DM_VK_OCCLUSION=")) counts = !kv.equals("DM_VK_OCCLUSION=0");
+        }
+        if (counts && ("DM_VK_DRIVER=" + driverPath).equals(driver)) env.add("TU_OQ_WFI=2");
+    }
+
     static String[] driverEnv(List<String> env) {
         List<String> out = new ArrayList<>();
         for (String kv : env) if (kv.startsWith("DM_VK_DRIVER=") || kv.startsWith("DM_VK_HOOKDIR=")) out.add(kv);
