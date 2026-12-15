@@ -29,6 +29,121 @@ def run_fixture(code, *sources, args=((),)):
 
 
 class ReplayTextures(unittest.TestCase):
+    def test_mip_copy_requires_matching_storage_and_no_newer_writes(self):
+        source = (DM / "gfx/vk_android/vka_mip_back.inc").read_text()
+        code = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <pthread.h>
+#include "vka_texlimit.h"
+#include <vulkan/vulkan_core.h>
+typedef struct {
+    const uint8_t *mem;
+    struct { uint64_t size; } L;
+    uint64_t mip_pgen, gw_seen;
+    int from_mem, gpu_owned, vpool;
+} vka_img;
+typedef struct { uint64_t lo, hi, seq; } gw_t;
+typedef struct { int unused; } mip_snapshot;
+static vka_img image = {(void *)0x40000, {0x34600}, 7, 2, 1, 1};
+static unsigned copies;
+static pthread_mutex_t g_tmu = PTHREAD_MUTEX_INITIALIZER;
+#define nvn_pool_use(v) ((void)0)
+#define img_pool_dead(i) 0
+#define live_first(a,k) (&image) // a linear scan can return an unrelated image
+#define live_next(i,a,k) NULL
+#define mip_store(cb,im,dst,save) (++copies)
+#define gw_add(...) ((void)0)
+"""
+        code += source[source.index("void vka_tex_gw_copy("):source.index("// The upload batch")]
+        code += section("#define GW_TAKES(im)", "\n") + "\n"
+        code += """
+static void retire(gw_t *w) {
+    vka_img *im = &image;
+    if (!GW_TAKES(im) || (uintptr_t)im->mem >= w->hi) return;
+    do {
+        uint64_t a = (uintptr_t)im->mem;
+""" + section("if (w->lo >= a + im->L.size || im->gw_seen", "if (keep && !GW_TAKES") + """
+    } while (0);
+}
+int main(void) {
+    VkCommandBuffer cb = (VkCommandBuffer)1;
+    vka_tex_gw_copy(cb, 0x100000, 0x200000, 0x34600);
+    vka_tex_gw_copy(cb, 0x40000, 0x200000, 0x34400);
+    vka_tex_gw_copy(cb, 0x40000, 0x41000, 0x34600);
+    assert(!copies);
+    retire(&(gw_t){0x40000,0x40001,2});
+    retire(&(gw_t){0x74600,0x74610,3});
+    vka_tex_gw_copy(cb, 0x40000, 0x200000, 0x34600);
+    assert(copies == 1);
+    retire(&(gw_t){0x745ff,0x74610,4});
+    vka_tex_gw_copy(cb, 0x40000, 0x200000, 0x34600);
+    assert(copies == 1 && image.gpu_owned && !image.mip_pgen);
+}
+"""
+        run_fixture(code)
+
+    def test_mip_snapshot_only_supplies_the_current_copy(self):
+        source = (DM / "gfx/vk_android/vka_mip_back.inc").read_text()
+        code = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <vulkan/vulkan_core.h>
+typedef struct {
+    uintptr_t mem;
+    struct { uint64_t size; } L;
+    struct { unsigned format; } d;
+    unsigned w, h, levels, usage;
+    VkImage img;
+    uint64_t gw_seen;
+} vka_img;
+enum { GW_COPY, GW_OPAQUE };
+typedef struct { uint64_t lo, hi, src, seq, fence; uint32_t kind, value; uint8_t *data; } gw_t;
+static gw_t g_gw[2];
+static int g_ngw, copies;
+#define vka_rp_fence() 45
+#define vka_rp_cb() ((VkCommandBuffer)1)
+#define vka_rp_is_open() 0
+#define mip_candidate(im) 1
+#define vka_barrier(cb) ((void)0)
+#define gml_may_write(...) 0
+static void copy(VkCommandBuffer cb, VkBuffer b, VkImage i, VkImageLayout layout, uint32_t n, const VkBufferImageCopy *r) {
+    assert(n == 9 && r[8].bufferOffset == 2048);
+    copies++;
+}
+static struct { PFN_vkCmdCopyBufferToImage vkCmdCopyBufferToImage; } vk = {copy};
+"""
+        code += source[source.index("typedef struct {\n    VkBuffer buf;"):source.index("static int mip_store(")]
+        code += source[source.index("static const gw_t *mip_find("):]
+        code += r"""
+int main(void) {
+    vka_img im = {8192, {0x34600}, {13}, 260, 260, 9, VK_IMAGE_USAGE_TRANSFER_DST_BIT};
+    mip_snapshot snap = {0, 45, 260, 260, 9, 13};
+    snap.regions[8].bufferOffset = 2048;
+    g_gw[0] = (gw_t){8192, 8192+0x34600, 4096, 8, 0, GW_COPY, 0, (uint8_t *)&snap};
+    g_ngw = 1;
+    assert(!mip_restore(&im, (VkCommandBuffer)2)); // independent upload batch
+    snap.fence--;
+    assert(!mip_restore(&im, vka_rp_cb()));
+    snap.fence++;
+    g_gw[0].fence = 45;
+    assert(!mip_restore(&im, vka_rp_cb()));
+    g_gw[0].fence = 0;
+    g_gw[0].hi--;
+    assert(!mip_restore(&im, vka_rp_cb()));
+    g_gw[0].hi++;
+    im.d.format++;
+    assert(!mip_restore(&im, vka_rp_cb()));
+    im.d.format--;
+    g_gw[1] = (gw_t){8191, 8193, 0, 9, 0, GW_OPAQUE};
+    g_ngw++;
+    assert(!mip_restore(&im, vka_rp_cb()) && !copies && !im.gw_seen);
+    g_gw[1].hi = 8192;
+    assert(mip_restore(&im, vka_rp_cb()) && copies == 1 && im.gw_seen == 8);
+}
+"""
+        run_fixture(code)
+
     def test_atlas_feedback(self):
         code = r"""
 #include <assert.h>

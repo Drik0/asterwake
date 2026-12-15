@@ -651,6 +651,10 @@ static int vl_learn(VkFormat a, VkFormat b, uint32_t w, uint32_t h);
 static pthread_mutex_t g_vlmu;
 static int same_shape(const vka_img *a, const tex_t *t, const vka_fmt *f, int learn) {   // learn = 0: a diagnostic's question (vka_cap_shared), nothing learned or logged
     if (a->mem != t->mem || a->d.target != t->d.target || a->d.width != t->d.width || a->d.height != t->d.height || a->d.depth != t->d.depth || a->d.levels != t->d.levels || a->d.samples != t->d.samples) return 0;
+    if ((a->d.flags | t->d.flags) & NVN_TEXTURE_FLAGS_MINIMAL_LAYOUT) {
+        if (a->d.flags != t->d.flags || a->d.pkg_layout != t->d.pkg_layout || a->L.size != t->L.size ||
+            a->L.tileH != t->L.tileH || a->L.tileD != t->L.tileD) return 0;
+    }
     if (a->f.vk == f->vk) return 1;
     if (!(a->f.kind <= 2 && f->kind <= 2 && a->f.bpb == f->bpb && !compressed(&a->f) && !compressed(f))) return 0;
     int lv = img_lists(a, f->vk), lw = img_lists(a, f->view);
@@ -1142,6 +1146,11 @@ static int storage_mode(const tex_t *t, const uint8_t *c, const vka_fmt *f, int 
     else if (linear && t->pool) want = ST_TRACK;
     else if (is_vid) want = ST_TRACK;
     else if (comp && !(d->flags & (NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_COMPRESSIBLE | NVN_TEXTURE_FLAGS_SPARSE)) && mem_any_mapped(c, t)) want = ST_TRACK;
+    // A partial first render must preserve the other texels and levels for a later buffer copy.
+    else if (d->flags == NVN_TEXTURE_FLAGS_MINIMAL_LAYOUT && d->levels > 1 && d->target == NVN_TEXTURE_TARGET_2D &&
+             d->levels <= 16 && (f->bpb == 1 || f->bpb == 2 || f->bpb == 4) &&
+             t->L.size <= VKTL_PARK_ONCE_MAX && !d->pkg_layout && !t->L.tileH && !t->L.tileD &&
+             (pf & NVN_MEMORY_POOL_FLAGS_CPU_CACHED) && nvn2_sampled_content(t, f, pf, 1)) want = ST_TRACK;
     else if (nvn2_sampled_content(t, f, pf, sampled)) {
         want = ST_TRACK;
         if (LOG_ON(tex) && g_nvn2_first[0] < 4) {
@@ -1205,11 +1214,12 @@ static void gw_add(int kind, uint64_t dst, uint64_t n, uint64_t src, uint32_t va
             }
             if (g_gw[i].lo < dst + n && dst < g_gw[i].hi) break;
         }
-    uint8_t *cp = NULL; if (kind == GW_UPDATE && (cp = malloc(n))) memcpy(cp, data, n); else if (kind == GW_UPDATE) kind = GW_OPAQUE;
+    uint8_t *cp = kind == GW_COPY ? (uint8_t *)data : NULL;   // an optional snapshot owned by the copy, freed with the write
+    if (kind == GW_UPDATE && (cp = malloc(n))) memcpy(cp, data, n); else if (kind == GW_UPDATE) kind = GW_OPAQUE;
     g_gw[g_ngw++] = (gw_t){dst, dst + n, src, g_gwseq++, 0, (uint32_t)kind, value, cp};
     pthread_mutex_unlock(&g_tmu);
 }
-void vka_tex_gw_copy(uint64_t src, uint64_t dst, uint64_t n) { gw_add(GW_COPY, dst, n, src, 0, NULL); }
+static int mip_moves;   // exact copies with a linear scratch snapshot in this submission (g_tmu)
 void vka_tex_gw_fill(uint64_t dst, uint64_t n, uint32_t value) { gw_add(GW_FILL, dst, n, 0, value, NULL); }
 void vka_tex_gw_update(uint64_t dst, uint64_t n, const void *data) { gw_add(GW_UPDATE, dst, n, 0, 0, data); }
 void vka_tex_gw_opaque(uint64_t dst, uint64_t n) { gw_add(GW_OPAQUE, dst, n, 0, 0, NULL); }
@@ -1402,6 +1412,7 @@ static void watch_scan(VkCommandBuffer cb) {   // caller holds g_tmu and nvn_poo
 }
 void vka_tex_gw_commit(uint64_t fence) {   // the writes recorded since the last commit belong to this submission
     pthread_mutex_lock(&g_tmu);
+    mip_moves = 0;
     for (int i = g_ngw - 1; i >= 0 && !g_gw[i].fence; i--) g_gw[i].fence = fence;
     for (gml_log *log = g_gml_pending; log && !log->fence; log = log->next) log->fence = fence;
     pthread_mutex_unlock(&g_tmu);
@@ -1414,7 +1425,7 @@ static uint8_t *gw_content(const uint8_t *mem, uint64_t n, uint64_t *seen) {
         gw_t *w = &g_gw[i];
         if (w->fence && w->fence <= done) continue;   // landed: memory has it
         if (w->hi <= a || w->lo >= b) continue;
-        if (w->kind == GW_OPAQUE) { if (w->seq - 1 < cap) cap = w->seq - 1; continue; }
+        if (w->kind == GW_OPAQUE || (w->kind == GW_COPY && w->data)) { if (w->seq - 1 < cap) cap = w->seq - 1; continue; }
         if (!c) { if (!(c = malloc(n))) { cap = 0; break; } dm_guest_read_mapped(c, (uintptr_t)mem, n); }
         uint64_t lo = w->lo > a ? w->lo : a, hi = w->hi < b ? w->hi : b;
         if (w->kind == GW_FILL) { for (uint64_t k = lo; k < hi; k++) { uint32_t v = w->value; c[k - a] = ((const uint8_t *)&v)[(k - w->lo) & 3]; } }
@@ -1439,6 +1450,8 @@ static int gml_may_write(uint64_t a, uint64_t n, uint64_t done) {
     }
     return 0;
 }
+#include "vka_mip_back.inc"
+
 // Guest range [addr, addr + n) as the GPU sees it after the writes recorded so far (for a uniform buffer shadowed in scratch while inline updates are deferred in an open pass):
 // 1 = known and written to out (or, when out is NULL, known without reading), 0 = an uncompleted opaque write or a copy from a range with a pending write overlaps [addr, addr + n)
 int vka_tex_gw_read(uint64_t addr, uint64_t n, void *out) {
@@ -1453,7 +1466,7 @@ int vka_tex_gw_read(uint64_t addr, uint64_t n, void *out) {
         const gw_t *w = &g_gw[i];
         if (w->fence && w->fence <= done) continue;
         if (w->hi <= a || w->lo >= b) continue;
-        if (w->kind == GW_OPAQUE) { ok = 0; break; }
+        if (w->kind == GW_OPAQUE || (w->kind == GW_COPY && w->data)) { ok = 0; break; }
         uint64_t lo = w->lo > a ? w->lo : a, hi = w->hi < b ? w->hi : b;
         if (w->kind == GW_COPY) {
             for (int j = 0; j < i; j++) {
@@ -1594,6 +1607,7 @@ static void upload_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb, int 
     if (!late_edges) img_edges_take(im);
     if (first) { atomic_fetch_add_explicit(&g_first_prot_ns, t1 - t0, memory_order_relaxed); if (!late_edges) atomic_fetch_add_explicit(&g_first_edge_ns, now_ns() - t1, memory_order_relaxed); }
     if (vka_nan_on()) { first_read(); im->hash = mem_hash(t->mem, t->L.size); }
+    if (first && mip_moves && mip_restore(im, cb)) return;
     uint8_t *c = im->vpool ? NULL : gw_content(t->mem, t->L.size, &im->gw_seen);   // (a sparse pool's storage is read through its page table: upload_)
     if (!c && !im->vpool) c = unmapped_content(t);
     int direct = !c;
@@ -2609,6 +2623,7 @@ static void img_first_use(vka_img *im, const tex_t *t, VkCommandBuffer cb, int m
     vka_img_barrier(cb, im->img, im->aspect, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
     im->inited = 1; im->first_fence = vka_rp_fence();   // (its first content is recorded below, into this part or an upload batch sent before it)
     if (mode != ST_ZERO) im->from_mem = 1;
+    if (mode == ST_TRACK && im->d.flags == NVN_TEXTURE_FLAGS_MINIMAL_LAYOUT && im->levels > 1) im->mip_pgen = im->pgen;
     im->mode = (uint8_t)mode;
     if (im->rs && mode == ST_ZERO && sparse_gpu(t, &im->f)) { im->vbind = 1; sparse_bind(im, cb, 1); }   // (a GPU-written sparse texture: its tiles bound before the clear below)
     // (an upload into the upload batch may send it and go on in the next one: vka_up_cur is where it ended; NULL: none could be begun after a GPU hang)
@@ -3813,7 +3828,8 @@ vka_img *vka_tex_get(const tex_t *t, VkCommandBuffer cb) {
             big_note(im, t);
             // Its first content through the upload batch when cb is the replay's (vka_dev.c "Upload batches"): staging that retires on the batch's own completion
             uint64_t tb0 = now_ns();
-            VkCommandBuffer ucb = !ds_here(im, cb) && cb && cb == vka_rp_cb() && vka_up_on() ? vka_up_begin() : VK_NULL_HANDLE;
+            int ordered = mip_moves && im->d.flags == NVN_TEXTURE_FLAGS_MINIMAL_LAYOUT && !vka_rp_is_open() && mip_find(im);
+            VkCommandBuffer ucb = !ordered && !ds_here(im, cb) && cb && cb == vka_rp_cb() && vka_up_on() ? vka_up_begin() : VK_NULL_HANDLE;
             uint64_t tb = now_ns() - tb0;
             if (touch_active()) touch_faults(1);
             if (vka_atlas_on() && (mode == ST_TRACK || mode == ST_FILL)) atlas_arrival(im);
@@ -6059,7 +6075,7 @@ void vka_tex_prepare(VkCommandBuffer cb) {
         // does not promise either way
         static vka_img **by; static int bycap, nall; static uint64_t by_gen = ~0ull; int nby = 0; uint64_t maxsz = 0, done = vka_done(); int k = 0, any = 0;
         int keep = VKA_ENV("DM_VK_GW_SORT_KEEP", 1) != 0, diag = rc_on();
-        #define GW_TAKES(im) ((im)->from_mem && !(im)->gpu_owned && (im)->mem && !(im)->vpool && !img_pool_dead(im))
+        #define GW_TAKES(im) ((im)->from_mem && (!(im)->gpu_owned || (im)->mip_pgen) && (im)->mem && !(im)->vpool && !img_pool_dead(im))
         for (int i = 0; i < g_ngw && !any; i++) any = g_gw[i].fence && g_gw[i].fence <= done;
         if (any) {
             if (bycap < g_nlive) { bycap = g_nlive + 256; by = realloc(by, (size_t)bycap * sizeof *by); by_gen = ~0ull; }
@@ -6080,7 +6096,9 @@ void vka_tex_prepare(VkCommandBuffer cb) {
             while (lo < hi) { int m = (lo + hi) / 2; if ((uint64_t)(uintptr_t)by[m]->mem < w->hi) lo = m + 1; else hi = m; }
             for (int j = lo - 1; j >= 0 && (uint64_t)(uintptr_t)by[j]->mem + maxsz > w->lo; j--) {
                 vka_img *im = by[j]; uint64_t a = (uint64_t)(uintptr_t)im->mem;
-                if (w->lo >= a + im->L.size || im->gw_seen >= w->seq || im->gpu_owned) continue;
+                if (w->lo >= a + im->L.size || im->gw_seen >= w->seq) continue;
+                // Keep GPU ownership, but a newer buffer write now supplies any future byte copy.
+                if (im->gpu_owned) { im->mip_pgen = 0; continue; }
                 if (keep && !GW_TAKES(im)) continue;
                 tex_t t = {0}; t.serial = im->serial; t.d = im->d; t.L = im->L; t.mem = (uint8_t *)im->mem;
                 if (im->track) upload_tracked(im, &t, cb, 0); else upload_fill(im, &t, cb);

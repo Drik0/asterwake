@@ -1509,6 +1509,13 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
 - **Fix:** Convert plain task-body stores to that fixed word into relaxed workgroup atomic stores. Keep the wrapper initialization, both barriers and the per-lane payload stores. A fixed writer would lose the count when that invocation returns early.
 - **Found on:** [Ocarina of Time](../../dm/games/0400486024DEC000/README.md). The race is visible in the converted module. Its connection to a GPU hang remains unconfirmed.
 
+### Tracing mipmapped textures across storage changes
+
+- **Symptom:** A texture first sampled from storage has empty mip levels even with GPU image retention enabled.
+- **Cause:** In a host replay, a GPU paint followed by a queue wait and a CPU or GPU buffer copy of a minimally tiled mip chain lost every painted byte. The image still held the paint. Only linear textures were copied back, and `same_shape` cannot find the image at a new address. An unpainted texture can produce the same empty upload.
+- **Fix:** When a contiguous GPU buffer copy covers a tracked, GPU-written, minimally tiled 2D color mip chain exactly, pack the image into the copy destination. The device prepares the compute pipeline once at startup, outside the texture lock. The original copy preserves padding. Plain 1-, 2- and 4-byte texels with single-block tiles in CPU-cached storage qualify within the small-image retention limit. A bind alone, newer writes, competing images or a pool generation change disqualify the source. A new matching image in the same replay can use the immutable staging bytes. CPU moves, partial copies and sources already discarded by the renderer remain outside this path.
+- **Found on:** [Ocarina of Time](../../dm/games/0400486024DEC000/README.md) supplied the failing view and texture shape. A move in that run remains unconfirmed.
+
 ### Texture content from storage on the Vulkan replay
 
 - **Symptom:** (Android) menus with their panels but no text; textures that read zeros; a level whose auto exposure blows every light into a white bloom blob.
