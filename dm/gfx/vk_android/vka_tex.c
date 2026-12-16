@@ -3242,8 +3242,12 @@ static int pfb_avail(void);
 // Small depth levels can be read thousands of frames after another target
 // covered their entire address range. Leave these to normal image retirement.
 static int overwrite_writer(const vka_img *im, vka_img **w, int nw, int one2d) {
-    if (im->f.vk == VK_FORMAT_R32_SFLOAT && im->levels == 1 && im->layers == 1 && im->depth <= 1 &&
-        im->L.size <= VKTL_MIB) return nw;
+    if (im->f.vk == VK_FORMAT_R32_SFLOAT && im->levels == 1 && im->layers == 1 && im->depth <= 1) {
+        if (im->L.size <= VKTL_MIB) return nw;
+        // A later use or delayed pool feedback can belong to a larger depth
+        // level still needed after several partial writes to its storage.
+        if (im->last_frame > im->wr_frame) one2d = 0;
+    }
     uintptr_t lo = (uintptr_t)im->mem, end = lo + im->L.size;
     uint64_t last = im->wr_frame > im->last_frame ? im->wr_frame : im->last_frame;
     for (int j = 0; j < nw && (uintptr_t)w[j]->mem < end; j++) {

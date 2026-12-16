@@ -1090,6 +1090,22 @@ int main(void) {
     assert(displaced(&old, aliases, 1, 3063));
     old.L.size = VKTL_MIB;
     assert(!displaced(&old, aliases, 1, 3063));
+
+    // Frame 5830. The depth level was needed again at 5832. Draws and a clear
+    // covered all but 512 bytes of the range, each touching only part of it.
+    static char pool[0x6e0000];
+    old = (vka_img){.mem=pool+0x31f600, .L={0x258000}, .d={960,540}, .f={VK_FORMAT_R32_SFLOAT},
+                    .levels=1, .layers=1, .last_frame=5819, .wr_frame=5818};
+    vka_img a = {.mem=pool+0x17ba00, .L={0x258000}, .wr_frame=5830, .gpu_first=1};
+    vka_img b = {.mem=pool+0x22fe00, .L={0x258000}, .wr_frame=5830, .gpu_first=1};
+    vka_img c = {.mem=pool+0x488000, .L={0x258000}, .wr_frame=5830, .gpu_first=1};
+    vka_img *partials[] = {&a, &b, &c};
+    assert(!displaced(&old, partials, 3, 5830));
+    old.last_frame = old.wr_frame;
+    assert(displaced(&old, partials, 3, 5830));
+    old.last_frame = 5819;
+    a.L.size = 0x577600 - 0x17ba00;
+    assert(displaced(&old, partials, 3, 5830));
 }
 """)
 
