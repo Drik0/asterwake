@@ -175,16 +175,13 @@ class CacheLoss(unittest.TestCase):
 #include "vka_pckeep.h"
 #include "vka_pso_saver.h"
 #define VKA_ENV(key, value) (value)
-#define VKA_PCACHE_GEN "test"
+#include "vka_fpenv.h"
 static void note(const char *format, ...) { (void)format; }
 #define VLOG note
 #define VLOGQ(g, ...) note(__VA_ARGS__)
 #define VRED note
 static int vka_fp_guest(void) { return 0; }
-static const char *vka_driver_tag(void) { return ""; }
-static void vka_pcache_name(char *p, size_t n, const char *d, const char *t, const char *g) {
-    snprintf(p, n, "%s/cache%s%s", d, t, g);
-}
+static const char *vka_driver_tag(void) { return "test"; }
 static uint64_t clock_ns = 100000000000ull, g_pc_lib, g_pc_carried_from;
 static _Atomic uint64_t g_made = 1;
 static _Atomic int g_prep;   // (vka_pso.c: the boot hold; 0 here, outside it)
@@ -193,14 +190,12 @@ static uint64_t now_ns(void) { return clock_ns; }
 static uint64_t vka_shader_lib_id(void) { return 1; }
 static uint64_t pck_hash_of(void *ctx, uint64_t k) { (void)ctx; return k; }
 static char g_pc_path[1024], g_pw_path[1100], g_pw_shared[1100];
-#define VKA_PWLIST_SHARED "keys"
-static void vka_pwlist_name(char *p, size_t n, const char *d, const char *t) { snprintf(p, n, "%s/keys-%s", d, t ? t : "system"); }
 static void unf_load(void) {}
 static int g_pc_persisted, g_sv_up, creates, snapshots, reject;
 static size_t g_pc_size;
 static VkPipelineCache g_pc;
 static vka_pck_stamp g_pck;
-static struct { VkDevice dev; VkPhysicalDeviceProperties props; int driver_id, pc_merge; } V;
+static struct { VkDevice dev; VkPhysicalDeviceProperties props; int driver_id, pc_merge, sysmem_cache; } V;
 #ifndef MADV_PAGEOUT
 #define MADV_PAGEOUT MADV_DONTNEED   // (Linux only; the test's host may not have it)
 #endif
@@ -250,6 +245,15 @@ int main(int argc, char **argv) {
     (void)pc_map_prefetch;   // (the save's, stubbed here)
     setenv("DM_VK_PCACHE", "cache", 1);
     vk.vkCreatePipelineCache = dummy_create; vk.vkGetPipelineCacheData = size_query; vk.vkDestroyPipelineCache = destroy;
+    if (mode == 9 || mode == 10) {
+        unsetenv("DM_VK_PCACHE"); unsetenv("DM_VK_PREWARM_FILE"); setenv("DM_TEMP", ".", 1);
+        V.sysmem_cache = mode == 10;
+        pc_open_once();
+        assert(!strcmp(g_pc_path, mode == 10 ? "./vk_pipelines-test-sysmem" VKA_PCACHE_GEN ".bin"
+                                             : "./vk_pipelines-test" VKA_PCACHE_GEN ".bin"));
+        assert(!strcmp(g_pw_path, "./vk_pipelines-test.keys"));
+        return 0;
+    }
     unsigned char b[33] = {0};
     uint32_t words[4] = {32, VK_PIPELINE_CACHE_HEADER_VERSION_ONE, 0, 0};
     memcpy(b, words, sizeof words); b[32] = 0x42;
@@ -299,7 +303,8 @@ int main(int argc, char **argv) {
                             '-o', binary], check=True)
             for index, case in enumerate(('warm', 'new cache', 'driver rejects cached data',
                                           'bad header', 'missing library stamp', 'Turnip keeps the file by reference',
-                                          'Turnip ignores the request', 'verified library update', 'unstamped shader list')):
+                                          'Turnip ignores the request', 'verified library update', 'unstamped shader list',
+                                          'default cache path', 'forced sysmem cache path')):
                 with self.subTest(case=case):
                     folder = root / str(index)
                     folder.mkdir()

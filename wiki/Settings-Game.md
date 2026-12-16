@@ -51,6 +51,17 @@ When both sources are available, **Original format** and **NX** choose the next 
 - **What to expect:** the layers were judged hidden by eye in a few places only; expect mistakes. Shown for Ocarina of Time.
 - **Default:** off.
 
+### Skip query waits
+
+On supported Adreno 7xx and 8xx drivers, **Skip query waits** groups GPU waits while keeping real visibility results.
+If the game freezes with this on, turn it off and restart the game. Include the selected driver and game log in your report.
+
+**Skip occlusion counts** treats every object as visible. It can reveal hidden objects and makes **Skip query waits**
+inactive. Turnip on Adreno 8xx keeps real counts to avoid picture errors.
+
+For Ocarina of Time on Adreno 740 with the bundled Universal v3 driver, the app recommends **Skip query waits** on
+and **Skip occlusion counts** off after the GPU check. Your saved choices take priority.
+
 ### The game's own switches
 Ocarina of Time has these, each with a line saying what it does. They apply at the next start. A row that needs the game's code patched shows "Needs Prepare again: patches the game's code (Storage > Prepare again)" until you run Prepare again.
 
