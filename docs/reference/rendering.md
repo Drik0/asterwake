@@ -2104,3 +2104,10 @@ The slot is freed by the waiter when the compile finished in time, else by the c
 - **Symptom:** the game closes on its "Compiling pipelines" screen with gigabytes of RAM free; the allocator reports out of memory.
 - **Cause:** Linux gives a process 65,530 memory maps. Mesa's register spiller (`ir3_spill.c`) kept two distances for every definition at every block of a shader, 500 MB for one of the big mesh shaders run through compute, each array in a map of its own. Five compiles at once passed the limit.
 - **Fix:** `android/tools/thor-turnip/spill-memory.patch`: the tables hold only the definitions live into or out of each block. The same values, so the same code, checked on 52 shaders on the device: 3 MB instead of 500, 39 ms instead of 324. Only for a Turnip built with it.
+
+### Compute texture handles after GPU writes
+
+- **Symptom:** compute reads an old texture ID from a uniform buffer when a GPU update or copy is still pending.
+- **Cause:** the CPU view of a handle table can lag behind earlier GPU writes. Recording the dispatch's own output ranges before reading its inputs can also hide the last valid handle.
+- **Fix:** prefetch compute texture handles in command order before tracking output writes. Include pending writes to the backing memory and do not reuse the CPU value when the latest word cannot be resolved.
+- **Found on:** [Kirby Air Riders](../../dm/games/040077201BE50000/README.md). Replay tests cover stale handles. The visible effect on the course still needs verification.

@@ -83,6 +83,14 @@ A game may tell NVN objects apart by their bytes, without an NVN call. A host re
 - **Note:** a null-pool buffer even with virtual pools working means the game's own heap ran out ([A null-pool buffer from a game heap that ran out](memory.md#a-null-pool-buffer-from-a-game-heap-that-ran-out)).
 - **Found on:** [Super Mario Bros. Wonder](../../dm/games/010015100B514000/README.md) (all requests share one base).
 
+### Android drops copies to a mapped virtual buffer
+
+- **Symptom:** A storage buffer is unbound, a buffer copy reports a destination outside placed guest RAM, or a GPU indirect draw cannot use its argument range.
+- **Cause:** Android records physical pages in the sparse pool's page table. The reserved address has no CPU alias, and looking it up directly misses even a fully mapped buffer.
+- **Fix:** Record which pages a GPU buffer uses and place the backing when recording or mapping them. At replay, resolve each current mapping up to the first hole, nonconsecutive page, reservation end or Vulkan buffer boundary. A copy, fill or inline update can use several runs. A storage descriptor with a known length or an indirect argument range needs one run. Keep CPU reads separate.
+- **Check:** `test_vka_sparse_buffers.py` covers unaligned page crossings, split copies, remapping and missing pages. It also checks placement of previously unmapped and remapped pages.
+- **Found on:** [Monster Hunter Rise](../../dm/games/0100B04011742000/README.md). A host fixture reproduced the buffer diagnostics. The report does not establish the mapping of those addresses or the cause of the later device loss.
+
 ### Sparse virtual pools built from separate physical pools
 
 - **Symptom:** `[RED] MapVirtual: non-contiguous mapping (true sparse) not implemented`.

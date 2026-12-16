@@ -135,6 +135,7 @@ typedef struct {
     uint32_t max_push, max_vin_bindings, subgroup_size, subgroup_min, subgroup_max, subgroup_stages;   // subgroup_stages: VkShaderStageFlags with subgroup operations
     uint32_t subgroup_req_stages;                   // VkShaderStageFlags a pipeline may pin the subgroup size in (requiredSubgroupSizeStages; 0 without subgroupSizeControl)
     uint32_t subgroup_ops;                          // VkSubgroupFeatureFlags (subgroupSupportedOperations): Qualcomm's 512.676 on the Adreno 740 reports 0xbf, no CLUSTERED
+    int image_atomic64;                             // R64_UINT storage image reductions
     int int64;                                      // shaderInt64: 0 on Qualcomm's 512.676 (Adreno 740); modules that declare Int64 only for physical pointers are lowered (vka_shader.c csm_i64)
     // The driver (VkPhysicalDeviceDriverProperties.driverID: VK_DRIVER_ID_QUALCOMM_PROPRIETARY, VK_DRIVER_ID_MESA_TURNIP, ...). A per-driver default keys on this and on
     // feature queries, never on the driver's name; each such default keeps its DM_VK_* switch (android/README.md "Custom GPU drivers")
@@ -300,6 +301,10 @@ uint64_t vks_bytes_nolock(void);
 // the CPU and GPU see the same bytes. A placed range is a segment with one VkBuffer over it
 int vka_addr(uint64_t addr, uint64_t len, VkBuffer *buf, VkDeviceSize *off, VkDeviceAddress *bda);   // 1 = [addr, addr + len) lies in one placed segment
 int vka_mem_release(uintptr_t lo, uintptr_t hi);    // the host gives [lo, hi) back: segments there are given back first; 0 = the host releases the range itself
+uint64_t vka_buffer_run(uint64_t addr, uint64_t len, VkBuffer *buf, VkDeviceSize *off, uint64_t *physical);   // GPU buffers only, through sparse mappings
+static inline int vka_indirect_range(uint64_t addr, uint64_t size, VkBuffer *b, VkDeviceSize *o) {
+    return size && vka_buffer_run(addr, size, b, o, NULL) == size;
+}
 uint64_t vka_addr_run(uint64_t addr, uint64_t len, VkBuffer *buf, VkDeviceSize *off);   // bytes from addr (at most len) in the segment that holds addr, 0 = none
 extern _Atomic uint32_t vka_seg_gen;   // vka_mem.c: bumped when a segment's buffer is destroyed (views over segment buffers are made again)
 void vka_mem_join_due(void);   // the replay thread at a submission's start: joins the parts of pools placed by parts that a range given to the GPU lies across (vka_mem.c)
@@ -543,6 +548,7 @@ int vka_swap_rb(void);
 VkImageView vka_tex_id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage, VkImageLayout *layout);   // texture ID id as a view of shape dim (DMSH_VK_DIM_*); VK_NULL_HANDLE = none fits
 // (storage: 0 sampled, else VKA_VIEW_* of vka_wbfollow.h: VKA_VIEW_STORAGE a storage view the GPU writes, with VKA_VIEW_RO one the shader only reads)
 void vka_tex_id_desc(int id, char *b, size_t n);
+int vka_tex_handle_words(uint64_t addr, uint32_t *words, size_t n);   // 0 if the compute pass already scanned these words in this submission
 void vka_tex_handle_prefetch(VkCommandBuffer cb, const uint32_t *words, size_t n);
 void vka_tex_handle_log(const uint32_t *words, size_t n, uint64_t key, int binding);   // DM_VK_POOL_HANDLES_LOG: what a pass's handles name (vka_tex.c)   // before a compute pass that reads the pool: images of handles in its uniform buffers (vka_tex.c "Handle tables")   // texture ID id described for a [RED] line
 void vka_tex_id_peek(int id, char *b, size_t n);   // the same with its storage address and its image's (DM_VK_TEX_PEEK)

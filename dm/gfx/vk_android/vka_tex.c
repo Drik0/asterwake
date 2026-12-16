@@ -721,7 +721,13 @@ static int vl_bytes(VkFormat v) {   // bytes per texel of an uncompressed colour
     }
     return 0;
 }
-static int vl_pair_ok(VkFormat a, VkFormat b) { int n = vl_bytes(a); return n && a != b && n == vl_bytes(b); }
+static int vl_pair_ok(VkFormat a, VkFormat b) {
+    int n = vl_bytes(a);
+    // A wide reduction views two 32-bit words as a single atomic texel. R64_UINT is a Vulkan-only view format,
+    // so it has no NVN texture entry. Check the current device when loading a pair saved on another driver too.
+    if (b == VK_FORMAT_R64_UINT) return V.image_atomic64 && n == 8;
+    return n && a != b && n == vl_bytes(b);
+}
 static void vl_save(void) {   // caller holds g_vlmu
     if (!g_vl_path[0]) return;
     char tmp[1100]; snprintf(tmp, sizeof tmp, "%s.%d.tmp", g_vl_path, (int)getpid());
@@ -1227,7 +1233,9 @@ static void gw_add(int kind, uint64_t dst, uint64_t n, uint64_t src, uint32_t va
     if (kind != GW_UPDATE && (V.ub_join || V.ub_shadows)) atomic_fetch_add_explicit(&g_ub_write_epoch, 1, memory_order_release);
     if (g_ngw == g_gwcap) { g_gwcap = g_gwcap ? 2 * g_gwcap : 256; g_gw = realloc(g_gw, (size_t)g_gwcap * sizeof *g_gw); }
     if (kind == GW_OPAQUE)   // the same range again in this submission (a storage buffer bound by draw after draw): one entry, at the newest place
-        for (int i = g_ngw - 1; i >= 0 && i >= g_ngw - 16 && !g_gw[i].fence; i--) if (g_gw[i].kind == GW_OPAQUE && g_gw[i].lo == dst && g_gw[i].hi == dst + n) {
+        for (int i = g_ngw - 1; i >= 0 && i >= g_ngw - 16 && !g_gw[i].fence; i--) {
+            if (g_gw[i].kind == GW_COPY) break;   // the copy may need the earlier store at its original position
+            if (g_gw[i].kind != GW_OPAQUE || g_gw[i].lo != dst || g_gw[i].hi != dst + n) continue;
             gw_t w = g_gw[i]; memmove(&g_gw[i], &g_gw[i + 1], (size_t)(g_ngw - 1 - i) * sizeof *g_gw); w.seq = g_gwseq++; g_gw[g_ngw - 1] = w; pthread_mutex_unlock(&g_tmu); return; }
     if (kind == GW_UPDATE)   // the same inline update range again in this submission (Splatoon Raiders' 1,550 occlusion queries: 11,010 updates to 7 ranges): overwrite in place
         for (int i = g_ngw - 1; i >= 0 && i >= g_ngw - 16 && !g_gw[i].fence; i--) {
@@ -1508,37 +1516,98 @@ static int gml_may_write(uint64_t a, uint64_t n, uint64_t done) {
 }
 #include "vka_mip_back.inc"
 
+// Resolve one contiguous run of a copied range. Follow earlier copies backwards
+// at their position in the log. A later write into the source cannot change it.
+// A full shadow still rejects any pending source write, even a known one.
+static const gw_t *gw_source(int before, uint64_t *src, uint64_t *len, uint64_t done, int handles) {
+    for (int i = before - 1; i >= 0; i--) {
+        const gw_t *w = &g_gw[i];
+        if ((w->fence && w->fence <= done) || w->hi <= *src || w->lo >= *src + *len) continue;
+        if (!handles) return w;
+        if (w->lo > *src) { *len = w->lo - *src; continue; }
+        if (*len > w->hi - *src) *len = w->hi - *src;
+        if (w->kind != GW_COPY || w->data) return w;
+        *src = w->src + (*src - w->lo);
+    }
+    return NULL;
+}
+// Overlay pending writes in GPU order (g_tmu held). Only handle prefetch
+// accepts a partial result, revisiting unknown words when their fence lands.
+static int gw_overlay(uint64_t a, uint64_t n, uint8_t *c, uint64_t done, uint64_t *retry) {
+    uint64_t b = a + n;
+    static uint8_t unknown[65536];   // one byte per UBO byte, used only for partial handle tables
+    int partial = 0;
+    for (int i = 0; i < g_ngw; i++) {
+        const gw_t *w = &g_gw[i];
+        if (w->fence && w->fence <= done) continue;
+        if (w->hi <= a || w->lo >= b) continue;
+        uint64_t lo = w->lo > a ? w->lo : a, hi = w->hi < b ? w->hi : b;
+        while (lo < hi) {
+            const gw_t *x = w;
+            uint64_t src = lo, len = hi - lo;
+            if (w->kind == GW_COPY && !w->data) {
+                src = w->src + (lo - w->lo);
+                x = gw_source(i, &src, &len, done, retry != NULL);
+                if (x && !retry) return 0;
+            }
+            int opaque = x && (x->kind == GW_OPAQUE || x->kind == GW_COPY);
+            if (opaque) {
+                if (!retry) return 0;
+                if (x->fence && x->fence < *retry) *retry = x->fence;
+                if (!partial) { memset(unknown, 0, n); partial = 1; }
+            } else if (c) {
+                uint8_t *dst = c + (lo - a);
+                if (!x) gw_base(dst, src, len, done);
+                else if (x->kind == GW_UPDATE) memcpy(dst, x->data + (src - x->lo), len);
+                else for (uint64_t k = 0; k < len; k++) dst[k] = ((const uint8_t *)&x->value)[(src - x->lo + k) & 3];
+            }
+            if (partial) memset(unknown + (lo - a), opaque, len);
+            lo += len;
+        }
+    }
+    // Never assemble a handle from a partial update and unknown bytes.
+    if (partial) for (uint64_t i = 0; i < n; i += 4)
+        if (unknown[i] | unknown[i + 1] | unknown[i + 2] | unknown[i + 3]) memset(c + i, 0, 4);
+    return 1;
+}
 // Guest range [addr, addr + n) as the GPU sees it after the writes recorded so far (for a uniform buffer shadowed in scratch while inline updates are deferred in an open pass):
 // 1 = known and written to out (or, when out is NULL, known without reading), 0 = an uncompleted opaque write or a copy from a range with a pending write overlaps [addr, addr + n)
 int vka_tex_gw_read(uint64_t addr, uint64_t n, void *out) {
     if (!n) return 1;
+    uint64_t done = vka_done();
     if (out) {
         if (vka_addr(addr, n, NULL, NULL, NULL)) memcpy(out, (const void *)(uintptr_t)addr, (size_t)n);
         else dm_guest_read_mapped(out, (uintptr_t)addr, (size_t)n);
     } else if (!vka_addr(addr, n, NULL, NULL, NULL) && dm_guest_unmapped((uintptr_t)addr, n)) return 0;
     pthread_mutex_lock(&g_tmu);
-    uint64_t a = addr, b = a + n, done = vka_done(); uint8_t *c = out; int ok = 1;
-    for (int i = 0; i < g_ngw; i++) {
-        const gw_t *w = &g_gw[i];
-        if (w->fence && w->fence <= done) continue;
-        if (w->hi <= a || w->lo >= b) continue;
-        if (w->kind == GW_OPAQUE || (w->kind == GW_COPY && w->data)) { ok = 0; break; }
-        uint64_t lo = w->lo > a ? w->lo : a, hi = w->hi < b ? w->hi : b;
-        if (w->kind == GW_COPY) {
-            for (int j = 0; j < i; j++) {
-                const gw_t *x = &g_gw[j];
-                if ((!x->fence || x->fence > done) && x->lo < w->src + (hi - w->lo) && x->hi > w->src + (lo - w->lo)) { ok = 0; break; }
-            }
-            if (!ok) break;
-            if (c) dm_guest_read_mapped(c + (lo - a), (uintptr_t)(w->src + (lo - w->lo)), (size_t)(hi - lo));
-        } else if (c && w->kind == GW_FILL) {
-            for (uint64_t k = lo; k < hi; k++) { uint32_t v = w->value; c[k - a] = ((const uint8_t *)&v)[(k - w->lo) & 3]; }
-        } else if (c && w->kind == GW_UPDATE) {
-            memcpy(c + (lo - a), w->data + (lo - w->lo), (size_t)(hi - lo));
-        }
-    }
+    int ok = gw_overlay(addr, n, out, done, NULL);
     pthread_mutex_unlock(&g_tmu);
     return ok;
+}
+// A pass can dispatch many times with one handle table, or rewrite the table
+// between dispatches at the same address. Check only writes since its last scan.
+int vka_tex_handle_words(uint64_t addr, uint32_t *words, size_t n) {
+    typedef struct { uint64_t addr, bytes, fence, next, retry; } table;
+    static table seen[16]; static int slot;
+    uint64_t bytes = n * sizeof *words, fence = vka_rp_fence();
+    if (!n || n > 65536 / sizeof *words || addr + bytes < addr) return 0;
+    pthread_mutex_lock(&g_tmu);
+    uint64_t done = vka_done();   // same cutoff for the CPU snapshot, copies and pending writes
+    table *entry = NULL;
+    for (int k = 0; k < 16; k++)
+        if (seen[k].addr == addr && seen[k].bytes == bytes && seen[k].fence == fence) { entry = &seen[k]; break; }
+    if (entry && done < entry->retry) {
+        int changed = 0;
+        for (int i = g_ngw - 1; i >= 0 && g_gw[i].seq >= entry->next; i--)
+            if (g_gw[i].lo < addr + bytes && g_gw[i].hi > addr) { changed = 1; break; }
+        if (!changed) { entry->next = g_gwseq; pthread_mutex_unlock(&g_tmu); return 0; }
+    }
+    if (!entry) { entry = &seen[slot]; slot = (slot + 1) & 15; }
+    *entry = (table){addr, bytes, fence, g_gwseq, UINT64_MAX};
+    gw_base((uint8_t *)words, addr, bytes, done);
+    gw_overlay(addr, bytes, (uint8_t *)words, done, &entry->retry);
+    pthread_mutex_unlock(&g_tmu);
+    return 1;
 }
 const char *vka_tex_index_read(uint64_t addr, size_t n, void *out) {
     pthread_mutex_lock(&g_tmu);
@@ -3308,6 +3377,7 @@ static VkResult image_create_view(const vka_img *im, VkFormat fmt, VkImageViewTy
     // leaves storage out; a view in another format that has it (R32_UINT over RGB9E5, R11G11B10 or RGBA8, bound as a shader image) keeps it (vka_fmtlist.h vkfl_view_usage)
     _Static_assert(VKFL_USAGE_STORAGE == VK_IMAGE_USAGE_STORAGE_BIT && VKFL_FEAT_STORAGE_IMAGE == VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT, "vka_fmtlist.h usage bits");
     VkImageViewUsageCreateInfo vu = {VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO, .usage = vkfl_view_usage(im->usage, feats(fmt))};
+    if (fmt == VK_FORMAT_R64_UINT) vu.usage &= VK_IMAGE_USAGE_STORAGE_BIT;   // the atomic view needs no sampling or attachment support
     VkImageViewCreateInfo ci = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .pNext = vu.usage != im->usage ? &vu : NULL, .image = im->img, .viewType = type, .format = fmt, .components = *swz, .subresourceRange = {asp, level, nlevels, layer, nlayers}};
     return vk.vkCreateImageView(V.dev, &ci, NULL, out);
 }
@@ -5681,9 +5751,10 @@ VkImageView vka_tex_sampled_view_rec(int id, VkCommandBuffer cb, uint8_t dim, Vk
     if (!v) *fmt = VK_FORMAT_UNDEFINED;
     return v;
 }
+static int tex_id_pending(int id, uint8_t dim);
 int vka_tex_id_pending_rec(int id, uint8_t dim) {   // 0 at once when the memo holds the ID (its image was made)
     if (id > 0 && id < (1 << 20) && VKA_ENV("DM_VK_TEX_MEMO", 1) && vm_hit(vm_slot(id, dim), id, dim)) return 0;
-    return vka_tex_id_pending(id);
+    return tex_id_pending(id, dim);
 }
 VkSampler vka_samp_id_rec(int id) {
     if (id <= 0 || id >= 4096 * 4 || !g_sver || !VKA_ENV("DM_VK_TEX_MEMO", 1)) return vka_samp_id(id);
@@ -5845,7 +5916,12 @@ static VkImageView id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage,
     vka_fmt vf = view_fmt(&e, im);
     int want = dim & DMSH_VK_DIM_SINT ? 2 : dim & DMSH_VK_DIM_UINT ? 1 : 0, have = vf.kind == 1 ? 1 : vf.kind == 2 ? 2 : 0;
     VkFormat ovr = VK_FORMAT_UNDEFINED;
-    if (force) {   // (vka_tex_id_view_bits: a colour format of 4-byte texels)
+    if (vka_r64_image(dim)) {
+        if (!storage || !V.image_atomic64 || vf.bw != 1 || vf.bh != 1 || vf.bpb != 8 || im->aspect != VK_IMAGE_ASPECT_COLOR_BIT) {
+            pthread_mutex_lock(&g_tmu); im_unhold_locked(im); pthread_mutex_unlock(&g_tmu); return VK_NULL_HANDLE;
+        }
+        ovr = VK_FORMAT_R64_UINT;
+    } else if (force) {   // (vka_tex_id_view_bits: a colour format of 4-byte texels)
         if (vf.bw != 1 || vf.bh != 1 || vf.bpb != 4 || im->aspect != VK_IMAGE_ASPECT_COLOR_BIT) { pthread_mutex_lock(&g_tmu); im_unhold_locked(im); pthread_mutex_unlock(&g_tmu); return VK_NULL_HANDLE; }
         ovr = force;
     } else if (want != have && !(vf.kind >= 3 && want == 0)) {
@@ -6029,13 +6105,24 @@ int vka_tex_id_storage_pending(int id) {
     pthread_mutex_unlock(&g_tmu);
     return r;
 }
-int vka_tex_id_pending(int id) {
+static int tex_id_pending(int id, uint8_t dim) {
     pthread_mutex_lock(&g_tmu);
     const treg_ent *te = direct_texture(id);
-    int r = id > 0 && te && te->t.serial && (te->t.d.target != NVN_TEXTURE_TARGET_BUFFER || !VKA_ENV("DM_VK_TBUF", 1)) && !map_get(te->t.serial);   // (a buffer texture never gets an image here: vka_tbuf.c)
+    int r = 0;
+    if (id > 0 && te && te->t.serial && (te->t.d.target != NVN_TEXTURE_TARGET_BUFFER || !VKA_ENV("DM_VK_TBUF", 1))) {
+        smap_ent *e = map_get(te->t.serial);
+        r = !e;
+        // A first wide binding can remake even an existing storage image. Its copy must precede the render pass.
+        if (vka_r64_image(dim) && V.image_atomic64 && e && e->im) {
+            vka_img *im = e->im;
+            r = !img_lists(im, VK_FORMAT_R64_UINT) && im->f.bpb == 8 && !compressed(&im->f) &&
+                !im->par && !im->nkids && storage_able(im, VK_FORMAT_R64_UINT);
+        }
+    }
     pthread_mutex_unlock(&g_tmu);
     return r;
 }
+int vka_tex_id_pending(int id) { return tex_id_pending(id, 0); }
 VkSampler vka_samp_id(int id) {
     pthread_mutex_lock(&g_tmu);
     VkSampler s = VK_NULL_HANDLE;

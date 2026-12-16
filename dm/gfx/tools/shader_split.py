@@ -417,7 +417,18 @@ def ndve_shaders(d, label):
         st = nvn2_stage(ctl, code)
         if st is None or check(label, st, ctl, code): continue
         out.append((f'{label}#NDVE#NDSR@{c:#x}', st, ctl, code))
-    for m in re.finditer(re.escape(CTL_MAGIC), d):
+    return out + movie_networks(d, 0, label, 'NDVE')
+
+def rouleau_shaders(d, label):
+    """ROUL v1 contains a length-delimited NDSR table followed by the same raw compute programs as NDVE."""
+    if len(d) < 16 or d[:6] != b'ROUL\x01\x00' or d[12:16] != b'NDSR': return []
+    end = 12 + struct.unpack_from('<I', d, 8)[0]
+    if not 12 + 0x20 <= end <= len(d): return []
+    return ndsr_shaders(d[12:end], label + '#ROUL') + movie_networks(d, end, label, 'ROUL')
+
+def movie_networks(d, start, label, tag):
+    out = []
+    for m in re.compile(re.escape(CTL_MAGIC)).finditer(d, start):
         c = m.start()
         if c + NVN2_KEY_CTL > len(d) or not nvn2_ctl(d[c:c + NVN2_KEY_CTL]) or struct.unpack_from('<I', d, c + 8)[0] != 0x14: continue
         rel, n = struct.unpack_from('<Q', d, c + 0x30)[0], struct.unpack_from('<I', d, c + 0x44)[0]
@@ -426,7 +437,7 @@ def ndve_shaders(d, label):
         ctl, code = d[c:c + rel], d[c + rel:c + rel + n]
         st = nvn2_stage(ctl, code)
         if st is None or check(label, st, ctl, code): continue
-        out.append((f'{label}#NDVE@{c:#x}', st, ctl, code))
+        out.append((f'{label}#{tag}@{c:#x}', st, ctl, code))
     return out
 
 BAHS_VAR = {}   # BAHS entry label → the program variation it belongs to (bahs_variations; var_pairs pairs by it)
@@ -2951,6 +2962,14 @@ def ue_legacy_jobs(files, parts=64, mains=(), sizes=None, names=None):
 
 _PAKS = {}
 _archive_progress = None
+
+def close_paks():
+    for item in _PAKS.values():
+        if isinstance(item, uepak.Pak): item.f.close()
+        else:
+            for f in item[0].files.values(): f.close()
+    _PAKS.clear()
+
 def ue_packages(items, out, shown=8, *, oodle_inline=False):
     """Cooked packages [(label, read() → (package offset, payload) pairs, kind)] of one job, each scanned on its own: one that does not read costs that package, not the rest of its job (a job is about 1/64 of a pak's bytes, up to
     thousands of files), and only the first few of a job get a line.
@@ -2976,7 +2995,14 @@ def pak_label(mounted):
 def ue_legacy_shaders(path, rel, names, out, key=None):
     """Files of an Unreal pak with inline shaders (ue_legacy_jobs), each decoded block by block (Zlib and LZ4 in uepak.py; others with the game's own decoder, DRAGON QUEST XI S: LZ5) and scanned
     for the shader records the engine keeps inline; key: the AES key of a pak whose index and entries are encrypted (ue_legacy_jobs) → ue_packages's extra"""
-    pk = _PAKS.get(path) or _PAKS.setdefault(path, uepak.Pak(path, key))
+    pk = _PAKS.get(path)
+    if pk is None:
+        pk = _PAKS[path] = uepak.Pak(path, key)
+        # Name order determines which source a repeated key keeps. A large zstd
+        # NUP extent replays its prefix on each seek back. Use the reader's
+        # temporary random-access file only if payloads are out of order.
+        # Workers must not each expand the same file. Only the serial scanner owns the entire archive.
+        pk.stage_on_rewind = LARGE_LOCK is None and isinstance(pk.f.raw, nup._Zstd) and pk.f.raw.stream is not None
     label = lambda name: pak_label(pak_path(pk.mount, name))
     progress = _archive_progress.advance if _archive_progress else None
     return ue_packages(((f'/{rel}#{label(name)}', lambda name=name: [(0, pk.read(name, decode=oodle, progress=progress))], ue_member_kind(pak_path(pk.mount, name)))
@@ -3003,6 +3029,19 @@ def ue_io_shaders(path, rel, chunks, out, key=None):
                         for i in chunks), out)
 
 ZLIB_HEAD = re.compile(b'\x78[\x01\x5e\x9c\xda]')
+UE_RAY = {6: 'ray generation', 7: 'ray miss', 8: 'ray hit group', 9: 'ray callable'}
+
+def ue_ray_module(where, fr, ctl, code):
+    # Only for length-checked sage_record data. UE5 EShaderFrequency and NVN2 control
+    # +0x56 are independent. Require both before leaving out an unsupported ray module
+    # (stage byte 8 in gfxshaderrt/*.bnsh). Its code need not start with a graphics SPH.
+    stage = ctl[0x56] if len(ctl) > 0x56 else None
+    if stage != 8 and fr not in UE_RAY: return False
+    if stage != 8 or fr not in UE_RAY: red(f'{where}: NVN2 stage byte {stage} disagrees with frequency {fr}')
+    if not code: red(f'{where}: empty NVN2 ray module')
+    print(f'[RED] {where}: unsupported NVN2 {UE_RAY[fr]} shader (frequency {fr}, stage byte {stage}), left out', flush=True)
+    return True
+
 def ue_inline_shaders(d, label, out, kind='other', offset=0, *, oodle_inline=False):
     """Shaders kept inline in cooked Unreal packages (UE 4.18, DRAGON QUEST XI S: each material's shader map in its .uexp, 38 to 87 shaders in the ones looked at, and the engine's global shaders in
     Engine/GlobalShaderCache-GLSL_SWITCH.bin, 945): each shader's code is a byte array (i32 length, then the bytes) holding one zlib stream, which inflates to an LSLG record as in the shader code
@@ -3080,9 +3119,17 @@ def ue_inline_shaders(d, label, out, kind='other', offset=0, *, oodle_inline=Fal
             # common export-metadata lookalike (8-byte offset, 8-byte size).
             size = int.from_bytes(code[2:5], 'big')
             if size < 0x3ffff and 6 + size != n: return unprobed
+        # The smallest NVN2 record needs two lengths, a code area rounded to
+        # 0x100 and control through +0x44. LSLG is larger. Never ask the
+        # game's decoder to interpret such short metadata as a stream.
+        # None still rejects this row if a sibling proves the table.
+        if not oodle_header and raw < 8 + 0x100 + NVN2_KEY_CTL: return None
         if sys.platform == 'android' and not (decoder_available or (_OOZ is not None and oodle_header)):
             red(f'{label}: possible compressed shader table at {offset + at:#x}, no recognized streaming decoder in main')
-        data = oodle_supposed(code, raw)
+        try: data = oodle_supposed(code, raw)
+        except DecoderServiceError as e:
+            first, nl, rest = str(e).partition('\n')
+            raise DecoderServiceError(f'{first} ({label}, shader row at {offset + at:#x}){nl}{rest}') from e
         if data is None and required:
             red(f'{label}: decoder refused shader at {offset + at:#x} ({n} stored bytes, {raw} expected)')
         return data
@@ -3129,7 +3176,9 @@ def ue_inline_shaders(d, label, out, kind='other', offset=0, *, oodle_inline=Fal
             continue
         rec = uepak.sage_record(s)
         if not rec: red(f'{label}: the shader record at {offset + at:#x} (frequency {f}) is not a record of the known layout')
-        _, ctl, code = rec; st = nvn2_stage(ctl, code)
+        _, ctl, code = rec
+        if ue_ray_module(f'{label}: shader at {offset + at:#x}', f, ctl, code): continue
+        st = nvn2_stage(ctl, code)
         why = check(label, st, ctl, code) if st else 'no stage'
         if why: red(f'{label}: shader at {offset + at:#x} ({st}): {why}')
         out.append((f'{label}#UE{offset + at:x}', st, bytes(ctl), bytes(code)))
@@ -3697,6 +3746,7 @@ def scan_blob(d, label, out, depth=0, left=None):
     if d[:4] == b'BAHS': out.extend(bahs_shaders(d, label)); return
     if d[:4] == b'NDSR': out.extend(ndsr_shaders(d, label)); return
     if d[:4] == b'NDVE': out.extend(ndve_shaders(d, label)); return
+    if d[:4] == b'ROUL': out.extend(rouleau_shaders(d, label)); return
     if shaders := sead_prim_shaders(d, label): out.extend(shaders); return
     if d[:len(TFXO)] == TFXO: out.extend(tfxo_shaders(d, label)); return
     if d[:4] == b'MSHD': out.extend(mshd_shaders(d, label)); return
@@ -3725,7 +3775,7 @@ def may_hold_shaders(d):
     and Star Fox's VIPR containers were read inside an archive and left out as files of their own, with no line saying so. A file with one of those magics and no
     control section is still passed on, so that its reader says what is wrong with it (an XNB effect without NVN shaders, mgfx_shaders)"""
     if CTL_MAGIC in d or d[:4] == b'NARC' or d[:8] in (PACX4, SUMO_MUX) or d[:4] == b'SARC' and b'Yaz0' in d: return True
-    return (b'BNSH\0\0\0\0' in d or b'BAHS' in d or d[:4] in (b'MSHD', b'NDSR', b'NDVE') or b'\x91\x68\x86\x19' in d or MGFX in d or NEEDLE in d
+    return (b'BNSH\0\0\0\0' in d or b'BAHS' in d or d[:4] in (b'MSHD', b'NDSR', b'NDVE', b'ROUL') or b'\x91\x68\x86\x19' in d or MGFX in d or NEEDLE in d
             or SUMO_NX in d or NVNSH in d)
 
 # The generic program finder: NVN and NVN2 programs found by their own structure (control sections and the code areas the layout around them gives) in files and in the
@@ -3749,7 +3799,7 @@ GEN_SPACE, GEN_FLOOR = 16, 64 << 20   # what one file's streams may decode to in
 GEN_STREAMS = tuple(re.compile(p) for p in (rb'\x28\xb5\x2f\xfd', rb'\x04\x22\x4d\x18', rb'\x78[\x01\x5e\x9c\xda]', rb'\x1f\x8b\x08'))   # zstd and LZ4 frames, zlib and gzip streams,
 # by their first bytes: four searches, merged (gen_streams); re searches one of them at about 2.8 GB/s on the Mac and their alternation at 0.38
 # Oodle has no frame magic and does not record its size: its streams are read where a reader knows them (the phone's decoder service)
-GEN_HEADS = (b'SARC', b'Yaz0', b'NARC', b'BNSH', b'BAHS', b'NDSR', b'NDVE', b'MSHD', b'SHN!', b'HCPS', b'xbc1', b'DRSM')   # containers scan_blob opens by their first bytes
+GEN_HEADS = (b'SARC', b'Yaz0', b'NARC', b'BNSH', b'BAHS', b'NDSR', b'NDVE', b'ROUL', b'MSHD', b'SHN!', b'HCPS', b'xbc1', b'DRSM')   # containers scan_blob opens by their first bytes
 
 class GenState:
     """One file's generic scan: what its streams may still decode to (left), the parts it could not finish (short), its control sections with no code area (lost),
@@ -4199,6 +4249,10 @@ def ue_shaders(d, label, decode=None):
     return list(ue_records(d, label, decode))
 
 def ue_records(d, label, decode=None, *, src=None):
+    for _, rec in ue_entries(label, ue_archive_rows(d, label, decode, src=src)):
+        yield rec
+
+def ue_archive_rows(d, label, decode=None, *, src=None):
     """An Unreal Engine shader code archive with every shader decoded (Octopath Traveler 0: the two .ushaderbytecode files of its pak, whose shaders are Oodle-compressed; the NSP script decodes them
     on the Mac with the game's own Oodle, uepak.py): each shader is an LSLG record holding one stage's code area and control section (uepak.lslg); the stage is the record's tag (SV vertex,
     SP pixel, SC compute), checked against the archive entry's frequency. The engine combines vertex and pixel shaders per draw, so they are paired as single-stage programs (separable_pairs).
@@ -4219,14 +4273,22 @@ def ue_records(d, label, decode=None, *, src=None):
         if size != raw:
             if not decode: red(f'{label}: shader {i} is still compressed (an archive the NSP script has not decoded)')
             s = uepak.lz4_shader(s, raw, nvn2=True) or decode(s, raw)
-        yield ue_record(label, i, fr, s)
+        yield i, fr, s
+
+def ue_entries(label, rows):
+    """Keep original shader indices for precedence across interleaved IoStore groups."""
+    for i, fr, s in rows:
+        rec = ue_record(label, i, fr, s)
+        if rec is not None: yield i, rec
 
 def ue_record(label, i, fr, s):
     rec = uepak.lslg(s)
     if not rec:
         sage = uepak.sage_record(s)
         if not sage: red(f'{label}: shader {i} is neither an LSLG record nor an NVN2 one')
-        _, ctl, code = sage; st = nvn2_stage(ctl, code)
+        _, ctl, code = sage
+        if ue_ray_module(f'{label}: shader {i}', fr, ctl, code): return None
+        st = nvn2_stage(ctl, code)
         if st not in {0: ('vs',), 1: ('ms',), 2: ('ts',), 3: ('ps',), 4: ('gs',), 5: ('cs',)}.get(fr, ()): red(f'{label}: shader {i} is a {st} shader but has frequency {fr}')
         why = check(label, st, ctl, code)
         if why: red(f'{label}: shader {i} ({st}): {why}')
@@ -4303,13 +4365,13 @@ def shared_shaders(romfs, main, files, ued, prefix, uniq, results=None):
                 if key not in latest or i > latest[key][0]: latest[key] = (i, value)   # noqa: B023  # called within this iteration
         cache = ScanCache(os.path.join(rd, 'shared', hashlib.sha256((romfs + '\0' + name).encode()).hexdigest()),
                           digest, restore=merge) if rd else ScanCache(None)
-        def save(job, records):
+        def save(job, records, label=label):
             # This is last_entries' precedence with KEEP applied before the next record.
             batch = {}
-            for i, (where, st, ctl, code) in records:
+            for i, (where, st, ctl, code) in ue_entries(label, records):
                 key = skey(ctl, code)
                 if i >= batch.get(key, (-1,))[0]: batch[key] = i, entry(where, st, ctl, code, key)
-            result = (label, batch, set(), {})   # noqa: B023  # called within this iteration
+            result = (label, batch, set(), {})
             merge(job, result)
             cache.add(job, [result])   # noqa: B023  # called within this iteration
         try:
@@ -4321,7 +4383,7 @@ def shared_shaders(romfs, main, files, ued, prefix, uniq, results=None):
                             source[0].copy_to(source[1], src, decode=oodle)
                             src.flush()
                         with mapped_bytes(src) as tables:
-                            save(1, enumerate(ue_records(tables, label, oodle if packed else None, src=src)))
+                            save(1, ue_archive_rows(tables, label, oodle if packed else None, src=src))
             else:
                 t, i, lookup = source
                 if header is None:
@@ -4340,7 +4402,7 @@ def shared_shaders(romfs, main, files, ued, prefix, uniq, results=None):
                     seen.update(indices)
                     if g + 1 in cache.have: continue
                     records = uepak.io_group(t, g, group, ents, idx, oodle, owner)
-                    try: save(g + 1, ((s, ue_record(label, s, fr, data)) for s, fr, data in records))
+                    try: save(g + 1, records)
                     except DecoderServiceError as e: unreadable(e, f'{label} group {g}')
                 if len(seen) != len(ents): red(f'{label}: {len(ents) - len(seen)} shaders in no group')
         except DecoderServiceError as e: unreadable(e, label)
@@ -4439,6 +4501,10 @@ def scan_file(args, decoded=None):
 
 def scan_file_in(args):
     path, rel = args[:2]
+    # The jobs of each pak are contiguous. Release its file (including a possible
+    # expanded NUP extent) before the next archive or the ordinary file scan.
+    if _PAKS and (path not in _PAKS or len(args) == 2):
+        close_paks()
     if len(args) > 2 and args[2][0] == 'unreadable': return rel, {}, set(), args[2]
     stem, ext = os.path.splitext(path)
     if ext in ('.data', '.patch', '.debug', '.nxpc') and os.path.exists(stem + '.dict'): return rel, {}, set(), {}   # read through its Next Level Games index (nlg_shaders)
@@ -4967,7 +5033,7 @@ def drop_decoder_checkpoints(rd):
 def main(require_complete=False):
     global _OOZ, _decoder_restarts
     _decoder_restarts = 0
-    _PAKS.clear()   # cached file descriptors belong to one mount
+    close_paks()   # cached file descriptors belong to one mount
     if sys.platform == 'android': refresh_mounts()
     uepak.aes_bytes, uepak.aes_seconds = 0, 0.0
     rd = os.environ.get('DM_SPLIT_RESUME')
@@ -4986,7 +5052,7 @@ def main(require_complete=False):
                 print(f"split: retrying with the game's archive decoder ({e})", flush=True)
             finish_decoder(interrupted=True)
             attempt, _OOZ = _OOZ, None
-            _PAKS.clear()
+            close_paks()
             _BYTES.clear()
             BAHS_VAR.clear()
             if rd: drop_decoder_checkpoints(rd)
@@ -5000,6 +5066,7 @@ def main(require_complete=False):
                 os.replace(active, os.path.join(rd, 'decoder.pending'))
             raise
     finally:
+        close_paks()
         _OOZ = None
         finish_decoder(interrupted=sys.exc_info()[0] is not None)
 
@@ -5010,6 +5077,23 @@ def resume_split(require_complete, rd):
         if _OOZ and _OOZ.used: raise
         drop_decoder_checkpoints(rd)
         return split(require_complete)
+
+
+def program_romfs(roots, mains):
+    """A paired program mounts both the original content and its own RomFS beside ExeFS.
+    A flattened dump can already name the latter as its only root."""
+    dump = os.environ.get('DM_SPLIT_DUMP')
+    if not dump or GAME.get('provisional', '') != '1' or not (index := GAME.title_id & 0xff): return {}
+    import pack_dump
+    paired = pack_dump.program_dir(pack_dump.Path(dump), index)
+    if not paired: return {}
+    package = paired[1]
+    # A data-only update can still run the base executable. Only add a mount
+    # for the separate program selected by the packer.
+    if os.path.abspath(package / 'exefs/main') not in {os.path.abspath(m) for m in mains}: return {}
+    own = package / 'romfs'
+    if not own.is_dir() or os.path.abspath(own) in {os.path.abspath(r) for r in roots}: return {}
+    return {str(own): f'program/{index}'}
 
 
 def split(require_complete):
@@ -5024,6 +5108,8 @@ def split(require_complete):
     addon_ids = {}
     dump_aoc = [] if dlc_v else dump_addons(os.environ.get('DM_SPLIT_DUMP'), addon_ids)
     dlc_v = [nup.default_romfs(r) for r in dlc_v] + dump_aoc
+    programs = program_romfs(romfs_v + dlc_v, main_v)
+    dlc_v.extend(programs)
     if len(romfs_v) != len(main_v): red(f'{len(romfs_v)} RomFS and {len(main_v)} main: they must pair one to one')
     files, results, common, dumps, nros = [], [], None, [], []
     for i, (romfs, mainnso) in enumerate(zip(romfs_v, main_v)):
@@ -5088,7 +5174,7 @@ def split(require_complete):
             files.extend(root_files)
     for romfs in dlc_v:
         name = os.path.basename(os.path.normpath(romfs))
-        tag = 'aoc/' + (name.removesuffix('.img') if is_image(romfs) else name)
+        tag = programs.get(romfs) or 'aoc/' + (name.removesuffix('.img') if is_image(romfs) else name)
         root_files = sorted(((os.path.join(dp, f), tag + '/' + posix_rel(os.path.join(dp, f), romfs)) for dp, _, fs in os.walk(romfs) for f in fs), key=lambda t: t[1])   # by the '/' path: the same order on every system
         taken = set()
         if sys.platform == 'android':
@@ -5106,7 +5192,7 @@ def split(require_complete):
     zdicts = {k: v for r in romfs_v + dlc_v for k, v in zs_dicts(r).items()}   # Tears of the Kingdom's zstd dictionaries (zs_dicts)
     J = int(os.environ.get('J', '8'))
     rd = os.environ.get('DM_SPLIT_RESUME')   # the phone's split (PackService): kept results from a stopped run
-    inputs = sys.argv[1:3] + sys.argv[8:] + dump_aoc   # RomFS, main, DLC and explicit captures. The jobs below also include main, which supplies Unity's common strings.
+    inputs = sys.argv[1:3] + sys.argv[8:] + dump_aoc + list(programs)   # RomFS, main, DLC and explicit captures. The jobs below also include main, which supplies Unity's common strings.
     mains = [(m, 'main') for m in main_v]
     targeted = os.environ.get('DM_SPLIT_TARGETED') == '1'
     archive_sizes = {} if sys.platform == 'android' and J == 1 else None

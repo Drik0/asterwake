@@ -223,7 +223,7 @@ static const seg_view *lookup(uintptr_t a, seg_view *tmp) {
 }
 """
         code += section("int vka_addr(uint64_t", "// Diagnostics (DM_VK_NANSCAN)")
-        code += section("uint64_t vka_addr_run(", "// Raw global memory")
+        code += section("uint64_t vka_addr_run(", "\n}") + "\n}\n"
         code += r"""
 #define prot_warm(...) ((void)0)
 #define nvn_dirty_hold(...) ((void)0)
