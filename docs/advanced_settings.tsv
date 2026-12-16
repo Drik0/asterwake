@@ -172,6 +172,7 @@ DM_MAX_RES	developer	Diagnostics			text			both
 DM_MEASURE_LOCK	developer	Diagnostics			text			both							
 DM_MEMSTAT	internal	Diagnostics			text			both						Mac or iOS only	
 DM_MEMSTAT_DUMP	developer	Diagnostics			text			both							
+DM_MEM_ALIAS_TRIAL	developer	Memory			text			both							
 DM_MEM_CAP_GB	internal	Memory			text			both						Mac or iOS only	
 DM_MEM_COOL_BELOW_MB	developer	Memory			text			both							
 DM_MEM_COOL_MB	developer	Memory			text			both							
@@ -636,6 +637,7 @@ DM_VK_GPU_FLOOR_LO	developer	Graphics			text			both
 DM_VK_GPU_FLOOR_LOG	developer	Diagnostics			text			both							
 DM_VK_GPU_FLOOR_PERIOD	developer	Graphics			text			both							
 DM_VK_GPU_TAKEOVER_RELOAD	developer	Diagnostics			text			both							
+DM_VK_GRID_TRACE	developer	Diagnostics			text			both							
 DM_VK_GSR2_BOXMOTW	developer	Diagnostics			text			both							
 DM_VK_GSR2_BSMOV	developer	Diagnostics			text			both							
 DM_VK_GSR2_CLARITY	developer	Graphics			text			both							

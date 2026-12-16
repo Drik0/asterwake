@@ -320,6 +320,9 @@
     <string name="game_cover_crop_hint">اسحب للتحريك واضغط بإصبعين للتكبير. وحدة التحكم: الأسهم أو العصا اليسرى للتحريك، L1 / R1 للتكبير، A للتأكيد، B للإلغاء.</string>
     <string name="game_cover_could_not_be_read">تعذّرت قراءة هذه الصورة.</string>
     <string name="game_gpu_driver_takes_effect_at">تعريف GPU (يسري عند التشغيل التالي للعبة)</string>
+    <string name="game_gpu_diagnostics">تشخيص معالج الرسومات</string>
+    <string name="game_gpu_diagnostics_off">فعّل هذا الخيار عند تجمد معالج الرسومات أو ظهور أخطاء رسومية. قد يبطئ التسجيل الإضافي اللعب.</string>
+    <string name="game_gpu_diagnostics_on">يبدأ التسجيل الإضافي عند التشغيل التالي وقد يبطئ اللعب. أعد إظهار المشكلة ثم اختر %1$s › %2$s.</string>
     <string name="game_gpu_timing">توقيت GPU</string>
     <string name="game_hidden_layers_off">تخطّي الطبقات المخفية</string>
     <string name="game_hide_advanced">إخفاء الإعدادات المتقدمة</string>
@@ -397,7 +400,7 @@
     <string name="game_ram_saver_off">إيقاف</string>
     <string name="game_ram_saver_on">تشغيل</string>
     <string name="game_ram_saver_strong">قوي</string>
-    <string name="game_ram_saver_note">«تشغيل» يُبقي اللعبة تحت نحو 70 % من ذاكرة الهاتف مقابل تحميل الخامات مرات أكثر. «قوي» للهواتف ذات 8 غيغابايت: يضيف أنعم الخامات وعددًا أقل من خطوط الرسم المجهزة مسبقًا</string>
+    <string name="game_ram_saver_note">«تشغيل» يُبقي اللعبة تحت نحو 70 % من ذاكرة الهاتف مقابل تحميل الخامات مرات أكثر. «قوي» للهواتف ذات 8 غيغابايت: يضيف أنعم الخامات وعددًا أقل من خطوط الرسم المجهزة مسبقًا. قد يستخدم الوضع «قوي» أيضًا ما يصل إلى ١٢٨٠ ميبيبايت من مساحة التخزين المؤقتة (ميزة تجريبية). قد يزيد ذلك من عمليات الكتابة ويسبب تقطّع اللعب.</string>
     <string name="game_recommended_for_this_phone">موصى به لهذا الهاتف</string>
     <string name="game_remove_count">إزالة (%1$d)</string>
     <string name="game_remove_ticked">إزالة المعلَّم</string>

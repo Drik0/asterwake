@@ -315,6 +315,9 @@
     <string name="game_cover_crop_hint">ドラッグで移動、ピンチで拡大縮小します。コントローラでは方向キーか左スティックで移動、L1 / R1で拡大縮小、Aで決定、Bでキャンセルします。</string>
     <string name="game_cover_could_not_be_read">画像を読み込めませんでした。</string>
     <string name="game_gpu_driver_takes_effect_at">GPUドライバ（次回のゲーム起動時に反映）</string>
+    <string name="game_gpu_diagnostics">GPU 診断</string>
+    <string name="game_gpu_diagnostics_off">GPU のフリーズや表示の乱れを調べるときに有効にします。詳細なログを記録するとゲームが遅くなることがあります。</string>
+    <string name="game_gpu_diagnostics_on">次回起動時から詳細なログを記録します。ゲームが遅くなることがあります。問題を再現してから、%1$s › %2$s を選んでください。</string>
     <string name="game_gpu_timing">GPUタイミング</string>
     <string name="game_hidden_layers_off">隠れたレイヤーをスキップ</string>
     <string name="game_hide_advanced">詳細設定を隠す</string>
@@ -392,7 +395,7 @@
     <string name="game_ram_saver_off">オフ</string>
     <string name="game_ram_saver_on">オン</string>
     <string name="game_ram_saver_strong">強</string>
-    <string name="game_ram_saver_note">オンにするとテクスチャの読み込みが増える代わりに、ゲームのRAM使用量を端末の約70 %以下に抑えます。「強」は8 GB端末向けで、さらにテクスチャを最も粗くし、事前に準備するパイプラインを減らします</string>
+    <string name="game_ram_saver_note">オンにするとテクスチャの読み込みが増える代わりに、ゲームのRAM使用量を端末の約70 %以下に抑えます。「強」は8 GB端末向けで、さらにテクスチャを最も粗くし、事前に準備するパイプラインを減らします。「強」では試験的にストレージを一時的に最大1,280 MiB使用することがあります。書き込みが増え、動作がカクつく場合があります。</string>
     <string name="game_recommended_for_this_phone">この端末の推奨設定</string>
     <string name="game_remove_count">削除（%1$d）</string>
     <string name="game_remove_ticked">チェックした項目を削除</string>

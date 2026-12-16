@@ -317,6 +317,9 @@
     <string name="game_cover_crop_hint">Arraste para mover e faça o gesto de pinça para ajustar o zoom. No controle, use o direcional ou o analógico esquerdo para mover, L1 / R1 para ajustar o zoom, A para confirmar e B para cancelar.</string>
     <string name="game_cover_could_not_be_read">Não foi possível ler a imagem.</string>
     <string name="game_gpu_driver_takes_effect_at">Driver da GPU (aplicado na próxima inicialização do jogo)</string>
+    <string name="game_gpu_diagnostics">Diagnóstico da GPU</string>
+    <string name="game_gpu_diagnostics_off">Ative se a GPU travar ou houver falhas gráficas. O registro extra pode deixar o jogo mais lento.</string>
+    <string name="game_gpu_diagnostics_on">O registro extra começa na próxima inicialização e pode deixar o jogo mais lento. Reproduza o problema e selecione %1$s › %2$s.</string>
     <string name="game_gpu_timing">Temporização da GPU</string>
     <string name="game_hidden_layers_off">Pular camadas ocultas</string>
     <string name="game_hide_advanced">Ocultar Avançado</string>
@@ -394,7 +397,7 @@
     <string name="game_ram_saver_off">Desativada</string>
     <string name="game_ram_saver_on">Ativada</string>
     <string name="game_ram_saver_strong">Intensa</string>
-    <string name="game_ram_saver_note">Ativada limita o jogo a cerca de 70 % da RAM do celular, mas exige carregar texturas com mais frequência. Intensa é para celulares com 8 GB e também usa as texturas menos nítidas e prepara menos pipelines com antecedência</string>
+    <string name="game_ram_saver_note">Ativada limita o jogo a cerca de 70 % da RAM do celular, mas exige carregar texturas com mais frequência. Intensa é para celulares com 8 GB e também usa as texturas menos nítidas e prepara menos pipelines com antecedência. A opção Intensa também pode usar até 1.280 MiB de armazenamento temporário (experimental). Isso pode aumentar o número de gravações e causar engasgos.</string>
     <string name="game_recommended_for_this_phone">Recomendado para este celular</string>
     <string name="game_remove_count">Remover (%1$d)</string>
     <string name="game_remove_ticked">Remover marcados</string>

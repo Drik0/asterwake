@@ -315,6 +315,9 @@
     <string name="game_cover_crop_hint">드래그해서 이동하고, 두 손가락으로 확대/축소해요. 컨트롤러: 방향 패드나 왼쪽 스틱으로 이동, L1 / R1으로 확대/축소, A로 확인, B로 취소.</string>
     <string name="game_cover_could_not_be_read">그 그림을 읽지 못했어요.</string>
     <string name="game_gpu_driver_takes_effect_at">GPU 드라이버(다음 게임 시작 시 적용)</string>
+    <string name="game_gpu_diagnostics">GPU 진단</string>
+    <string name="game_gpu_diagnostics_off">GPU 멈춤이나 화면 깨짐을 조사할 때 켜세요. 상세 로그를 기록하면 게임이 느려질 수 있습니다.</string>
+    <string name="game_gpu_diagnostics_on">다음 실행부터 상세 로그를 기록하며 게임이 느려질 수 있습니다. 문제를 재현한 후 %1$s › %2$s를 선택하세요.</string>
     <string name="game_gpu_timing">GPU 타이밍</string>
     <string name="game_hidden_layers_off">숨겨진 레이어 건너뛰기</string>
     <string name="game_hide_advanced">고급 숨기기</string>
@@ -392,7 +395,7 @@
     <string name="game_ram_saver_off">끔</string>
     <string name="game_ram_saver_on">켬</string>
     <string name="game_ram_saver_strong">강하게</string>
-    <string name="game_ram_saver_note">켬은 게임을 휴대전화 RAM의 약 70 % 아래로 유지하며, 대신 텍스처를 더 자주 불러옵니다. 강하게는 8GB 휴대전화용입니다. 가장 부드러운 텍스처, 미리 준비하는 파이프라인 감소가 더해집니다</string>
+    <string name="game_ram_saver_note">켬은 게임을 휴대전화 RAM의 약 70 % 아래로 유지하며, 대신 텍스처를 더 자주 불러옵니다. 강하게는 8GB 휴대전화용입니다. 가장 부드러운 텍스처, 미리 준비하는 파이프라인 감소가 더해집니다. ‘강하게’ 모드에서는 임시 저장 공간을 최대 1,280 MiB까지 사용할 수 있습니다(실험 기능). 쓰기 작업이 늘고 게임이 끊길 수 있습니다.</string>
     <string name="game_recommended_for_this_phone">이 휴대폰 권장 설정</string>
     <string name="game_remove_count">삭제 (%1$d)</string>
     <string name="game_remove_ticked">체크한 항목 삭제</string>

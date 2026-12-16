@@ -318,6 +318,9 @@
     <string name="game_cover_crop_hint">Перетащите для перемещения, сведите или разведите пальцы для масштабирования. Геймпад: крестовина или левый стик — перемещение, L1 / R1 — масштаб, A — подтвердить, B — отменить.</string>
     <string name="game_cover_could_not_be_read">Не удалось прочитать изображение.</string>
     <string name="game_gpu_driver_takes_effect_at">Драйвер GPU (со следующего запуска игры)</string>
+    <string name="game_gpu_diagnostics">Диагностика GPU</string>
+    <string name="game_gpu_diagnostics_off">Включите при зависаниях GPU или дефектах изображения. Подробный журнал может замедлить игру.</string>
+    <string name="game_gpu_diagnostics_on">Подробный журнал включится при следующем запуске и может замедлить игру. Воспроизведите проблему и выберите %1$s › %2$s.</string>
     <string name="game_gpu_timing">Измерение времени GPU</string>
     <string name="game_hidden_layers_off">Пропускать скрытые слои</string>
     <string name="game_hide_advanced">Скрыть раздел «Дополнительно»</string>
@@ -395,7 +398,7 @@
     <string name="game_ram_saver_off">Выкл.</string>
     <string name="game_ram_saver_on">Вкл.</string>
     <string name="game_ram_saver_strong">Усиленная</string>
-    <string name="game_ram_saver_note">Включённый режим ограничивает игру примерно 70 % ОЗУ телефона, но текстуры загружаются чаще. Усиленный режим для телефонов с 8 ГБ дополнительно снижает детализацию текстур до минимума и готовит меньше конвейеров заранее</string>
+    <string name="game_ram_saver_note">Включённый режим ограничивает игру примерно 70 % ОЗУ телефона, но текстуры загружаются чаще. Усиленный режим для телефонов с 8 ГБ дополнительно снижает детализацию текстур до минимума и готовит меньше конвейеров заранее. Усиленный режим также может временно занимать до 1280 МиБ на накопителе (экспериментальная функция). Это может увеличить число операций записи и вызвать подтормаживания.</string>
     <string name="game_recommended_for_this_phone">Рекомендуется для этого телефона</string>
     <string name="game_remove_count">Удалить (%1$d)</string>
     <string name="game_remove_ticked">Удалить отмеченное</string>

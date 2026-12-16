@@ -18,7 +18,11 @@ def section(first, end):
 def run_fixture(code, *sources, args=((),)):
     with tempfile.TemporaryDirectory() as tmp:
         source = Path(tmp) / "replay.c"
-        source.write_text(code)
+        source.write_text("""#define vka_grid_enabled 0
+#define grid_overlap(...) ((void)0)
+#define grid_register(...) ((void)0)
+#define grid_reject(...) 0
+""" + code)
         exe = source.with_suffix("")
         subprocess.run(["cc", "-std=gnu11", "-Werror", "-fsanitize=address,undefined",
                         "-I", DM / "gfx/vk_android", "-I", DM / "gfx/nvn", "-I", DM / "gfx/nvn/include",
@@ -47,6 +51,7 @@ static int placed;
 #define vka_addr_run(a,n,b,o) (placed ? (n) : 0)
 #define vka_rp_fence() recording
 #define vka_tbuf_wrote(a,n) ((void)0)
+#define grid_copy(src,dst,n,backed) assert(0)  // Diagnostics are off in this fixture.
 #define vka_addr(...) 0
 #define dm_guest_unmapped(...) 0
 static uint64_t dm_guest_read_mapped(void *dst, uintptr_t addr, size_t n) {
@@ -123,6 +128,99 @@ int main(void) {
         # Writable storage can alias the dispatch's input table. Binding that
         # output records an opaque write which would mask the initial handles.
         self.assertLess(bind.index("vka_tex_handle_words("), bind.index("stage_writes("))
+
+    def test_large_image_room(self):
+        # Run the prune scheduler and both candidate loops. Model an immediate
+        # release and no separate saver cap, time budget or parked images.
+        code = r"""
+#include <assert.h>
+#include <stdlib.h>
+#include "vka_lowram.h"
+typedef struct {
+    uint64_t last_frame, bytes, pool_frame, last_fence;
+    int holds, nkids, is_video, gpu_owned, refs, saver_recurs;
+} vka_img;
+static vka_img images[10], *g_live[10];
+static int g_nlive = 10, scans;
+static uint64_t g_room, g_prune_dry, g_img_bytes, g_img_keep, g_img_base_lim, g_img_ws;
+static struct { uint64_t keep, cap, dry_bytes, dry_frame, keep_frames; } g_img_saver;
+#define VKA_ENV(key, def) (def)
+#define vka_imem_slack() 0
+#define vka_imem_spare_bytes() 0
+#define now_ns() 0
+#define img_pool_dead(im) 0
+#define park_once_stale(im, f, pf) 0
+#define gpu_redrawn(im) 0
+#define gpu_allowed(im) 0
+#define vksm_cache_only(map, im, refs) (!(refs))
+"""
+        code += section("typedef struct { vka_img *im; uint64_t last;", "} prune_ent;") + "} prune_ent;\n"
+        code += section("static int prune_cmp(", "\n")
+        code += r"""
+static void prune(uint64_t cur_frame, uint64_t request) {
+    vktl_cfg cfg = {.psi = 1, .saver = 2};
+    uint64_t total_bytes = g_img_bytes, g_img_keep_fr = 60;
+    int pressed = 1;
+    g_room = vklr_room(cfg.saver, request);
+"""
+        code += section("    static uint64_t prune_frame, prune_ns;", "    uint64_t done_fence = vka_done();")
+        code += r"""
+    scans++;
+    uint64_t done_fence = 1, gpu_kept = 0;
+    int video = 0, pool_keep = 1, pinned = 0, once_pf = 0, ngpu_kept = 0;
+#define PBLK(k, im) ((void)0)
+"""
+        loop = TEX.index("\n", TEX.index("#define PBLK(k, im)"))
+        code += TEX[loop:TEX.index("        uint64_t before = g_img_bytes", loop)]
+        code += r"""
+        g_img_bytes -= bytes;
+        c[k].im->bytes = 0;
+        total_bytes = g_img_bytes;
+    }
+"""
+        code += section("    if (total_bytes > g_img_base_lim && !cut)", "    if (total_bytes > limit_bytes && !cut)")
+        code += r"""
+}
+#define MB VKTL_MIB
+int main(int argc, char **argv) {
+    int dry_first = argc > 1;
+    g_img_bytes = 1024 * MB;
+    g_img_ws = 600 * MB;
+    g_img_keep = g_img_base_lim = (dry_first ? 990 : 800) * MB;
+    for (int i = 0; i < 10; i++) {
+        g_live[i] = &images[i];
+        images[i] = (vka_img){.last_frame = 65 + i, .bytes = 64 * MB};
+    }
+    images[0].gpu_owned = 1;
+    images[1].saver_recurs = 1;
+    images[2].last_fence = 2;
+    images[3].refs = 1;
+    images[4].holds = 1;
+    images[5].pool_frame = 100;
+    images[6].is_video = 1;
+    images[7].last_frame = 100 - VKTL_WS_FRAMES;
+    if (dry_first) {
+        prune(100, 0);
+        assert(g_prune_dry == 100 && g_img_bytes == 1024 * MB);
+    }
+    prune(100, 64 * MB);
+    assert(g_img_bytes == 960 * MB && !images[8].bytes && images[9].bytes);
+    prune(100, 128 * MB);
+    assert(g_img_bytes == 896 * MB && !images[9].bytes);
+    int done = scans;
+    prune(100, 128 * MB);
+    assert(scans == done && g_img_bytes == 896 * MB);
+    for (int i = 0; i < 8; i++) assert(images[i].bytes);
+    images[5].pool_frame = 101;
+    images[7].last_frame++;
+    images[9].bytes = 64 * MB;
+    g_img_ws = 850 * MB;
+    prune(101, 64 * MB);
+    assert(g_img_bytes == 896 * MB);
+    return 0;
+}
+"""
+        run_fixture(code, args=((), ("dry",)))
 
     def test_pending_texture_update_keeps_placed_storage(self):
         code = r"""
@@ -263,6 +361,174 @@ int main(void) {
 }
 """)
 
+    def test_edge_reads_under_shared_writes(self):
+        code = r"""
+#include <assert.h>
+#include "vka_texlimit.h"
+typedef struct {
+    uint8_t *mem;
+    struct { uint64_t size; } L;
+    const void *span;
+    uint64_t stamp, edge_h[2], mip_pgen;
+    int vpool, edged, edge_skipped;
+} vka_img;
+static uint64_t generation = 1, granularity, hashed;
+static uintptr_t dirty;
+static int race;
+#define mip_candidate(im) 0
+#define first_read() ((void)0)
+#define VLOGQ(...) ((void)0)
+#define getpagesize() 4096
+#define nvn_dirty_block_bytes() granularity
+#define nvn_dirty_span(p,n) (&generation)
+#define dm_guest_unmapped(a,n) 0
+#define nvn_dirty_now() generation
+#define nvn_dirty_protect(p,n) ((void)0)
+static void wrote(uintptr_t p) { dirty = p & ~(granularity - 1); generation++; }
+static int nvn_dirty_since_span(const void *s, const void *p, size_t n, uint64_t t) {
+    uintptr_t a = (uintptr_t)p;
+    return generation > t && a < dirty + granularity && dirty < a + n;
+}
+"""
+        code += section("enum { EDGE_PARTIAL =", "static int mip_cpu_clean(")
+        code += section("static uint64_t ft_hash(", "static void img_edges_take(")
+        code += r"""
+static uint64_t counted(uintptr_t lo, uintptr_t hi) {
+    hashed += hi - lo;
+    uint64_t h = ft_hash(lo, hi);
+    if (race) { (*(uint8_t *)lo)++; wrote(lo); }
+    return h;
+}
+#define ft_hash counted
+"""
+        code += section("static void img_edges_take(", "static inline void block_changed(")
+        run_fixture(code + r"""
+static void check(uintptr_t pg) {
+    granularity = pg;
+    static uint8_t pool[5 * 262144];
+    uint8_t *p = pool + pg - (uintptr_t)pool % pg + 512;
+    vka_img im = {.mem=p, .span=&generation, .stamp=generation, .L={2 * pg}};
+    hashed = 0;
+    img_edges_take(&im);
+    assert(im.edged == EDGE_PARTIAL && hashed == pg);
+    wrote((uintptr_t)p - 1);  // neighbour in the first shared block
+    hashed = 0;
+    assert(img_edges_clean(&im) && hashed == pg && im.stamp == generation);
+    hashed = 0;
+    wrote((uintptr_t)p + pg);
+    assert(!img_edges_clean(&im) && !hashed);
+    img_edges_take(&im);
+    assert(!im.edged && !hashed);
+    im.stamp = generation;
+    img_edges_take(&im);
+    (*p)++;
+    wrote((uintptr_t)p);
+    hashed = 0;
+    assert(!img_edges_clean(&im) && hashed == pg - 512);
+    (*p)--;
+    p[2 * pg - 1]++;
+    wrote((uintptr_t)p + 2 * pg - 1);
+    assert(!img_edges_clean(&im));
+    p[2 * pg - 1]--;
+    uint64_t before = im.stamp;
+    race = 1;  // a write after reading a shared block must not be accepted
+    assert(!img_edges_clean(&im) && im.stamp == before);
+    im.stamp = generation;
+    img_edges_take(&im);
+    assert(!im.edged);
+    race = 0;
+}
+int main(void) { check(4096); check(16384); check(65536); check(262144); }
+""")
+
+    def test_late_hash_skip_invalidates_baseline(self):
+        # late_hash is called only for first uploads of compressed textures.
+        code = r"""
+#include <assert.h>
+#include <stdatomic.h>
+#include <string.h>
+#include <sys/resource.h>
+#include "vka_lowram.h"
+#ifndef RUSAGE_THREAD
+#define RUSAGE_THREAD RUSAGE_SELF
+#endif
+typedef struct { int edged, edge_skipped; } vka_img;
+static int enabled, saver, cpu, block, pressure, hashes, probes;
+static _Atomic uint64_t g_first_edge_ns;
+#define img_pressed() pressure
+#define VKA_ENV(k,d) (!strcmp(k,"DM_VK_RAM_SAVER") ? saver : enabled)
+#define nvn_dirty_block_bytes() block
+#define probe_cpu(im) (probes++, cpu)
+#define now_ns() 0
+#define img_edges_take(im) (hashes++)
+"""
+        code += section("static _Atomic uint64_t g_late_edge_n,", "static void upload_tracked(")
+        run_fixture(code + r"""
+int main(void) {
+    for (int mode = 0; mode <= 2; mode++) {
+        saver = mode;
+        for (int i = 0; i < 32; i++) {
+            enabled = i & 1; pressure = i & 2; cpu = i & 4; block = i & 8;
+            int direct = i & 16;
+            hashes = probes = g_edge.skip = 0;
+            vka_img im = {1, 0};
+            late_hash(&im, direct);
+            int eligible = enabled && direct && (pressure || (mode == 2 && block));
+            int skip = eligible && cpu;
+            assert(probes == eligible && hashes == !skip);
+            assert(im.edged == !skip && im.edge_skipped == skip && g_edge.skip == skip);
+        }
+    }
+}
+""")
+
+    def test_grid_copies_opt_in(self):
+        mem = (DM / "gfx/vk_android/vka_mem.c").read_text()
+        code = r"""
+#include <assert.h>
+#include <errno.h>
+#include <stdatomic.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+static unsigned reads;
+static int fail;
+static int plat_mem_read(uintptr_t p, void *dst, size_t bytes) {
+    reads++;
+    if (fail) return -1;
+    memcpy(dst, (const void *)p, bytes);
+    return 0;
+}
+#define fresh_memcpy memcpy
+#define mono_ns() 0
+#define VLOG(...) ((void)0)
+"""
+        code += mem[mem.index("enum { GRID_CPU_BYTES"):mem.index("// ---------- Resident keeper")]
+        run_fixture(code + r"""
+int main(void) {
+    static unsigned char src[GRID_CPU_BYTES], dst[GRID_CPU_BYTES];
+    unsetenv("DM_MEM_FILEBACK_FRESH");
+    unsetenv("DM_VK_GRID_TRACE");
+    assert(dm_gfx_guest_memcpy() == (void *)fresh_memcpy);
+    setenv("DM_VK_GRID_TRACE", "0", 1);
+    assert(dm_gfx_guest_memcpy() == (void *)fresh_memcpy);
+    setenv("DM_VK_GRID_TRACE", "2", 1);
+    assert(dm_gfx_guest_memcpy() == (void *)grid_cpu_memcpy);
+    src[sizeof src-1] = 73;
+    grid_cpu_memcpy(dst, src, sizeof src-1);
+    assert(!reads && !dst[sizeof dst-1]);
+    grid_cpu_memcpy(dst, src, sizeof src);
+    assert(reads == 2 && !memcmp(src, dst, sizeof src));
+    fail = 1;
+    src[0] = 94;
+    grid_cpu_memcpy(dst, src, sizeof src);
+    assert(reads == 4 && !memcmp(src, dst, sizeof src));
+    assert(grid_cpu_sample(src).nz == -1);
+    setenv("DM_MEM_FILEBACK_FRESH", "0", 1);
+    assert(!dm_gfx_guest_memcpy());
+}
+""")
+
     def test_mip_copy_after_shared_block_fault(self):
         source = (DM / "gfx/vk_android/vka_mip_back.inc").read_text()
         code = r"""
@@ -274,8 +540,12 @@ typedef struct {
     const void *span;
     uint64_t stamp, edge_h[2], gw_seen, mip_pgen;
     int vpool, edged, edge_skipped;
+    const void *pool;
+    uint64_t pgen, last_frame, wr_frame, gpu_last, block_source, first_fence, gpu_first;
+    int track, from_mem, inited, levels, gpu_owned, wt, cpu_dirty, wb_pending, par, nkids;
+    int holds, is_video, block_writer, block_wrote;
 } vka_img;
-static vka_img *g_live[1];
+static vka_img *g_live[2];
 typedef struct { uint64_t lo, hi, seq; } gw_t;
 static gw_t g_gw[1];
 static int g_ngw, g_nlive, raw_writer, unmapped, race, protections, candidate = 1;
@@ -351,7 +621,59 @@ static void shared_block(uint64_t granularity) {
     img_edges_take(&im);  // a write since the upload stamp invalidates the baseline
     assert(!eligible(&im));
 }
+static void old_reader(size_t tile, size_t offset, size_t bytes, uint64_t last, uint64_t frame,
+                       uint64_t read_fence, uint64_t write_fence) {
+    static uint8_t pool[0x66000];
+    vka_img im = {.mem = pool + tile, .L = {0x34600}, .pool = pool, .pgen = 7, .span = span,
+                  .stamp = generation, .wr_frame = frame, .gpu_first = write_fence};
+    vka_img reader = {.mem = pool + offset, .L = {bytes}, .pool = pool, .pgen = 7, .span = span,
+                      .track = 1, .from_mem = 1, .inited = 1, .levels = 1, .last_frame = last, .first_fence = read_fence};
+    g_live[0] = &reader;
+    g_nlive = 1;
+    assert(!eligible(&im));  // an independent copy still requires an exclusive source
+    save = 0;
+    assert(eligible(&im));
+    g_gw[g_ngw++] = (gw_t){(uintptr_t)im.mem, (uintptr_t)im.mem + 1, 1};
+    assert(!eligible(&im));
+    g_ngw = 0;
+    vka_img other;
+    g_live[g_nlive++] = &other;  // a second overlap must still be checked
+#define BLOCKED(field, value) do { other = reader; other.field = value; assert(!eligible(&im)); } while (0)
+    BLOCKED(last_frame, frame + 1);
+    if (last == frame) {
+        BLOCKED(first_fence, 0);
+        BLOCKED(first_fence, write_fence);
+        BLOCKED(first_fence, write_fence + 1);
+        im.gpu_first = 0;
+        BLOCKED(first_fence, read_fence);
+        im.gpu_first = write_fence;
+    }
+    BLOCKED(gpu_owned, 1);
+    BLOCKED(gpu_last, 1);
+    BLOCKED(wr_frame, 1);
+    BLOCKED(wb_pending, 1);
+    BLOCKED(cpu_dirty, 1);
+    BLOCKED(wt, 1);
+    BLOCKED(track, 0);
+    BLOCKED(from_mem, 0);
+    BLOCKED(pgen, 8);
+    BLOCKED(pool, pool + 1);
+    BLOCKED(span, NULL);
+    BLOCKED(levels, 2);
+    BLOCKED(nkids, 1);
+    BLOCKED(block_source, 1);
+    BLOCKED(holds, 1);
+#undef BLOCKED
+    g_nlive = 0;
+    save = 1;
+}
 int main(void) {
+    // An older single-level texture contains the new chain or lies inside it.
+    old_reader(0x2d000, 0, 0x66000, 1855, 1876, 0, 0);
+    old_reader(0, 0xf000, 0x22000, 2076, 2077, 0, 0);
+    // The two ranges straddle opposite ends, uploaded in earlier submissions.
+    old_reader(0, 0x2a000, 0x22000, 18775, 18775, 112680, 112685);
+    old_reader(0xb000, 0, 0x22000, 18923, 18923, 113569, 113579);
     shared_block(65536);
     shared_block(262144);
     static uint8_t storage[0x34600];
@@ -369,6 +691,138 @@ int main(void) {
     block_size = 262144;
     generation++;
     assert(!eligible(&im) && protections == before);  // ordinary edges do not cover the interior
+}
+""")
+
+    def test_failed_static_block_releases_only_acquired_resources(self):
+        # The write bitmap shares static blocks with shader constants. A failed
+        # growth must leave the old block usable and release the partial one.
+        shader = (DM / "gfx/vk_android/vka_shader.c").read_text()
+        block = shader[shader.index("// ---------- Static memory:"):
+                       shader.index("// ---------- Physical pointers")]
+        run_fixture(r"""
+#include <assert.h>
+#include <pthread.h>
+#include <vulkan/vulkan_core.h>
+typedef struct { VkBuffer buf; uint8_t *ptr; VkDeviceSize off; } vka_span;
+static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
+static int fail, errors, buffers, allocations;
+static uint8_t data[128];
+#define VRED(...) (++errors)
+#define vka_mem_type(...) (fail == 2 ? UINT32_MAX : 0u)
+// Failed calls may overwrite output handles. A handle is owned only on success.
+static VkResult create(VkDevice d, const VkBufferCreateInfo *b, const VkAllocationCallbacks *a, VkBuffer *out) {
+    *out = (VkBuffer)(uintptr_t)9;
+    if (fail == 1) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    ++buffers; return VK_SUCCESS;
+}
+static void req(VkDevice d, VkBuffer b, VkMemoryRequirements *r) { *r = (VkMemoryRequirements){.size = 4u<<20}; }
+static VkResult alloc(VkDevice d, const VkMemoryAllocateInfo *i, const VkAllocationCallbacks *a, VkDeviceMemory *out) {
+    *out = (VkDeviceMemory)(uintptr_t)10;
+    if (fail == 3) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    ++allocations; return VK_SUCCESS;
+}
+static VkResult attach(VkDevice d, VkBuffer b, VkDeviceMemory m, VkDeviceSize off) {
+    return fail == 4 ? VK_ERROR_OUT_OF_DEVICE_MEMORY : VK_SUCCESS;
+}
+static VkResult map(VkDevice d, VkDeviceMemory m, VkDeviceSize o, VkDeviceSize n, VkMemoryMapFlags f, void **p) {
+    *p = data; return fail == 5 ? VK_ERROR_MEMORY_MAP_FAILED : VK_SUCCESS;
+}
+static void destroy(VkDevice d, VkBuffer b, const VkAllocationCallbacks *a) { assert(buffers == 2); --buffers; }
+static void release(VkDevice d, VkDeviceMemory m, const VkAllocationCallbacks *a) { assert(allocations == 2); --allocations; }
+static struct { VkDevice dev; } V;
+static struct {
+    PFN_vkCreateBuffer vkCreateBuffer;
+    PFN_vkGetBufferMemoryRequirements vkGetBufferMemoryRequirements;
+    PFN_vkAllocateMemory vkAllocateMemory;
+    PFN_vkBindBufferMemory vkBindBufferMemory;
+    PFN_vkMapMemory vkMapMemory;
+    PFN_vkDestroyBuffer vkDestroyBuffer;
+    PFN_vkFreeMemory vkFreeMemory;
+} vk = {create, req, alloc, attach, map, destroy, release};
+""" + block + r"""
+int main(void) {
+    vka_span span;
+    assert(vka_static(16, 16, &span) && span.ptr == data);
+    for (fail = 1; fail <= 5; ++fail) {
+        assert(!vka_static(4u<<20, 16, &span));
+        assert(buffers == 1 && allocations == 1 && errors == fail);
+        assert(vka_static(16, 16, &span) && span.ptr == data + fail * 16);
+    }
+    fail = 0;
+    assert(vka_static(4u<<20, 16, &span) && buffers == 2 && allocations == 2);
+}
+""")
+
+    def test_rejected_published_map_cannot_block_new_storage(self):
+        code = r"""
+#include <assert.h>
+#include <stddef.h>
+#include <stdint.h>
+typedef struct { int bpb; } vka_fmt;
+typedef struct {
+    const uint8_t *mem;
+    vka_fmt f;
+    int gpu_owned, refs, base;
+    uint64_t wb_fence, mip_pgen, last_fence;
+} vka_img;
+typedef struct { const uint8_t *mem; int has_layout; } tex_t;
+static int dirty, g_park_reused;
+static vka_img *live, *second;
+#define live_first(mem,k) live
+#define live_next(o,mem,k) ((o) == live ? second : NULL)
+#define compressed(f) 0
+#define img_pool_dead(o) 0
+#define same_shape(o,t,f,learn) ((o)->mem == (t)->mem)
+#define sparse_gpu(t,f) 0
+#define vksm_get(...) 0
+#define park_cpu_wrote(o,t) dirty
+#define vka_fence_last() 20
+"""
+        code += section("static void reup_dropped(vka_img *im) {", "static int park_drop_locked(")
+        code += r"""
+static int park_drop_locked(vka_img *o) {
+    assert(o == live && !o->refs && o->last_fence >= 21);
+    live = second; second = NULL;
+    return 1;
+}
+"""
+        code += section("static int gpu_image_over(", "static int nvn2_sampled_content(")
+        code += r"""
+static int take(const tex_t *t) {
+    vka_fmt f = {0};
+    vka_img *im = NULL;
+"""
+        code += section("int lk, block_candidate = 0;", "            im = o; im->refs++")
+        run_fixture(code + r"""
+            return 1;
+        }
+    return 0;
+}
+int main(void) {
+    uint8_t buf[2];
+    vka_img old = {.mem=buf,.gpu_owned=1,.mip_pgen=1,.wb_fence=17};
+    tex_t t = {.mem=buf};
+    live = &old;
+    assert(take(&t) && live);  // clean parked map
+    dirty = 1;
+    old.refs = 1;
+    assert(take(&t) && live);  // still referenced
+    old.refs = 0;
+    t.mem++;
+    assert(!take(&t) && live);  // unrelated storage
+    t.mem = buf;
+    old.wb_fence = 0;
+    assert(!take(&t) && live);  // no published copy
+    old.wb_fence = 17;
+    assert(!take(&t));
+    assert(!gpu_image_over(t.mem) && g_park_reused == 1);
+    vka_img retained = {.mem=buf, .refs=1};
+    live = &old;
+    old.last_fence = 25;
+    second = &retained;
+    assert(take(&t) && live == &retained && g_park_reused == 2);
+    assert(old.last_fence == 25);
 }
 """)
 
@@ -426,7 +880,7 @@ int main(void) {
 typedef struct {
     uint64_t gpu_first, gpu_last, wb_fence, last_fence, mip_pgen, gw_seen;
     struct { size_t size; } L;
-    int refs, edged, gpu_again, gpu_until, gpu_pfb;
+    int refs, edged, gpu_again, gpu_until, gpu_pfb, sup_again;
     const void *mem;
 } vka_img;
 static vka_img *g_live[1];
@@ -482,6 +936,126 @@ int main(void) {
     assert(!g_gw[0].value && g_gw[1].value);
     assert(g_gw[1].lo==(uintptr_t)&im && g_gw[1].hi-g_gw[1].lo==256 && !g_gw[1].fence);
     assert(g_ub_write_epoch==2);
+    free(g_gw);
+}
+""")
+
+    def test_dirty_published_chain_taken_over_before_paint(self):
+        draw = (DM / "gfx/vk_android/vka_draw.c").read_text()
+        code = r"""
+#include <assert.h>
+#include <stdatomic.h>
+#include <stdlib.h>
+#include <string.h>
+#include "vka_texlimit.h"
+typedef int VkCommandBuffer;
+typedef struct { uint64_t size; } layout;
+typedef struct { uint64_t serial; uint8_t *mem; const void *pool; layout L; int has_layout; } tex_t;
+typedef struct {
+    uint8_t *mem;
+    const void *pool, *span;
+    layout L;
+    uint64_t serial, mip_serial, mip_pgen, pgen, stamp, gw_seen, gpu_first, gpu_last, wb_fence, last_fence;
+    int refs, edged, gpu_owned, gpu_again, gpu_until, gpu_pfb, sup_again, inited, cpu_dirty, wb_pending;
+} vka_img;
+static uint8_t storage[0x34600], gpu[sizeof storage], moved[sizeof storage];
+static vka_img *g_live[1];
+static int g_nlive=1, g_wb_mips, g_gml_none, busy, raw, unmapped, pinned, uploads, barriers, race, stores;
+static uint64_t generation, done, current, live;
+static struct { int ub_join, ub_shadows; } V;
+enum { MIP_CONDITIONAL = 2 };
+#define vka_tbuf_wrote(...) ((void)0)
+#define vka_rp_fence() current
+#define vka_done() done
+#define img_pool_dead(im) 0
+#define mip_candidate(im) 1
+#define nvn_dirty_since_span(s,p,n,stamp) (generation > (stamp))
+#define nvn_dirty_span(p,n) storage
+#define nvn_pool_live(...) live
+#define nvn_pool_try_use() (!busy && ++pinned)
+#define nvn_pool_use(on) do { assert(!(on) && pinned==1); pinned--; } while (0)
+#define dm_guest_unmapped(...) unmapped
+#define gml_may_write(...) raw
+#define pthread_mutex_lock(...) ((void)0)
+#define pthread_mutex_unlock(...) ((void)0)
+#define vka_barrier(cb) (barriers++)
+#define vka_img_written(im,kind) (g_wb_mips=1)
+static void upload_tracked(vka_img *im, const tex_t *t, int cb, int first) {
+    assert(cb && !first && pinned && im->mem==t->mem && im->L.size==sizeof gpu);
+    uploads++;
+    im->stamp=generation;
+    memcpy(gpu,t->mem,sizeof gpu);
+    if (race) { t->mem[1]=0xdd; generation++; }
+}
+static int mip_store(int cb,vka_img *im,uintptr_t target,void *save) {
+    assert(cb && target==(uintptr_t)im->mem && !save);
+    memcpy(im->mem,gpu,sizeof gpu); stores++;
+    return 1;
+}
+"""
+        code += section("static void gpu_written(", "void vka_img_drawn(")
+        code += section("enum { GW_COPY,", "uint64_t vka_ub_write_epoch(")
+        code += section("static void gw_grow(", "\n") + "\n"
+        code += section("void vka_img_written_at(", "// g_tmu held. A new view").split("\n}\n", 1)[1]
+        code += section("static void mip_published(", "void vka_tex_writeback(")
+        code += "static void commit(int cb, uint64_t fence) {\n"
+        code += section("    // CPU copies bypass", "    pthread_mutex_unlock(&g_tmu);")
+        code += "}\nstatic void bind(vka_img *im, const tex_t *t, int g_cb) {\n"
+        start = draw.index("\n", draw.index("if (nl < layers) layers = nl;", draw.index('rt_peek("colour"')))
+        code += draw[start:draw.index("        if (!im->gpu_first", start)]
+        run_fixture(code + r"""
+}
+static void takeover(uint64_t original,uint64_t next,uint64_t published,uint64_t redraw) {
+    memset(storage,0,sizeof storage); memset(gpu,0x55,sizeof gpu);
+    live=2075; done=published; current=redraw; generation=2;
+    vka_img im={.mem=storage,.L={sizeof storage},.pool=storage,.span=storage,.refs=1,.inited=1,
+        .serial=original,.mip_pgen=live,.pgen=live,.stamp=1,.gpu_owned=1,.gpu_last=published,.wb_fence=published};
+    tex_t t={.serial=next,.pool=storage,.mem=storage,.L=im.L};
+    g_live[0]=&im; g_ngw=uploads=barriers=stores=0;
+    bind(&im,&t,1);
+    gpu[0]=0x7e; gpu_written(&im);
+    commit(1,redraw);
+    memcpy(moved,storage,sizeof moved);
+    assert(moved[0]==0x7e && !moved[1] && !moved[sizeof moved-1]);
+    assert(uploads==1 && stores==1 && !pinned && im.wb_fence==redraw);
+    // Partial redraw keeps new CPU bytes. Binding alone never publishes.
+    done=current++; t.serial++; storage[1]=0xa4; generation++;
+    bind(&im,&t,1); commit(1,current);
+    assert(uploads==2 && stores==1 && gpu[1]==0xa4);
+    bind(&im,&t,1); gpu[0]=0x28; gpu_written(&im); commit(1,current);
+    assert(uploads==2 && stores==2 && storage[0]==0x28 && storage[1]==0xa4);
+    done=current++;
+    storage[0]=0xba; generation++;
+    bind(&im,&t,1);  // no refresh on a second bind of the same serial
+    assert(uploads==2);
+#define SKIP(change) do { vka_img copy=im; tex_t other=t; other.serial++; change; \
+    bind(&copy,&other,1); assert(uploads==2 && !pinned && copy.stamp==im.stamp); } while (0)
+    generation--;
+    SKIP((void)0);
+    generation++;
+    SKIP(other.mem++);
+    SKIP(other.L.size--);
+    SKIP(copy.gpu_last++);
+    SKIP(copy.wb_fence=0);
+    SKIP(copy.mip_pgen++);
+    SKIP(other.pool=storage+1);
+    SKIP(other.serial=original);
+    SKIP(other.has_layout=1);
+    SKIP(done--); done++;
+    SKIP(live++); live--;
+    SKIP(busy=1); busy=0;
+    SKIP(unmapped=1); unmapped=0;
+    SKIP(raw=1); raw=0;
+    SKIP(g_gw[0].seq=im.gw_seen+1); g_ngw=0;
+#undef SKIP
+    t.serial++; race=1;
+    bind(&im,&t,1); race=0;
+    bind(&im,&t,1); gpu[1]=0xff; gpu_written(&im); commit(1,current);
+    assert(uploads==3 && !pinned && stores==2 && storage[1]==0xdd);
+}
+int main(void) {
+    takeover(546572,559763,97823,99467);
+    takeover(661886,689696,111953,115547);
     free(g_gw);
 }
 """)
@@ -965,6 +1539,113 @@ int main(void) {
 """
         run_fixture(code)
 
+    def test_bound_alias_does_not_overwrite_or_redraw(self):
+        code = r"""
+#include <assert.h>
+#include "vka_texlimit.h"
+typedef struct {
+    struct { uint64_t size; } L;
+    struct { int width, height; } d;
+    struct { int vk; } f;
+    unsigned levels, layers, depth;
+    char *mem;
+    uint64_t gpu_first, gpu_last, gpu_until, last_frame, wr_frame, wr_prev, wr_run;
+    int gpu_again, gpu_pfb, sup_again, gpu_owned;
+} vka_img;
+enum { VKA_SUP_BIND = 1, VKA_SUP_CLEAR, VK_FORMAT_R32_SFLOAT };
+static int frame = 50;
+#define vka_rp_fence() (100 + frame)
+#define vka_frame() frame
+#define block_changed(im) ((void)0)
+"""
+        code += section("static void gpu_written(", "void vka_img_drawn(")
+        code += "static void mark(vka_img *im, int kind) {\n"
+        code += section("    block_changed(im);   // a direct GPU write", "    if (kind && vka_sup_diag())")
+        code += "}\n"
+        code += section("static int overwrite_writer(", "static void img_overwritten_out(")
+        run_fixture(code + r"""
+static int displaced(vka_img *im, vka_img **w, int nw, uint64_t cur) {
+    assert(cur > im->last_frame);
+    return overwrite_writer(im, w, nw, 1) < nw;
+}
+static int overwritten(vka_img *im, vka_img *alias) {
+    return displaced(im, &alias, 1, frame);
+}
+int main(void) {
+    char data[512];
+    vka_img old = {.mem=data+64, .L={128}, .last_frame=40, .wr_frame=39};
+    vka_img next = {.mem=data, .L={512}, .sup_again=1, .wr_frame=35, .gpu_first=135};
+    mark(&next, VKA_SUP_BIND);
+    assert(!overwritten(&old, &next));
+    assert(next.gpu_owned && next.sup_again);
+    gpu_written(&next);
+    mark(&next, VKA_SUP_BIND);
+    assert(!next.sup_again && overwritten(&old, &next));
+    old.last_frame = frame++;
+    next.sup_again = 1;
+    mark(&next, VKA_SUP_CLEAR);
+    assert(!next.sup_again && overwritten(&old, &next));
+
+    // A lower depth level is read again after draws to overlapping targets.
+    old = (vka_img){.mem=data+64, .L={128}, .d={240,135}, .f={VK_FORMAT_R32_SFLOAT},
+                    .levels=1, .layers=1, .last_frame=3049, .wr_frame=3049};
+    vka_img large = {.mem=data+32, .L={384}, .d={480,270}, .f={VK_FORMAT_R32_SFLOAT},
+                     .levels=1, .layers=1, .wr_frame=3059, .gpu_first=1};
+    next.wr_frame = 3050;
+    vka_img *aliases[] = {&next, &large};
+    assert(!displaced(&old, aliases, 2, 3060));
+    assert(!displaced(&old, aliases+1, 1, 3060));
+    next.mem = data+48;
+    next.L.size = 320;
+    vka_img *reverse[] = {&large, &next};
+    assert(!displaced(&old, reverse, 2, 3060));
+    next.mem = data;
+    next.L.size = sizeof data;
+    // A later scene reused this level 2,124 frames after the shortcut removed it.
+    old.last_frame = old.wr_frame = 16992;
+    next.wr_frame = 17111;
+    assert(!displaced(&old, aliases, 1, 17112));
+    assert(!displaced(&old, aliases, 1, 19236));
+    old.last_frame = old.wr_frame = 3049;
+    next.wr_frame = 3050;
+    // The same targets survived intervening draws from unrelated colour and shadow maps.
+    assert(!displaced(&old, aliases, 1, 3063));
+    large.gpu_last = 1;
+    frame = 3060;
+    mark(&large, VKA_SUP_BIND);
+    assert(!large.gpu_first && !displaced(&old, aliases, 2, 3060));
+    old.d.width = 480; old.d.height = 270;
+    assert(!displaced(&old, aliases, 1, 3063));
+    old.f.vk = 0;
+    assert(displaced(&old, aliases, 1, 3063));
+    old.f.vk = VK_FORMAT_R32_SFLOAT;
+    old.layers = 2;
+    assert(displaced(&old, aliases, 1, 3063));
+    old.layers = 1;
+    old.L.size = VKTL_MIB + 1;
+    next.L.size = 2 * old.L.size;
+    assert(displaced(&old, aliases, 1, 3063));
+    old.L.size = VKTL_MIB;
+    assert(!displaced(&old, aliases, 1, 3063));
+
+    // Frame 5830. The depth level was needed again at 5832. Draws and a clear
+    // covered all but 512 bytes of the range, each touching only part of it.
+    static char pool[0x6e0000];
+    old = (vka_img){.mem=pool+0x31f600, .L={0x258000}, .d={960,540}, .f={VK_FORMAT_R32_SFLOAT},
+                    .levels=1, .layers=1, .last_frame=5819, .wr_frame=5818};
+    vka_img a = {.mem=pool+0x17ba00, .L={0x258000}, .wr_frame=5830, .gpu_first=1};
+    vka_img b = {.mem=pool+0x22fe00, .L={0x258000}, .wr_frame=5830, .gpu_first=1};
+    vka_img c = {.mem=pool+0x488000, .L={0x258000}, .wr_frame=5830, .gpu_first=1};
+    vka_img *partials[] = {&a, &b, &c};
+    assert(!displaced(&old, partials, 3, 5830));
+    old.last_frame = old.wr_frame;
+    assert(displaced(&old, partials, 3, 5830));
+    old.last_frame = 5819;
+    a.L.size = 0x577600 - 0x17ba00;
+    assert(displaced(&old, partials, 3, 5830));
+}
+""")
+
     def test_gpu_prune_regret(self):
         code = r"""
 #include <assert.h>
@@ -975,7 +1656,7 @@ typedef struct vka_img {
     const void *mem;
     struct { unsigned width, height, format; } d;
     uint64_t first_fence, wr_frame, gpu_first, gpu_last, gpu_until;
-    unsigned gpu_again, gpu_pfb;
+    unsigned gpu_again, gpu_pfb, sup_again;
     _Atomic uint8_t gpu_history;
 } vka_img;
 #define VRED(...) ((void)0)
@@ -1098,6 +1779,7 @@ int main(int argc, char **argv) {
 #include "nvn_obj.h"
 #include "vka_shlib.h"
 #include "vka_bind.h"
+static struct grid_tag { uint64_t key; int tid; unsigned binding; int stage; } vka_grid_tag;
 typedef struct { uint64_t key; const vka_shlib *lib; const dmsh_vk_entry *e; } vka_shader;
 typedef int vka_dstate, c0_at;
 static struct { int null_desc, minmax, descriptor_join, replay_hot; } V;

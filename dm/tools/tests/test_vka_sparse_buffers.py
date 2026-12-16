@@ -39,9 +39,9 @@ static void mtl_pool_need(const void *p, uint64_t n, const char *why) {
     need = (uintptr_t)p;
     recorded += n;
 }
-typedef struct { uintptr_t lo, hi; VkBuffer buf; } seg_t;
-static seg_t sg[2];
-static const seg_t *lookup(uintptr_t a, seg_t *tmp) {
+typedef struct { uintptr_t lo, hi; VkBuffer buf; uint32_t head; } seg_view;
+static seg_view sg[2];
+static const seg_view *lookup(uintptr_t a, seg_view *tmp) {
     for (int i = 0; i < 2; i++) if (sg[i].lo <= a && a < sg[i].hi) return sg + i;
     return NULL;
 }
@@ -90,7 +90,7 @@ int main(void) {
     vpte *pt[] = {NULL};
     struct vpool v = {.base=reservation, .len=sizeof reservation, .size=sizeof reservation, .pt=pt};
     struct vpool *pool = &v; g_vp = &pool; g_nvp = 1;
-    sg[0] = (seg_t){src, src + 0x4000, 1}; sg[1] = (seg_t){pa, pa + sizeof phys, 2};
+    sg[0] = (seg_view){src, src + 0x4000, 1, 0}; sg[1] = (seg_view){pa, pa + sizeof phys, 2, 0};
     vpt_set(&v, 0, 0x2000, phys + 0x1000);
     vpt_set(&v, 0x2000, 0x1000, phys);
     uint64_t p, b, o, cb, co;
@@ -126,6 +126,9 @@ int main(void) {
     assert(recorded == 96 && need == pa);
     vpt_set(&v, 0, 0x1000, phys + 0x4000);
     assert(ssbo_desc(va, 64, &bi, &p) && bi.offset == 0x4000);
+    sg[1].head = 0x100;
+    assert(ssbo_desc(va, 64, &bi, &p) && bi.offset == 0x4100 && p == pa + 0x4000);
+    sg[1].head = 0;
     vpt_set(&v, 0, 0x1000, NULL);
     assert(!ssbo_desc(va, 64, &bi, &p));
     assert(ssbo_desc(pa, 64, &bi, &p) && bi.offset == 0);

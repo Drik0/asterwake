@@ -68,7 +68,9 @@ static uint64_t recording_fence = 20;
 #define VKA_ENV(k, d) (d)
 static int vka_tex_id_is_buffer(int id) { return id == buffer_id; }
 static uint64_t vka_frame(void) { return 12; }
-static int reads;
+static int reads, vka_grid_enabled;
+static vka_img *grid_image;
+static void grid_bound(vka_img *im) { grid_image = im; }
 static void gpu_read(vka_img *im, uint64_t frame, uint64_t fence) { assert(im && frame == 12 && !fence); reads++; }
 static uint64_t vka_rp_fence(void) { ++fence_calls; return recording_fence; }
 static VkSampler vka_samp_id_rec(int id) { ++sampler_calls; return sampler_missing ? VK_NULL_HANDLE : (VkSampler)(uintptr_t)2; }
@@ -149,15 +151,18 @@ int main(void) {
     c.last_fence = 21;
     assert(vka_img_samp_rec(3, 1, 1, 1, &frame, &fence, &view, &sampler));
     assert(sampler == (VkSampler)(uintptr_t)3 && view == slot->v && fence_calls == 1);
-    assert(c.last_frame == 12 && c.last_fence == 21 && reads == 1);
+    assert(c.last_frame == 12 && c.last_fence == 21 && reads == 1 && !grid_image);
     slot->id = 0;
     assert(vka_img_samp_rec(3, 1, 1, 1, &frame, &fence, &view, &sampler));
     assert(sampler_calls == 1 && fence_calls == 1);
     ++samp_versions[1];
     assert(!vka_img_samp_rec(3, 1, 1, 1, &frame, &fence, &view, &sampler));
     slot->id = 3;
+    vka_grid_enabled = 1;
     assert(vka_img_samp_rec(3, 1, 1, 0, &frame, &fence, &view, &sampler));
     assert(sampler_calls == 2 && sampler == (VkSampler)(uintptr_t)2);
+    assert(grid_image == &c);
+    vka_grid_enabled = 0;
     assert(vka_img_samp_rec(3, 0, 1, 0, &frame, &fence, &view, &sampler));
     assert(sampler == (VkSampler)(uintptr_t)4);
     attachment = &p;

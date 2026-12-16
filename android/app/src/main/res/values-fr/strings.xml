@@ -317,6 +317,9 @@
     <string name="game_cover_crop_hint">Glissez pour déplacer, pincez pour zoomer. Manette : la croix ou le stick gauche déplace, L1 / R1 zoome, A valide, B annule.</string>
     <string name="game_cover_could_not_be_read">Cette image n\'a pas pu être lue.</string>
     <string name="game_gpu_driver_takes_effect_at">Pilote GPU (pris en compte au prochain démarrage du jeu)</string>
+    <string name="game_gpu_diagnostics">Diagnostic GPU</string>
+    <string name="game_gpu_diagnostics_off">À activer en cas de blocages du GPU ou de défauts visuels. Le journal détaillé peut ralentir le jeu.</string>
+    <string name="game_gpu_diagnostics_on">Le journal détaillé sera actif au prochain lancement et peut ralentir le jeu. Reproduisez le problème, puis choisissez %1$s › %2$s.</string>
     <string name="game_gpu_timing">Mesure du temps GPU</string>
     <string name="game_hidden_layers_off">Ignorer les calques masqués</string>
     <string name="game_hide_advanced">Masquer Avancé</string>
@@ -394,7 +397,7 @@
     <string name="game_ram_saver_off">Désactivé</string>
     <string name="game_ram_saver_on">Activé</string>
     <string name="game_ram_saver_strong">Fort</string>
-    <string name="game_ram_saver_note">Activé garde le jeu sous environ 70 % de la RAM du téléphone, au prix de textures chargées plus souvent. Fort est pour les téléphones de 8 Go : en plus, les textures les plus douces et moins de pipelines préparés à l\'avance</string>
+    <string name="game_ram_saver_note">Activé garde le jeu sous environ 70 % de la RAM du téléphone, au prix de textures chargées plus souvent. Fort est pour les téléphones de 8 Go : en plus, les textures les plus douces et moins de pipelines préparés à l\'avance. Le mode Fort peut aussi utiliser jusqu’à 1 280 Mio de stockage temporaire (expérimental). Cela peut augmenter le nombre d’écritures et provoquer des saccades.</string>
     <string name="game_recommended_for_this_phone">Recommandé pour ce téléphone</string>
     <string name="game_remove_count">Retirer (%1$d)</string>
     <string name="game_remove_ticked">Retirer les éléments cochés</string>

@@ -35,6 +35,19 @@ class GameSettingsPage(unittest.TestCase):
         self.assertIn('Prefs.rumbleOwn(a, id, ', self.gs)
         self.assertIn('Prefs.gameOption(a, id, opt.env, checked)', self.gs, "the profile's options")
 
+    def test_gpu_diagnostics(self):
+        prefs = (SRC / 'Prefs.java').read_text(encoding='utf-8')
+        self.assertIn('getBoolean(gameKey("gpu_diagnostics", titleId), false)', prefs)
+        self.assertRegex(prefs, r'GAME_SETTINGS = \{[^}]*"gpu_diagnostics"', 'Reset to defaults clears it')
+        self.assertIn('.toggle(a, Prefs.gpuDiagnostics(a, id), (b, on) -> Prefs.gpuDiagnostics(a, id, on))', self.gs)
+        act = (SRC / 'GameActivity.java').read_text(encoding='utf-8')
+        before_user = act.split('env.addAll(user);')[0]
+        block = before_user.split('if (Prefs.gpuDiagnostics(this, id)) {')[1].split('}')[0]
+        self.assertIn('env.add("DM_VK_CRUMBS=2")', block)
+        self.assertIn('if (ThorProfile.OOT.equals(id)) env.add("DM_VK_GRID_TRACE=2")', block)
+        self.assertIn('!Prefs.debugLogs(this) && user.stream().noneMatch(kv -> kv.startsWith("DM_LOG="))', block)
+        self.assertIn('env.add("DM_LOG=perf,draw,sync,shader,tex")', block)
+
     def test_keep_gpu_clock_up(self):   # honors the player's setting and the profile, with off as the default for games without a recommendation
         prefs = (SRC / 'Prefs.java').read_text(encoding='utf-8')
         self.assertIn('getBoolean(gameKey("vk_adpf_span_any", titleId), Recommend.bool(rec(c, titleId, Recommend.KEEP_GPU_UP), false))', prefs)

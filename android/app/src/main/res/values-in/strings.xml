@@ -315,6 +315,9 @@
     <string name="game_cover_crop_hint">Seret untuk memindahkan, cubit untuk memperbesar atau memperkecil. Pengontrol: D-pad atau stik kiri untuk memindahkan, L1 / R1 untuk zoom, A untuk mengonfirmasi, B untuk membatalkan.</string>
     <string name="game_cover_could_not_be_read">Gambar tidak dapat dibaca.</string>
     <string name="game_gpu_driver_takes_effect_at">Driver GPU (berlaku saat game dimulai lagi)</string>
+    <string name="game_gpu_diagnostics">Diagnostik GPU</string>
+    <string name="game_gpu_diagnostics_off">Aktifkan jika GPU macet atau tampilan bermasalah. Pencatatan tambahan bisa memperlambat permainan.</string>
+    <string name="game_gpu_diagnostics_on">Pencatatan tambahan dimulai saat gim dibuka lagi dan bisa memperlambat permainan. Ulangi langkah hingga masalah muncul, lalu pilih %1$s › %2$s.</string>
     <string name="game_gpu_timing">Pengukuran waktu GPU</string>
     <string name="game_hidden_layers_off">Lewati lapisan tersembunyi</string>
     <string name="game_hide_advanced">Sembunyikan Lanjutan</string>
@@ -392,7 +395,7 @@
     <string name="game_ram_saver_off">Nonaktif</string>
     <string name="game_ram_saver_on">Aktif</string>
     <string name="game_ram_saver_strong">Maksimal</string>
-    <string name="game_ram_saver_note">Aktif membatasi penggunaan RAM game hingga sekitar 70 % RAM ponsel, tetapi tekstur lebih sering dimuat. Maksimal ditujukan untuk ponsel 8 GB. Tekstur juga menjadi paling buram dan lebih sedikit pipeline disiapkan sebelumnya</string>
+    <string name="game_ram_saver_note">Aktif membatasi penggunaan RAM game hingga sekitar 70 % RAM ponsel, tetapi tekstur lebih sering dimuat. Maksimal ditujukan untuk ponsel 8 GB. Tekstur juga menjadi paling buram dan lebih sedikit pipeline disiapkan sebelumnya. Mode Maksimal juga dapat menggunakan hingga 1.280 MiB ruang penyimpanan sementara (eksperimental). Ini dapat meningkatkan frekuensi penulisan data dan membuat game tersendat.</string>
     <string name="game_recommended_for_this_phone">Disarankan untuk ponsel ini</string>
     <string name="game_remove_count">Hapus (%1$d)</string>
     <string name="game_remove_ticked">Hapus yang dicentang</string>

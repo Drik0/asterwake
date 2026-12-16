@@ -161,9 +161,14 @@ For a run past the opening, copy the committed save folder to the new run's `DM_
 
 ## Found on this game
 
+- Improved (2026-12-16). With RAM saver Strong on an Adreno 740 under simulated 8 GB pressure, five [pool joins](../../../docs/reference/memory.md#a-range-given-to-the-gpu-across-two-placed-parts-of-a-pool-android) copied 208 MiB and reused 562 MiB during a round trip from Kakariko Village through Hyrule Field to Castle Town and onward to Death Mountain. Joining the 214 MiB pool took 9.2 and 14.9 ms, down from 85.8 ms on the earlier manual run. Nearby frames still took 314 and 404 ms. These timings cover one device with the bundled driver.
+
 - Improved (2026-12-15). [Preparing GPU used only one core](../../../docs/reference/packing.md#preparing-gpu-uses-only-one-core). On a Pixel 9 Pro with separate empty driver caches, the first 100 compute pipelines took 108.3 s with one worker and 96.4 s with up to seven. Both runs saved all 100. This measured preparation only. The system driver still failed the memory mapping check for play.
 
+- Open (2026-12-16). In a [RAM saver](../../../docs/reference/memory.md#render-targets-that-move-in-memory-pile-up-8-gb-devices-android) replay, selecting an overlapping target without writing to it could discard an image. Requiring a recorded write fixes the replay. The reported flash in Hyrule Field has no confirmed link to that discard.
+
 - Open (2026-12-15). [Missing mip data after a storage move](../../../docs/reference/rendering.md#tracing-mipmapped-textures-across-storage-changes) is a candidate for the crosshatched road. TerrainGround `2a712d1a62f11442` sampled two 260×260 RG8 maps at binding 258. Both channels were zero in 24 samples over 12 frames and later at all nine levels. Bindings 259 and 260 held data. Both texture registrations matched their slots. The trace started after creation, so the original paint and any subsequent moves are unknown. A later Fire Temple trace on Adreno 830 showed 111 of 208 writebacks blocked because a shader could address the storage. Of 400 first reads after a CPU upload, 188 had empty input and the other 212 matched earlier paints across all nine levels. The trace cannot pair a blocked writeback with an empty upload or date the visible grid. The profile enables `tex_mip_writeback` across all areas. Confirming the visible result still needs a timed device capture.
+- A follow-up trace (2026-12-16) had 118 empty samples out of 6,185 without a reported visible grid. Fifty followed overlapping readers uploaded earlier in the same frame. The other 68 followed reuse of published, CPU-edited storage. All 455 recorded writebacks matched. Local replay covers both paths. Visual confirmation is still pending.
 
 - Resolved (2026-12-15). [Prepare stayed paused after the Android background time limit](../../../docs/reference/packing.md#resume-stays-paused-after-the-android-background-time-limit) on a Pixel 9 Pro.
 

@@ -315,6 +315,9 @@
     <string name="game_cover_crop_hint">Kéo để di chuyển, chụm hoặc tách hai ngón để thu phóng. Trên tay cầm, dùng phím điều hướng hoặc cần trái để di chuyển, L1 / R1 để thu phóng, A để xác nhận, B để hủy.</string>
     <string name="game_cover_could_not_be_read">Không đọc được ảnh này.</string>
     <string name="game_gpu_driver_takes_effect_at">Trình điều khiển GPU (có hiệu lực từ lần khởi động trò chơi tiếp theo)</string>
+    <string name="game_gpu_diagnostics">Chẩn đoán GPU</string>
+    <string name="game_gpu_diagnostics_off">Bật khi GPU bị treo hoặc hình ảnh bị lỗi. Việc ghi nhật ký chi tiết có thể làm chậm trò chơi.</string>
+    <string name="game_gpu_diagnostics_on">Nhật ký chi tiết sẽ được ghi từ lần khởi chạy tiếp theo và có thể làm chậm trò chơi. Hãy tái hiện lỗi rồi chọn %1$s › %2$s.</string>
     <string name="game_gpu_timing">Đo thời gian GPU</string>
     <string name="game_hidden_layers_off">Bỏ qua lớp bị che</string>
     <string name="game_hide_advanced">Ẩn mục Nâng cao</string>
@@ -392,7 +395,7 @@
     <string name="game_ram_saver_off">Tắt</string>
     <string name="game_ram_saver_on">Bật</string>
     <string name="game_ram_saver_strong">Mạnh</string>
-    <string name="game_ram_saver_note">Bật để giữ mức dùng RAM của trò chơi dưới khoảng 70 % RAM điện thoại, đổi lại phải tải kết cấu thường xuyên hơn. Mức Mạnh dành cho điện thoại 8 GB, còn giảm độ nét kết cấu xuống thấp nhất và giảm số pipeline chuẩn bị trước</string>
+    <string name="game_ram_saver_note">Bật để giữ mức dùng RAM của trò chơi dưới khoảng 70 % RAM điện thoại, đổi lại phải tải kết cấu thường xuyên hơn. Mức Mạnh dành cho điện thoại 8 GB, còn giảm độ nét kết cấu xuống thấp nhất và giảm số pipeline chuẩn bị trước. Mức Mạnh cũng có thể dùng tối đa 1.280 MiB dung lượng lưu trữ tạm thời (thử nghiệm). Điều này có thể làm tăng số lần ghi dữ liệu và khiến trò chơi bị giật.</string>
     <string name="game_recommended_for_this_phone">Đề xuất cho điện thoại này</string>
     <string name="game_remove_count">Xóa (%1$d)</string>
     <string name="game_remove_ticked">Xóa mục đã đánh dấu</string>

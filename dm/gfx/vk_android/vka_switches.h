@@ -115,7 +115,7 @@
     X(DM_VK_DS_FIRST_HERE,       1, live, tex, "", 0, "=0: a depth / stencil target's first content (its zero clear, a zero-shared image's new memory) goes through...") \
     X(DM_VK_DYN_FILTER,          1, live, draw, "", 0, "0 / 2: 1 skips dynamic state and pipeline binds equal to the last ones; 0 sets them at every draw; 2 sets...") \
     X(DM_VK_EAGER_TEX,           0, live, tex, "", 0, "1: a texture pool slot makes and uploads its texture when the slot is written, and the image cache keeps...") \
-    X(DM_VK_EDGE_LATE_SKIP,      1, live, tex, "", 0, "1: under pressure skip the first late edge hashes of tracked compressed CPU textures and count subsequent dirty uploads") \
+    X(DM_VK_EDGE_LATE_SKIP,      1, live, tex, "", 0, "1: under pressure or on Strong with block tracking, skip the first late edge hashes of tracked compressed CPU textures and count subsequent dirty uploads") \
     X(DM_VK_FSR4_720,             1, restart, present, "", 0, "Android FSR 4.1 Lite NPU uses the matching 1280x720 tier when available, 0 disables") \
     X(DM_VK_FSR4_AHB,             1, restart, present, "", 0, "Android FSR 4.1 Lite NPU shares Vulkan and HTP buffers when supported, 0 disables") \
     X(DM_VK_FSR4_ASYNC,             1, restart, present, "", 0, "Android FSR 4.1 Lite NPU skips the wait for shared colour-only 720p work, 0 keeps the bounded wait") \
@@ -178,6 +178,7 @@
     X(DM_VK_GPU_FLOOR_LOG,       0, live, perf, "1", 0, "1 / 2: 1 logs each change of the automatic GPU clock floor (frame, span p90, period); 2 also every floor the...") \
     X(DM_VK_GPU_FLOOR_PERIOD,    0.0, live, perf, "", 0, "=<ms>: the period every GPU clock floor aims at (DM_VK_GPU_FLOOR_AUTO=1, the ADPF floor); 33.3 the cap before...") \
     X(DM_VK_GPU_TAKEOVER_RELOAD, 0, live, tex, "", 1, "1/2: a texture taking over a GPU-owned image of a dead pool (2: any) reloads it") \
+    X(DM_VK_GRID_TRACE,          0, restart, tex, "", 0, "2 records terrain probes and mip writeback decisions") \
     X(DM_VK_GSR2_BOXMOTW,        NAN, live, present, "", 0, "=<w>: overrides the GSR2 tune's motion -> history box shrink (dev A/B on top of the row)") \
     X(DM_VK_GSR2_BSMOV,          NAN, live, present, "", 0, "=<0..1>: overrides the GSR2 tune's history box shrink along the motion ramp") \
     X(DM_VK_GSR2_CLARITY,        2, live, present, "", 0, "=<0..4>: the GSR2 stand-in's Motion clarity step: 0 Steadiest .. 2 Balanced (tune m2) .. 4 Clearest (less...") \

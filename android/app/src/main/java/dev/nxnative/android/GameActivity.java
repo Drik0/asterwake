@@ -1213,6 +1213,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             layerStart();
             // DM_TEST_CRASH (a test crash, ExitWatch): the test app only
             if (!testApp() && user.removeIf(kv -> kv.startsWith("DM_TEST_CRASH="))) unknownNotes.add("[nxlaunch] DM_TEST_CRASH not taken: the test app only");
+            // Per-game GPU diagnostics. Honor Debug logs and explicit user overrides.
+            if (Prefs.gpuDiagnostics(this, id)) {
+                env.add("DM_VK_CRUMBS=2");
+                if (ThorProfile.OOT.equals(id)) env.add("DM_VK_GRID_TRACE=2");
+                if (!Prefs.debugLogs(this) && user.stream().noneMatch(kv -> kv.startsWith("DM_LOG=")))
+                    env.add("DM_LOG=perf,draw,sync,shader,tex");
+            }
             if (Prefs.debugLogs(this)) env.add("DM_LOG=all");   // Debug logs (Settings); a DM_LOG line of the player's (user, next) wins: the last line wins
             env.addAll(user);
             GpuDriver.queryWaitEnv(this, id, env);

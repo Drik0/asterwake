@@ -1157,6 +1157,7 @@ static uint64_t sub_commit(uint64_t reserved, int has_sig, uint64_t signal) {
     rcg_flush();   // its occlusion queries' results into the predicate buffer (Render conditions on the GPU), the passes ended
     vka_rw_point(g_cb, 'e', 0, 0, 0); vka_rw_commit(fence);   // DM_VK_RANGE_WATCH: the bytes at the submission's end, logged once it is done
     vka_tex_writeback(g_cb, fence);   // publish GPU writes to CPU-readable storage before the host barrier
+    if (vka_grid_enabled) vka_grid_flush(g_cb);
     vka_tex_pfb_commit(g_cb, fence);   // the texture IDs its shaders read through the pool: copied out for the host (the barrier below) and cleared
     VkMemoryBarrier mb = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT, .dstAccessMask = VK_ACCESS_HOST_READ_BIT | VK_ACCESS_HOST_WRITE_BIT};
     vk.vkCmdPipelineBarrier(g_cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
@@ -1196,6 +1197,7 @@ static uint64_t sub_commit(uint64_t reserved, int has_sig, uint64_t signal) {
     g_t_cm_sub += now_ns() - tc1;
     if (!r) g_hrec[fence % NHREC].sub_ns = now_ns();
     g_slot[(g_slot_i - 1) % NSLOT].fence = fence;
+    if (vka_grid_enabled) vka_grid_commit(r ? 0 : fence);
     if (vka_nan_on() || vka_texstats_on()) vka_nan_commit(fence);
     vka_scratch_retire(fence);
     vka_memu_retire(fence);   // (mesh draws through compute: the submission's arena)
@@ -1419,6 +1421,50 @@ static void color_masked(vka_img *im, VkFormat fmt, int kind, uint32_t lv, uint3
 // DM_VK_SUP_DIAG: a clear of one view need not clear all the image whose guest range the prune sees.
 static int sup_clear(const vka_img *im, uint32_t lv, uint32_t l0, uint32_t nl, int whole) {
     return whole && !lv && im->levels == 1 && !l0 && nl == vka_img_slices(im, lv) ? VKA_SUP_CLEAR : VKA_SUP_PART;
+}
+int vka_grid_paint_context(char *buf, size_t size, int skip) {
+    static uint64_t window;
+    static unsigned lines[2];
+    uint64_t w = g_frame / 600;
+    if (w != window) { window = w; lines[0] = lines[1] = 0; }
+    unsigned limit = skip ? 128u : 600u;
+    if (lines[skip] >= limit) {
+        if (lines[skip] == limit) {
+            lines[skip]++;
+            VLOG("grid f=%llu paint limit=%u skip=%d", (unsigned long long)g_frame, limit, skip);
+        }
+        return 0;
+    }
+    lines[skip]++;
+    snprintf(buf, size, "grid f=%llu paint sub=%llu q=%llu fence=%llu rc=%s slot=%d inv=%d",
+             (unsigned long long)g_frame, (unsigned long long)g_n_sub, (unsigned long long)S.serial,
+             (unsigned long long)vka_rp_fence(), S.rc_skip ? "skip" : S.rc_gpu ? "gpu" : S.rc_eval ? "cpu" : "off",
+             S.rc_gpu ? (int)S.rc_slot : -1, S.rc_gpu ? (int)S.rc_inv : 0);
+    return 1;
+}
+static void grid_target_request(const char *op) {
+    if (!S.has_rt) return;
+    for (int i=0;i<S.rt.n && i<8;i++) {
+        const tex_t *t=S.rt.color[i];
+        if (!t || t->d.format!=0xd || !vka_grid_desc(t->d.width,t->d.height,t->d.format,t->d.levels)) continue;
+        char ctx[160];
+        if (!vka_grid_paint_context(ctx,sizeof ctx,!!S.rc_skip)) return;
+        VLOG("%s op=%s c=%d tex=%llu mem=%p levels=%u cb=%d",ctx,op,i,(unsigned long long)t->serial,(void *)t->mem,t->d.levels,!!g_cb);
+    }
+}
+// Inspect only the recorded descriptor. A skipped clear must never create an image.
+static void grid_clear_request(const p_clear_color *c, const p_clear_tex *tc) {
+    int i = c ? c->index : -1;
+    const tex_t *t = tc ? tc->tex : S.has_rt && i >= 0 && i < S.rt.n && i < 8 ? S.rt.color[i] : NULL;
+    if (!t || (t->d.format!=0xd) || !vka_grid_desc(t->d.width, t->d.height, t->d.format, t->d.levels)) return;
+    char ctx[160];
+    if (!vka_grid_paint_context(ctx, sizeof ctx, !!S.rc_skip)) return;
+    const view_t *v = tc ? (tc->has_view ? &tc->view : NULL) : (S.rt.has_cview[i] ? &S.rt.cview[i] : NULL);
+    VLOG("%s op=%s tex=%llu mem=%p fmt=%#x w=%u c=%d lv=%u layer=%d mask=%x cb=%d",
+         ctx, tc ? "clear_tex_request" : "clear_color_request", (unsigned long long)t->serial, (void *)t->mem,
+         t->d.format, t->d.width, i, (unsigned)(v && v->set_levels ? v->base_level : 0),
+         (v && v->set_layers ? v->min_layer : 0) + (tc ? tc->r.zoffset : 0),
+         (unsigned)(tc ? tc->mask : c->mask), !!g_cb);
 }
 static void clear_color(const p_clear_color *c) {
     vka_rp_prep_clear(&S.rt, S.has_rt);
@@ -2604,27 +2650,27 @@ static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk ho
         case OP_CLEAR_BUF: mdx_write(); qdx_write(); if (g_cb) { const p_clear_buf *cb = a; vka_rw_pre(g_cb); buf_fill(cb->addr, cb->size, cb->value); vka_barrier(g_cb); vka_rw_point(g_cb, 'f', 0, cb->value, cb->addr); } break;
         case OP_COPY_B2B: mdx_write(); qdx_write(); if (g_cb) { uint64_t s_, d, n; memcpy(&s_, a, 8); memcpy(&d, (const uint8_t *)a + 8, 8); memcpy(&n, (const uint8_t *)a + 16, 8); vka_rw_pre(g_cb); buf_copy(s_, d, n); vka_barrier(g_cb); vka_rw_point(g_cb, 'c', 0, s_, d); } break;
         case OP_UPDATE_UB: mdx_write(); qdx_write(); g_n_ub++; if (g_cb) { uint64_t d, n; memcpy(&d, a, 8); memcpy(&n, (const uint8_t *)a + 8, 8); if (!vka_rp_ub_defer(d, n, (const uint8_t *)a + 16)) { vka_rp_end(); vka_rw_pre(g_cb); buf_update((const uint8_t *)a + 16, d, n); vka_barrier(g_cb); vka_rw_point(g_cb, 'u', 0, n, d); } } break;
-        case OP_SET_RT: S.rt = *(const p_set_rt *)a; S.has_rt = 1; break;
+        case OP_SET_RT: S.rt = *(const p_set_rt *)a; S.has_rt = 1; if (vka_grid_enabled) grid_target_request("target"); break;
         case OP_SCISSOR: S.sc = *(const p_scissor *)a; S.has_sc = 1; break;
         case OP_COPY_STRIDE: { const p_copy_stride *cs = a; if (cs->image) S.copy_img_stride = cs->stride; else S.copy_stride = cs->stride; break; }
-        case OP_CLEAR_COLOR: if (!S.rc_skip && g_cb) clear_color(a); break;
+        case OP_CLEAR_COLOR: if (vka_grid_enabled) grid_clear_request(a, NULL); if (!S.rc_skip && g_cb) clear_color(a); break;
         case OP_CLEAR_DS: if (!S.rc_skip && g_cb) clear_ds(a); break;
-        case OP_CLEAR_TEX: if (!S.rc_skip && g_cb) clear_tex(a); break;
+        case OP_CLEAR_TEX: if (vka_grid_enabled) grid_clear_request(NULL, a); if (!S.rc_skip && g_cb) clear_tex(a); break;
         case OP_COPY_B2T: if (g_cb) copy_bt(a, 1); break;
         case OP_COPY_T2B: mdx_write(); qdx_write(); if (g_cb) { vka_rw_pre(g_cb); copy_bt(a, 0); vka_rw_point(g_cb, 't', 0, 0, 0); } break;
         case OP_COPY_T2T: if (g_cb) copy_t2t(a); break;
         case OP_DLSS: if (!S.rc_skip && g_cb) dlss_eval(a); break;
         case OP_BARRIER: if (g_cb && !bar_kept) { int32_t bits; memcpy(&bits, a, 4); if (!vka_gbar_game(g_cb, (uint32_t)bits)) vka_barrier(g_cb); } break;   // (vka_gbar.c: between dispatches, a compute-to-compute barrier at the next one)
-        case OP_DRAW: if (S.rc_eval) rc_draw_count();
+        case OP_DRAW: if (vka_grid_enabled) grid_target_request("draw_request"); if (S.rc_eval) rc_draw_count();
                       if (S.rc_skip) { vka_rtlog_skip(&S.rt, S.has_rt, &S.d, "skipped by a render condition"); memu_cond_skip(p, a, h.size); }
                       if (!S.rc_skip && g_cb) { p_draw t; const p_draw *d = draw_rec(a, h.size, &t); g_stat_draws++; mdx_before_draw(p, d); qdx_before_draw(p, d); memu_before_draw(p, d); uint64_t sk = 0; if (g_oq_count) vka_draw_stats(NULL, &sk, NULL, NULL);
                           vka_draw(&S.d, &S.rt, S.has_rt, &S.sc, S.has_sc, d, NULL); oq_lost(sk); } else if (!S.rc_skip && g_oq_count) g_oq_lost++; break;
-        case OP_DRAW_IDX: if (S.rc_eval) rc_draw_count();
+        case OP_DRAW_IDX: if (vka_grid_enabled) grid_target_request("draw_idx_request"); if (S.rc_eval) rc_draw_count();
                           if (S.rc_skip) vka_rtlog_skip(&S.rt, S.has_rt, &S.d, "skipped by a render condition");
                           if (!S.rc_skip && g_cb) { p_draw_idx t; g_stat_draws++; mdx_before_draw(p, NULL); qdx_before_draw(p, NULL); memu_before_draw(p, NULL); uint64_t sk = 0; if (g_oq_count) vka_draw_stats(NULL, &sk, NULL, NULL);
                           vka_draw(&S.d, &S.rt, S.has_rt, &S.sc, S.has_sc, NULL, draw_idx_rec(a, h.size, &t)); oq_lost(sk); } else if (!S.rc_skip && g_oq_count) g_oq_lost++; break;
         case OP_DISPATCH: mdx_write(); qdx_write(); if (!S.rc_skip && g_cb) vka_dispatch(&S.d, a); break;
-        case OP_DRAW_TEX: not_yet(h.op); if (!S.rc_skip && g_oq_count) { g_oq_lost++; g_oqs_skip++; } break;
+        case OP_DRAW_TEX: if (vka_grid_enabled) grid_target_request("draw_tex_request"); not_yet(h.op); if (!S.rc_skip && g_oq_count) { g_oq_lost++; g_oqs_skip++; } break;
         default: break;   // state: taken by vka_state_op above
         }
         if (g_rcl) rcl_op(h.op, a);

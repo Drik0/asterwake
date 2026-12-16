@@ -318,6 +318,9 @@
     <string name="game_cover_crop_hint">Перетягуйте, щоб перемістити, зводьте/розводьте пальці, щоб змінити масштаб. Контролер: хрестовина або лівий стік — переміщення, L1 / R1 — масштаб, A — підтвердити, B — скасувати.</string>
     <string name="game_cover_could_not_be_read">Не вдалося прочитати це зображення.</string>
     <string name="game_gpu_driver_takes_effect_at">Драйвер GPU (набуде чинності з наступного запуску гри)</string>
+    <string name="game_gpu_diagnostics">Діагностика GPU</string>
+    <string name="game_gpu_diagnostics_off">Увімкніть у разі зависання GPU або дефектів зображення. Докладний журнал може сповільнити гру.</string>
+    <string name="game_gpu_diagnostics_on">Докладний журнал увімкнеться під час наступного запуску й може сповільнити гру. Відтворіть проблему та виберіть %1$s › %2$s.</string>
     <string name="game_gpu_timing">Вимірювання часу GPU</string>
     <string name="game_hidden_layers_off">Пропускати приховані шари</string>
     <string name="game_hide_advanced">Сховати розширені</string>
@@ -395,7 +398,7 @@
     <string name="game_ram_saver_off">Вимкнено</string>
     <string name="game_ram_saver_on">Увімкнено</string>
     <string name="game_ram_saver_strong">Сильний</string>
-    <string name="game_ram_saver_note">Увімкнено тримає гру в межах приблизно 70 % оперативної пам\'яті телефона, але текстури завантажуються частіше. Сильний — для телефонів із 8 ГБ: також найм\'якші текстури і менше конвеєрів, підготовлених заздалегідь</string>
+    <string name="game_ram_saver_note">Увімкнено тримає гру в межах приблизно 70 % оперативної пам\'яті телефона, але текстури завантажуються частіше. Сильний — для телефонів із 8 ГБ: також найм\'якші текстури і менше конвеєрів, підготовлених заздалегідь. Сильний режим також може тимчасово займати до 1280 МіБ на накопичувачі (експериментальна функція). Це може збільшити кількість операцій запису й спричинити підгальмовування.</string>
     <string name="game_recommended_for_this_phone">Рекомендовано для цього телефона</string>
     <string name="game_remove_count">Вилучити (%1$d)</string>
     <string name="game_remove_ticked">Видалити позначене</string>

@@ -316,6 +316,9 @@
     <string name="game_cover_crop_hint">Taşımak için sürükleyin, yakınlaştırmak için çimdikleyin. Kol: yön tuşları veya sol çubuk taşır, L1 / R1 yakınlaştırır, A onaylar, B iptal eder.</string>
     <string name="game_cover_could_not_be_read">Bu resim okunamadı.</string>
     <string name="game_gpu_driver_takes_effect_at">GPU sürücüsü (bir sonraki oyun başlangıcında etkili olur)</string>
+    <string name="game_gpu_diagnostics">GPU tanılama</string>
+    <string name="game_gpu_diagnostics_off">GPU kilitlenmeleri veya görüntü hataları için açın. Ayrıntılı günlük kaydı oyunu yavaşlatabilir.</string>
+    <string name="game_gpu_diagnostics_on">Ayrıntılı kayıt bir sonraki başlatmada başlar ve oyunu yavaşlatabilir. Sorunu yeniden oluşturup %1$s › %2$s yolunu izleyin.</string>
     <string name="game_gpu_timing">GPU zamanlaması</string>
     <string name="game_hidden_layers_off">Gizli katmanları atla</string>
     <string name="game_hide_advanced">Gelişmiş\'i gizle</string>
@@ -393,7 +396,7 @@
     <string name="game_ram_saver_off">Kapalı</string>
     <string name="game_ram_saver_on">Açık</string>
     <string name="game_ram_saver_strong">Güçlü</string>
-    <string name="game_ram_saver_note">Açık, oyunu telefon RAM\'inin yaklaşık %70\'inin altında tutar; dokular daha sık yüklenir. Güçlü, 8 GB\'lık telefonlar içindir: ayrıca en yumuşak dokular ve önceden hazırlanan daha az pipeline</string>
+    <string name="game_ram_saver_note">Açık, oyunu telefon RAM\'inin yaklaşık %70\'inin altında tutar; dokular daha sık yüklenir. Güçlü, 8 GB\'lık telefonlar içindir: ayrıca en yumuşak dokular ve önceden hazırlanan daha az pipeline. Güçlü mod ayrıca geçici olarak 1.280 MiB’a kadar depolama alanı kullanabilir (deneysel). Bu, yazma işlemlerini artırabilir ve takılmalara yol açabilir.</string>
     <string name="game_recommended_for_this_phone">Bu telefon için önerilen</string>
     <string name="game_remove_count">Kaldır (%1$d)</string>
     <string name="game_remove_ticked">İşaretlileri kaldır</string>
