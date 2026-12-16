@@ -37,7 +37,7 @@ echo "patch anon-pages"; git -C "$src" apply "$ours/anon-pages.patch"   # image 
 echo "patch spill-memory"; git -C "$src" apply "$ours/spill-memory.patch"   # the register allocator's tables in far less memory (same code out): not in the build id
 echo "patch shader-memory"; git -C "$src" apply "$ours/shader-memory.patch"   # one copy of each shader's code in place of two: not in the build id
 echo "patch compute-state"; git -C "$src" apply "$ours/compute-state.patch"   # a compute program already bound is not emitted again: not in the build id
-for p in pcache-used-only cs-trim sysmem-binning query-waits; do
+for p in pcache-used-only cs-trim sysmem-binning query-waits a8xx/indexed-draw; do
   echo "patch $p"; git -C "$src" apply "$base/$p.patch"
 done
 sysmem_key=$(shasum -a 256 "$base/sysmem-binning.patch" | cut -c1-16)

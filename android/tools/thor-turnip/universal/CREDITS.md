@@ -1,6 +1,7 @@
 # Credits
 
 - Mesa and Freedreno contributors for Turnip.
+- Danylo Piliaiev for the Adreno 830 and 831 indexed draw workaround ([Mesa MR !47305](https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/47305)).
 - MaxsTechReview and [WinNative-Emu/Drivers](https://github.com/WinNative-Emu/Drivers) for mesh shader and WaveSize(32) emulation, A8xx hang fixes and the Android GPU recipe.
 - whitebelyash for the A8xx Gen8 hardware work and concurrent binning workaround.
 - DVD (DiskDVD) for the Gen8 IR3 profile helpers and the earlier A825 cache configuration.
