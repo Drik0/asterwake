@@ -21,6 +21,9 @@ stay open for a while.
 Works: the Vulkan replay on Turnip, sound (SDL3 audio, PipeWire), gamepads, touch and rumble (SDL3), saves, `.nup` game
 files and their add-ons, the replay's selftest (`--vk-selftest`).
 
+Second screen: a game's companion package (the second-screen page the Android app shows on a two-screen handheld) on a
+handheld whose compositor leases its second panel, see "Second screen" below.
+
 Missing: H.264 / AAC (no AMediaCodec: `linux/shim/shim_media.c` is a stub; Mario Kart World's intros and cutscenes play
 without it), motion sensors (SDL3 can read a pad's own gyro, but the Odin 2 Pro's built-in pad exposes none on this image), host
 unit tests run on Linux, and the run-time shader layer's builds ("shaders are built while you play", `android/SHADERS.md`): the host
@@ -65,7 +68,7 @@ Docker the container runs as root, which is the caller there: run as the caller'
 repository (`CMake Error: Unable to (re)create the private pkgRedirects directory`). SDL3:
 `linux/sysroot/{include/SDL3,lib/libSDL3.so}` when there is one (copied from the target system), else SDL3 built from
 source by `linux/build-sdl3.sh` (git tag `release-3.4.2`). The first build takes some minutes. One binary per game: the
-game profile is compiled in, as on Android. Run time needs glibc ≥ 2.39, libSDL3, libxcb, libz, and a Vulkan driver with
+game profile is compiled in, as on Android. Run time needs glibc ≥ 2.39, libSDL3, libxcb, libdrm, libwayland-client, libz, and a Vulkan driver with
 `VK_EXT_map_memory_placed` (Turnip).
 
 ## Run
@@ -80,6 +83,34 @@ Game settings are the host's `DM_*` variables (`docs/env_switches.tsv`); what th
 full screen), `NX_HEADLESS=1` (no window), `NX_NO_WINDOW_OK=1` (go on when no window can be made; by default the host
 ends with a `[RED]` line naming the display variables), `NX_VK_DISPLAY_TIMING=1` (below). Quit: close the window, Shift+Esc, or hold Select + Start on a pad for 2 seconds (a handheld's desktop has no keyboard, and a
 full-screen window no close button).
+
+## Second screen
+
+On the AYN Thor in Armada's Game Mode, gamescope shows the game on the top panel and leases the bottom one (`DSI-1`) to a
+program that asks. Started with a companion package, the host leases that panel, opens the package once the game has drawn
+a frame, shows its page there (fitted and centred, as the Android app's page) and sends the panel's touches to it
+(`linux/host/companion_panel.c`, `drmlease.c`, on the vendored `linux/third_party/dslease`, MIT; the build needs libdrm
+and libwayland-client). A system that leases nothing (one screen, a desktop session) keeps one window, and the package is
+not opened.
+
+The package is a `.dsmod.zip` of [eden-duo-companions](https://github.com/igawa6/eden-duo-companions) (the ones
+`dm/third_party/eden-duo-mods/packages.tsv` pins), unpacked: the AppImage's launcher looks for
+`~/Games/Asterwake/companions/<title ID>/dualscreen/manifest.json`. A package whose `package.json` says
+`requires_module` needs a `linux-aarch64` native module in it. The switches (`settings.env` or `<title ID>.env`):
+`NX_COMPANION=<package folder>`, `NX_COMPANION_DATA=<folder for the package's own state>`,
+`NX_COMPANION_PANEL=<connector>` (`DSI-1`; `auto`, the default, takes the first one offered; `0` turns it off),
+`NX_COMPANION_TOUCH=<evdev device name>` (default `bottom_touchscreen`).
+
+Checked on an AYN Thor (Armada 20261214, gamescope 3.17.0, Adreno 740, Mesa Turnip 26.3.1) with Metroid Dread 2.1.0 and its
+package in Game Mode: the panel is leased and the page shown upright with the game at 30 fps; touches written into the
+touchscreen's event device reach the package at the page pixel under the finger, taps whose press and release arrive
+together included; when the Game Mode session is restarted under the running game the host says "the panel is gone",
+closes the panel and the touchscreen and the game runs on; on exit the panel goes back to the system. With no panel on
+offer (`NX_COMPANION_PANEL` naming another connector, or a desktop session) and with `NX_COMPANION_PANEL=0` there is one
+window. Not seen by a person yet: the picture on the panel itself, and the page during gameplay.
+
+Not done on Linux: installing a package from the launcher, the page's haptic pulses, and main's whole build ID (the host
+gives the runtime the pack's first 16 bytes of it, so a package that names a longer ID finds no match).
 
 ## Device notes (docs/reference)
 

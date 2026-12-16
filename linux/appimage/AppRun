@@ -329,6 +329,9 @@ if [ "${NX_OVERLAY:-0}" = 1 ]; then export MANGOHUD=1; setdef MANGOHUD_CONFIG "$
 [ -d "$APPDIR/usr/share/asterwake/fonts" ] && setdef DM_FONT_DIR "$APPDIR/usr/share/asterwake/fonts"   # the shared-font stand-ins (Noto Sans, button icons)
 if [ "${NX_GAMESCOPE_WSI:-0}" != 1 ]; then unset ENABLE_GAMESCOPE_WSI; export DISABLE_GAMESCOPE_WSI=1; fi
 
+# The game's companion package (a second-screen page, linux/README.md "Second screen"): its unpacked folder, ~/Games/Asterwake/companions/<title ID>
+[ -f "$HOME/Games/Asterwake/companions/$ID/dualscreen/manifest.json" ] && setdef NX_COMPANION "$HOME/Games/Asterwake/companions/$ID"
+setdef NX_COMPANION_DATA "$DATA/companion-data"
 [ -n "$NUP" ] && export DM_ROMFS="$NUP"
 # Add-on content the pack lists (pack.tsv "aoc <index> <folder>"): the host takes DM_AOC_DIR/<index>.nup, a link to the .nup whose addon package
 # has that index (hle_fs.c, android/NUP.md), as the Android app gives it. Links of earlier runs are made again (the .nup may have moved)

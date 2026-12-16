@@ -91,8 +91,17 @@ add_custom_command(OUTPUT ${GAME_H} COMMAND ${Python3_EXECUTABLE} ${ROOT}/dm/gam
 set(SEED_H ${GEN}/${GAME}/vk_prewarm_seed.h)
 add_custom_target(nxhost_seed COMMAND ${Python3_EXECUTABLE} ${ROOT}/dm/games/game.py seed ${GAME} ${SEED_H} BYPRODUCTS ${SEED_H} COMMENT "prewarm seed ${GAME}")
 
+# The companion page on a leased second panel (the AYN Thor's bottom panel in Armada's Game Mode): companion_panel.c and drmlease.c, on dslease
+# (linux/third_party/dslease, MIT), which links libdrm and libwayland-client. Its Vulkan part (dsl_vulkan.c) is not used: the page is a CPU picture
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(LEASE_DEPS REQUIRED libdrm wayland-client)
+set(DSLEASE ${ROOT}/linux/third_party/dslease)
+file(GLOB DSLEASE_C CONFIGURE_DEPENDS ${DSLEASE}/src/*.c)
+list(REMOVE_ITEM DSLEASE_C ${DSLEASE}/src/dsl_vulkan.c)
+set(LEASE_C ${CMAKE_CURRENT_SOURCE_DIR}/companion_panel.c ${CMAKE_CURRENT_SOURCE_DIR}/drmlease.c ${DSLEASE_C} ${DSLEASE}/protocol/drm-lease-v1-protocol.c)
+set_source_files_properties(${LEASE_C} PROPERTIES INCLUDE_DIRECTORIES "${DSLEASE}/include;${DSLEASE}/protocol;${LEASE_DEPS_INCLUDE_DIRS}")
 # tls_slot.c first: its variable must be the first of the executable's thread-local block (linux/host/tls_slot.c)
-add_executable(nxhost ${CMAKE_CURRENT_SOURCE_DIR}/tls_slot.c ${CMAKE_CURRENT_SOURCE_DIR}/main_linux.c ${CMAKE_CURRENT_SOURCE_DIR}/front_sdl.c ${HOST_C} ${GFX_C} ${SHIM_C} ${ASM_OUT} ${GAME_H} ${SEED_H})
+add_executable(nxhost ${CMAKE_CURRENT_SOURCE_DIR}/tls_slot.c ${CMAKE_CURRENT_SOURCE_DIR}/main_linux.c ${CMAKE_CURRENT_SOURCE_DIR}/front_sdl.c ${LEASE_C} ${HOST_C} ${GFX_C} ${SHIM_C} ${ASM_OUT} ${GAME_H} ${SEED_H})
 add_dependencies(nxhost nxhost_seed)
 set_target_properties(nxhost PROPERTIES OUTPUT_NAME nxhost_${GAME})
 # The profile's shader edits (shader_edits.bin, when it has them), as android/host/CMakeLists.txt embeds them
@@ -128,4 +137,4 @@ file(GLOB VKA_C ${GFX}/vk_android/*.c)
 set_source_files_properties(${VKA_C} PROPERTIES COMPILE_OPTIONS -O2)
 # -rdynamic: the host looks some of its own symbols up by name (dlsym); the tables it collects are read through __start_ / __stop_
 target_link_options(nxhost PRIVATE -rdynamic -Wl,--allow-shlib-undefined)
-target_link_libraries(nxhost PRIVATE aw_companion nxarchive vpx dav1d zstddec SDL3 xcb m dl z pthread)   # libvulkan is opened at run time (vka_dev.c)
+target_link_libraries(nxhost PRIVATE aw_companion nxarchive vpx dav1d zstddec SDL3 xcb m dl z pthread ${LEASE_DEPS_LIBRARIES})   # libvulkan is opened at run time (vka_dev.c)
