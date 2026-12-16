@@ -3014,6 +3014,19 @@ def ue_io_shaders(path, rel, chunks, out, key=None):
                         for i in chunks), out)
 
 ZLIB_HEAD = re.compile(b'\x78[\x01\x5e\x9c\xda]')
+UE_RAY = {6: 'ray generation', 7: 'ray miss', 8: 'ray hit group', 9: 'ray callable'}
+
+def ue_ray_module(where, fr, ctl, code):
+    # Only for length-checked sage_record data. UE5 EShaderFrequency and NVN2 control
+    # +0x56 are independent. Require both before leaving out an unsupported ray module
+    # (stage byte 8 in gfxshaderrt/*.bnsh). Its code need not start with a graphics SPH.
+    stage = ctl[0x56] if len(ctl) > 0x56 else None
+    if stage != 8 and fr not in UE_RAY: return False
+    if stage != 8 or fr not in UE_RAY: red(f'{where}: NVN2 stage byte {stage} disagrees with frequency {fr}')
+    if not code: red(f'{where}: empty NVN2 ray module')
+    print(f'[RED] {where}: unsupported NVN2 {UE_RAY[fr]} shader (frequency {fr}, stage byte {stage}), left out', flush=True)
+    return True
+
 def ue_inline_shaders(d, label, out, kind='other', offset=0, *, oodle_inline=False):
     """Shaders kept inline in cooked Unreal packages (UE 4.18, DRAGON QUEST XI S: each material's shader map in its .uexp, 38 to 87 shaders in the ones looked at, and the engine's global shaders in
     Engine/GlobalShaderCache-GLSL_SWITCH.bin, 945): each shader's code is a byte array (i32 length, then the bytes) holding one zlib stream, which inflates to an LSLG record as in the shader code
@@ -3148,7 +3161,9 @@ def ue_inline_shaders(d, label, out, kind='other', offset=0, *, oodle_inline=Fal
             continue
         rec = uepak.sage_record(s)
         if not rec: red(f'{label}: the shader record at {offset + at:#x} (frequency {f}) is not a record of the known layout')
-        _, ctl, code = rec; st = nvn2_stage(ctl, code)
+        _, ctl, code = rec
+        if ue_ray_module(f'{label}: shader at {offset + at:#x}', f, ctl, code): continue
+        st = nvn2_stage(ctl, code)
         why = check(label, st, ctl, code) if st else 'no stage'
         if why: red(f'{label}: shader at {offset + at:#x} ({st}): {why}')
         out.append((f'{label}#UE{offset + at:x}', st, bytes(ctl), bytes(code)))
@@ -4219,6 +4234,10 @@ def ue_shaders(d, label, decode=None):
     return list(ue_records(d, label, decode))
 
 def ue_records(d, label, decode=None, *, src=None):
+    for _, rec in ue_entries(label, ue_archive_rows(d, label, decode, src=src)):
+        yield rec
+
+def ue_archive_rows(d, label, decode=None, *, src=None):
     """An Unreal Engine shader code archive with every shader decoded (Octopath Traveler 0: the two .ushaderbytecode files of its pak, whose shaders are Oodle-compressed; the NSP script decodes them
     on the Mac with the game's own Oodle, uepak.py): each shader is an LSLG record holding one stage's code area and control section (uepak.lslg); the stage is the record's tag (SV vertex,
     SP pixel, SC compute), checked against the archive entry's frequency. The engine combines vertex and pixel shaders per draw, so they are paired as single-stage programs (separable_pairs).
@@ -4239,14 +4258,22 @@ def ue_records(d, label, decode=None, *, src=None):
         if size != raw:
             if not decode: red(f'{label}: shader {i} is still compressed (an archive the NSP script has not decoded)')
             s = uepak.lz4_shader(s, raw, nvn2=True) or decode(s, raw)
-        yield ue_record(label, i, fr, s)
+        yield i, fr, s
+
+def ue_entries(label, rows):
+    """Keep original shader indices for precedence across interleaved IoStore groups."""
+    for i, fr, s in rows:
+        rec = ue_record(label, i, fr, s)
+        if rec is not None: yield i, rec
 
 def ue_record(label, i, fr, s):
     rec = uepak.lslg(s)
     if not rec:
         sage = uepak.sage_record(s)
         if not sage: red(f'{label}: shader {i} is neither an LSLG record nor an NVN2 one')
-        _, ctl, code = sage; st = nvn2_stage(ctl, code)
+        _, ctl, code = sage
+        if ue_ray_module(f'{label}: shader {i}', fr, ctl, code): return None
+        st = nvn2_stage(ctl, code)
         if st not in {0: ('vs',), 1: ('ms',), 2: ('ts',), 3: ('ps',), 4: ('gs',), 5: ('cs',)}.get(fr, ()): red(f'{label}: shader {i} is a {st} shader but has frequency {fr}')
         why = check(label, st, ctl, code)
         if why: red(f'{label}: shader {i} ({st}): {why}')
@@ -4326,7 +4353,7 @@ def shared_shaders(romfs, main, files, ued, prefix, uniq, results=None):
         def save(job, records):
             # This is last_entries' precedence with KEEP applied before the next record.
             batch = {}
-            for i, (where, st, ctl, code) in records:
+            for i, (where, st, ctl, code) in ue_entries(label, records):
                 key = skey(ctl, code)
                 if i >= batch.get(key, (-1,))[0]: batch[key] = i, entry(where, st, ctl, code, key)
             result = (label, batch, set(), {})   # noqa: B023  # called within this iteration
@@ -4341,7 +4368,7 @@ def shared_shaders(romfs, main, files, ued, prefix, uniq, results=None):
                             source[0].copy_to(source[1], src, decode=oodle)
                             src.flush()
                         with mapped_bytes(src) as tables:
-                            save(1, enumerate(ue_records(tables, label, oodle if packed else None, src=src)))
+                            save(1, ue_archive_rows(tables, label, oodle if packed else None, src=src))
             else:
                 t, i, lookup = source
                 if header is None:
@@ -4360,7 +4387,7 @@ def shared_shaders(romfs, main, files, ued, prefix, uniq, results=None):
                     seen.update(indices)
                     if g + 1 in cache.have: continue
                     records = uepak.io_group(t, g, group, ents, idx, oodle, owner)
-                    try: save(g + 1, ((s, ue_record(label, s, fr, data)) for s, fr, data in records))
+                    try: save(g + 1, records)
                     except DecoderServiceError as e: unreadable(e, f'{label} group {g}')
                 if len(seen) != len(ents): red(f'{label}: {len(ents) - len(seen)} shaders in no group')
         except DecoderServiceError as e: unreadable(e, label)

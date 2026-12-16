@@ -32,6 +32,15 @@ def pixel(seed):
     return b'LSLGSP' + struct.pack('<I', len(code)) + code + struct.pack('<I', len(ctl)) + ctl
 
 
+def sage(stage, code=bytes(256)):
+    ctl = bytearray(0xd8)
+    ctl[:8] = uepak.CTL_NVN2
+    struct.pack_into('<I', ctl, 0x44, len(code))
+    ctl[0x56] = stage
+    if stage == 5: struct.pack_into('<3I', ctl, 0x58, 32, 1, 1)
+    return b'Global/Test\0' + inline(code) + inline(ctl)
+
+
 def archive(raw):
     return (struct.pack('<III', 2, 0, 1) + bytes(20) + struct.pack('<II', 0, 1) +
             struct.pack('<QIIBII', 0, len(raw), len(raw), 3, 0, 0) + raw)
@@ -376,6 +385,51 @@ class PrepareShared(unittest.TestCase):
         with patch.dict(os.environ, DM_SPLIT_INCOMPLETE='1'):
             self.assertEqual([r[3] for r in self.publish()], ['e90e3cb8c17e5da5'])
         self.assertIn('unreadable\t1\n', self.marker.read_text())
+
+    def test_sage_ray_modules_keep_archive_indices_and_required_siblings(self):
+        vertex = sage(0, struct.pack('<I', 0x461) + bytes(252))
+        rows = [(0, vertex)] + [(f, sage(8)) for f in range(6, 10)] + [(5, sage(5))]
+        n = len(rows)
+        data = struct.pack('<III', 2, 0, n) + bytes(20 * n) + struct.pack('<II', 0, n)
+        payload = bytearray()
+        for fr, raw in rows:
+            data += struct.pack('<QIIB', len(payload), len(raw), len(raw), fr)
+            payload += raw
+        data += bytes(8) + payload
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            kept = split.ue_shaders(data, 'Global')
+        self.assertEqual([r[:2] for r in kept], [('Global#UE0', 'vs'), ('Global#UE5', 'cs')])
+        self.assertEqual(log.getvalue().count('[RED]'), 4)
+        self.assertRegex(log.getvalue(), r'Global: shader 3.*ray.*frequency 8.*left out')
+        pak_file(self.rom / 'Game.pak', [('Global.ushaderbytecode', data)])
+        self.assertEqual({r[4].split('#')[-1] for r in self.publish()}, {'UE0', 'UE5'})
+
+    def test_sage_ray_module_in_iostore_and_inline_shader_map(self):
+        ray, compute = sage(8), sage(5)
+        raw = ray + compute
+        data = struct.pack('<III', 1, 0, 2) + bytes(40) + struct.pack('<I', 1) + GROUP
+        data += struct.pack('<II2Q', 0, 2, 8, 5 | len(ray) << 34)
+        data += struct.pack('<8I', 1, 0, 2, len(raw), len(raw), 2, 0, 1)
+        container(self.rom, 'Game.utoc', [(LIB, data), (GROUP, raw)])
+        self.assertEqual([r[4].split('#')[-1] for r in self.publish()], ['UE1'])
+        table = struct.pack('<I', 2) + bytes(40) + struct.pack('<I', 2)
+        table += inline(ray) + struct.pack('<IB', len(ray), 8) + inline(compute) + struct.pack('<IB', len(compute), 5)
+        kept = []
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            split.ue_inline_shaders(table, 'Global', kept, 'global')
+        self.assertEqual([r[1] for r in kept], ['cs'])
+        self.assertRegex(log.getvalue(), r'Global: shader at 0x34.*frequency 8.*left out')
+
+    def test_sage_ray_module_requires_consistent_frequency_and_control(self):
+        # UE frequencies 1 and 2 use NVN2 stage bytes 7 and 6. Both remain required.
+        self.assertEqual(split.ue_record('Global', 1, 1, sage(7))[1], 'ms')
+        self.assertEqual(split.ue_record('Global', 2, 2, sage(6))[1], 'ts')
+        # Even a plausible pixel SPH cannot override the ray control byte.
+        ray = sage(8, struct.pack('<I', 0x1462) + bytes(252))
+        for fr, raw in [(8, pixel(1)), (8, sage(5)), (8, sage(9)), (8, sage(8, b'')),
+                        (8, ray[:-1]), (3, ray), (10, ray), (5, sage(7)), (3, sage(1))]:
+            with self.subTest(fr=fr, size=len(raw)), self.assertRaises(SystemExit):
+                split.ue_record('Global', 3, fr, raw)
 
     def test_interleaved_groups_reduce_before_reading_next_group(self):
         raw = pixel(1)
