@@ -3019,7 +3019,7 @@ static void img_limit_update(uint64_t cur_frame, vktl_cfg cfg) {   // caller hol
     }
     img_diag(&in, lim, imgs, &cfg, pressed);
 }
-typedef struct { vka_img *im; uint64_t last; int8_t gpu; uint8_t base, saver; } prune_ent;
+typedef struct { vka_img *im; uint64_t last; int8_t gpu; uint8_t base, saver, room; } prune_ent;
 // DM_VK_IMG_DIAG: the bytes each rule kept from the last prune pass (first rule that applies), by frames since the image was drawn: 0-8, 9-29, 30-119, 120 or more
 enum { PB_SLOT, PB_PARENT, PB_WINDOW, PB_GPU, PB_USE, PB_LEFT, PB_N };
 static int64_t g_pblk[PB_N][4];
@@ -3650,8 +3650,13 @@ static void vka_tex_prune_locked(void) {
     if (!budget_ns) base_more = saver_more = 0;
     uint64_t base_target = vktl_target(g_img_base_lim, g_img_keep, &cfg, pressed);
     int base_due = vktl_prune_due(total_bytes, g_img_base_lim, base_target, base_more);
-    uint64_t room = g_room; g_room = 0;   // (Strong, a large image comes: its size out of what is not the working set, whatever the limit and the keep window say)
-    if (room && g_img_base_lim && vklr_room_target(total_bytes, room, g_img_ws) < base_target) { base_target = vklr_room_target(total_bytes, room, g_img_ws); base_due = 1; } else room = 0;
+    // Strong can reclaim uploads outside the working set even when the ordinary prune has a lower
+    // target but must keep those uploads. Stop using this shorter window once the new image fits.
+    static uint64_t room_dry;
+    uint64_t room_floor = vktl_keep_bytes(g_img_ws);
+    uint64_t room_target = vklr_room_target(total_bytes, g_room, room_floor);
+    int room_due = g_room && g_img_base_lim && room_target < total_bytes && room_dry != cur_frame;
+    g_room = 0;
     uint64_t saver_keep = g_img_saver.keep, saver_limit = 0, saver_target = 0;
     if (g_img_saver.cap) {
         saver_limit = vktl_saver_live_limit(g_img_saver.cap, vka_imem_slack() + vka_imem_spare_bytes(), saver_keep);
@@ -3663,9 +3668,10 @@ static void vka_tex_prune_locked(void) {
                     vktl_saver_prune_due(total_bytes, saver_limit, saver_target, saver_more, g_img_saver.dry_bytes);
     if (!base_due) base_more = 0;
     if (!saver_due) saver_more = 0;
-    if (!base_due && !saver_due) return;
-    uint64_t target = !base_due || (saver_due && saver_target < base_target) ? saver_target : base_target;
-    if (g_prune_dry == cur_frame) return;   // (dry: this frame had nothing to evict; a miss after it finds nothing new)
+    if (!room_due && (g_prune_dry == cur_frame || (!base_due && !saver_due))) return;
+    uint64_t target = base_due ? base_target : total_bytes;
+    if (saver_due && saver_target < target) target = saver_target;
+    if (room_due && room_target < target) target = room_target;
     if (budget_ns) {
         if (prune_frame != cur_frame) { prune_frame = cur_frame; prune_ns = 0; }
         if (prune_ns >= budget_ns) return;
@@ -3708,10 +3714,11 @@ static void vka_tex_prune_locked(void) {
         // Only unreferenced, parked images can use the exception. Keep the saver's age and recurrence guards and the GPU fence and grace below.
         int once = once_pf && !im->refs && im->gpu_owned && !im->holds && !im->is_video && im->last_fence <= done_fence &&
                    !vktl_skip_keep(g_img_saver.keep_frames, cur_frame, im->last_frame) && !img_pool_dead(im) && park_once_stale(im, cur_frame, once_pf);
-        int base = !once && base_due && !vktl_skip_ws(&cfg, pinned, cur_frame, im->last_frame) && !vktl_skip_keep(room ? 0 : g_img_keep_fr, cur_frame, im->last_frame);
+        int base = !once && base_due && !vktl_skip_ws(&cfg, pinned, cur_frame, im->last_frame) && !vktl_skip_keep(g_img_keep_fr, cur_frame, im->last_frame);
         // Apart from these keeps only uploadable images can go to meet the process budget. The ordinary prune keeps its own eligibility and target.
         int saver = saver_due && vktl_saver_candidate((uint64_t)g_img_saver.keep_frames, cur_frame, im->last_frame, im->bytes, im->holds, im->gpu_owned && !once, im->is_video, im->saver_recurs);
-        if (!base && !saver) {   // (an image past the saver's own window that it still refuses is GPU-written or in use: vktl_saver_candidate)
+        int room = room_due && vktl_saver_candidate(VKTL_WS_FRAMES, cur_frame, im->last_frame, im->bytes, im->holds, im->gpu_owned, im->is_video, im->saver_recurs);
+        if (!base && !saver && !room) {   // (an image past the saver's own window that it still refuses is GPU-written or in use: vktl_saver_candidate)
             uint64_t sk = im->saver_recurs && (uint64_t)g_img_saver.keep_frames < VKTL_SHIELD_WINDOW ? VKTL_SHIELD_WINDOW : (uint64_t)g_img_saver.keep_frames;
             int aged = saver_due && !vktl_skip_keep(sk, cur_frame, im->last_frame);
             PBLK(!aged ? PB_WINDOW : im->gpu_owned ? PB_GPU : PB_USE, im); continue;
@@ -3719,7 +3726,7 @@ static void vka_tex_prune_locked(void) {
         int gpu = im->gpu_owned;
         if (gpu && !once && !gpu_redrawn(im)) { PBLK(PB_GPU, im); gpu_kept += im->bytes; ngpu_kept++; continue; }   // (its content is nowhere else: vktl_gpu_redrawn)
         if (vktl_evictable(cur_frame, im->last_frame, im->holds, gpu, im->is_video && video, im->last_fence && done_fence < im->last_fence, once || (gpu && gpu_allowed(im)))) {
-            PBLK(PB_LEFT, im); c[nc++] = (prune_ent){im, im->last_frame, once ? VKTL_ONCE_FIRST : gpu, base, saver};
+            PBLK(PB_LEFT, im); c[nc++] = (prune_ent){im, im->last_frame, once ? VKTL_ONCE_FIRST : gpu, base, saver, room};
         } else if (im->gpu_owned) { PBLK(PB_GPU, im); gpu_kept += im->bytes; ngpu_kept++; }
         else PBLK(PB_USE, im);
     }
@@ -3733,11 +3740,13 @@ static void vka_tex_prune_locked(void) {
     int cut = 0, rd = 0; uint32_t rd_at = 0;   // rd: the candidates' IDs gathered (1), not yet (0), or no memory for them (-1: redirty_ids per image)
     for (int k = 0; k < nc && total_bytes > target; k++) {
         int base = c[k].base && total_bytes > base_target, saver = c[k].saver && total_bytes > saver_target;
-        if (!base && !saver) continue;
+        int room = c[k].room && total_bytes > room_target;
+        if (!base && !saver && !room) continue;
         if (budget_ns && vktl_budget_spent(budget_ns, k, prune_ns + (now_ns() - t_prune))) { cut = 1; break; }
         uint64_t bytes = c[k].im->bytes;
-        int base_ok = base && !vktl_guard_ws(&cfg, pinned, total_bytes, bytes, room ? g_img_ws : g_img_keep);
-        if (!base_ok && !(saver && vktl_sub(total_bytes, bytes) >= saver_keep)) continue;
+        int base_ok = base && !vktl_guard_ws(&cfg, pinned, total_bytes, bytes, g_img_keep);
+        if (!base_ok && !(saver && vktl_sub(total_bytes, bytes) >= saver_keep) &&
+                        !(room && vktl_sub(total_bytes, bytes) >= room_floor)) continue;
         if (!vksm_cache_only(&g_smap, c[k].im, c[k].im->refs)) continue;
         uint64_t before = g_img_bytes + vka_imem_zbytes();
         if (c[k].gpu == VKTL_ONCE_FIRST) g_park_pressure++;
@@ -3773,6 +3782,7 @@ static void vka_tex_prune_locked(void) {
                  cut ? "; the frame's budget is spent, the rest in the next frames (DM_VK_PRUNE_MS)" : "");
     }
     if (total_bytes > g_img_base_lim && !cut) g_prune_dry = cur_frame;
+    if (room_due && !cut && total_bytes > room_target) room_dry = cur_frame;
     if (total_bytes > limit_bytes && !cut) {   // what is left is in use: kept over the limit (logged when the excess first appears and each time it grows by 256 MiB)
         static uint64_t logged; static _Atomic int n;
         if (total_bytes >= logged + 256 * VKTL_MIB && atomic_fetch_add(&n, 1) < 8) {

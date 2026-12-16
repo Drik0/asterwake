@@ -29,6 +29,99 @@ def run_fixture(code, *sources, args=((),)):
 
 
 class ReplayTextures(unittest.TestCase):
+    def test_large_image_room(self):
+        # Run the prune scheduler and both candidate loops. Model an immediate
+        # release and no separate saver cap, time budget or parked images.
+        code = r"""
+#include <assert.h>
+#include <stdlib.h>
+#include "vka_lowram.h"
+typedef struct {
+    uint64_t last_frame, bytes, pool_frame, last_fence;
+    int holds, nkids, is_video, gpu_owned, refs, saver_recurs;
+} vka_img;
+static vka_img images[10], *g_live[10];
+static int g_nlive = 10, scans;
+static uint64_t g_room, g_prune_dry, g_img_bytes, g_img_keep, g_img_base_lim, g_img_ws;
+static struct { uint64_t keep, cap, dry_bytes, dry_frame, keep_frames; } g_img_saver;
+#define VKA_ENV(key, def) (def)
+#define vka_imem_slack() 0
+#define vka_imem_spare_bytes() 0
+#define now_ns() 0
+#define img_pool_dead(im) 0
+#define park_once_stale(im, f, pf) 0
+#define gpu_redrawn(im) 0
+#define gpu_allowed(im) 0
+#define vksm_cache_only(map, im, refs) (!(refs))
+"""
+        code += section("typedef struct { vka_img *im; uint64_t last;", "} prune_ent;") + "} prune_ent;\n"
+        code += section("static int prune_cmp(", "\n")
+        code += r"""
+static void prune(uint64_t cur_frame, uint64_t request) {
+    vktl_cfg cfg = {.psi = 1, .saver = 2};
+    uint64_t total_bytes = g_img_bytes, g_img_keep_fr = 60;
+    int pressed = 1;
+    g_room = vklr_room(cfg.saver, request);
+"""
+        code += section("    static uint64_t prune_frame, prune_ns;", "    uint64_t done_fence = vka_done();")
+        code += r"""
+    scans++;
+    uint64_t done_fence = 1, gpu_kept = 0;
+    int video = 0, pool_keep = 1, pinned = 0, once_pf = 0, ngpu_kept = 0;
+#define PBLK(k, im) ((void)0)
+"""
+        loop = TEX.index("\n", TEX.index("#define PBLK(k, im)"))
+        code += TEX[loop:TEX.index("        uint64_t before = g_img_bytes", loop)]
+        code += r"""
+        g_img_bytes -= bytes;
+        c[k].im->bytes = 0;
+        total_bytes = g_img_bytes;
+    }
+"""
+        code += section("    if (total_bytes > g_img_base_lim && !cut)", "    if (total_bytes > limit_bytes && !cut)")
+        code += r"""
+}
+#define MB VKTL_MIB
+int main(int argc, char **argv) {
+    int dry_first = argc > 1;
+    g_img_bytes = 1024 * MB;
+    g_img_ws = 600 * MB;
+    g_img_keep = g_img_base_lim = (dry_first ? 990 : 800) * MB;
+    for (int i = 0; i < 10; i++) {
+        g_live[i] = &images[i];
+        images[i] = (vka_img){.last_frame = 65 + i, .bytes = 64 * MB};
+    }
+    images[0].gpu_owned = 1;
+    images[1].saver_recurs = 1;
+    images[2].last_fence = 2;
+    images[3].refs = 1;
+    images[4].holds = 1;
+    images[5].pool_frame = 100;
+    images[6].is_video = 1;
+    images[7].last_frame = 100 - VKTL_WS_FRAMES;
+    if (dry_first) {
+        prune(100, 0);
+        assert(g_prune_dry == 100 && g_img_bytes == 1024 * MB);
+    }
+    prune(100, 64 * MB);
+    assert(g_img_bytes == 960 * MB && !images[8].bytes && images[9].bytes);
+    prune(100, 128 * MB);
+    assert(g_img_bytes == 896 * MB && !images[9].bytes);
+    int done = scans;
+    prune(100, 128 * MB);
+    assert(scans == done && g_img_bytes == 896 * MB);
+    for (int i = 0; i < 8; i++) assert(images[i].bytes);
+    images[5].pool_frame = 101;
+    images[7].last_frame++;
+    images[9].bytes = 64 * MB;
+    g_img_ws = 850 * MB;
+    prune(101, 64 * MB);
+    assert(g_img_bytes == 896 * MB);
+    return 0;
+}
+"""
+        run_fixture(code, args=((), ("dry",)))
+
     def test_pending_texture_update_keeps_placed_storage(self):
         code = r"""
 #include <assert.h>
