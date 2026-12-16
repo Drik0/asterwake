@@ -264,13 +264,21 @@ int vka_static(VkDeviceSize n, VkDeviceSize align, vka_span *out) {
         VkBufferCreateInfo bi = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = b.size, .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT |
                                  VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT};
         VkMemoryRequirements mr; void *p = NULL; uint32_t t = UINT32_MAX;
-        if (!vk.vkCreateBuffer(V.dev, &bi, NULL, &b.buf)) {
+        int created = !vk.vkCreateBuffer(V.dev, &bi, NULL, &b.buf), allocated = 0;
+        if (created) {
             vk.vkGetBufferMemoryRequirements(V.dev, b.buf, &mr);
             t = vka_mem_type(mr.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, 0);
             VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = mr.size, .memoryTypeIndex = t};
-            if (t == UINT32_MAX || vk.vkAllocateMemory(V.dev, &ai, NULL, &b.mem) || vk.vkBindBufferMemory(V.dev, b.buf, b.mem, 0) || vk.vkMapMemory(V.dev, b.mem, 0, VK_WHOLE_SIZE, 0, &p)) p = NULL;
+            allocated = t != UINT32_MAX && !vk.vkAllocateMemory(V.dev, &ai, NULL, &b.mem);
+            if (!allocated || vk.vkBindBufferMemory(V.dev, b.buf, b.mem, 0) || vk.vkMapMemory(V.dev, b.mem, 0, VK_WHOLE_SIZE, 0, &p)) p = NULL;
         }
-        if (!p) { pthread_mutex_unlock(&g_mu); VRED("static block of %llu bytes not allocated", (unsigned long long)b.size); return 0; }
+        if (!p) {
+            if (created) vk.vkDestroyBuffer(V.dev, b.buf, NULL);
+            if (allocated) vk.vkFreeMemory(V.dev, b.mem, NULL);
+            pthread_mutex_unlock(&g_mu);
+            VRED("static block of %llu bytes not allocated", (unsigned long long)b.size);
+            return 0;
+        }
         b.ptr = p; g_st = b; o = 0;   // the old block stays (its buffers are still bound by shaders)
     }
     g_st.used = o + n; *out = (vka_span){g_st.buf, g_st.ptr + o, o};

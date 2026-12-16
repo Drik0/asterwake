@@ -277,6 +277,66 @@ int main(void) {
 }
 """)
 
+    def test_failed_static_block_releases_only_acquired_resources(self):
+        # The write bitmap shares static blocks with shader constants. A failed
+        # growth must leave the old block usable and release the partial one.
+        shader = (DM / "gfx/vk_android/vka_shader.c").read_text()
+        block = shader[shader.index("// ---------- Static memory:"):
+                       shader.index("// ---------- Physical pointers")]
+        run_fixture(r"""
+#include <assert.h>
+#include <pthread.h>
+#include <vulkan/vulkan_core.h>
+typedef struct { VkBuffer buf; uint8_t *ptr; VkDeviceSize off; } vka_span;
+static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
+static int fail, errors, buffers, allocations;
+static uint8_t data[128];
+#define VRED(...) (++errors)
+#define vka_mem_type(...) (fail == 2 ? UINT32_MAX : 0u)
+// Failed calls may overwrite output handles. A handle is owned only on success.
+static VkResult create(VkDevice d, const VkBufferCreateInfo *b, const VkAllocationCallbacks *a, VkBuffer *out) {
+    *out = (VkBuffer)(uintptr_t)9;
+    if (fail == 1) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    ++buffers; return VK_SUCCESS;
+}
+static void req(VkDevice d, VkBuffer b, VkMemoryRequirements *r) { *r = (VkMemoryRequirements){.size = 4u<<20}; }
+static VkResult alloc(VkDevice d, const VkMemoryAllocateInfo *i, const VkAllocationCallbacks *a, VkDeviceMemory *out) {
+    *out = (VkDeviceMemory)(uintptr_t)10;
+    if (fail == 3) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    ++allocations; return VK_SUCCESS;
+}
+static VkResult attach(VkDevice d, VkBuffer b, VkDeviceMemory m, VkDeviceSize off) {
+    return fail == 4 ? VK_ERROR_OUT_OF_DEVICE_MEMORY : VK_SUCCESS;
+}
+static VkResult map(VkDevice d, VkDeviceMemory m, VkDeviceSize o, VkDeviceSize n, VkMemoryMapFlags f, void **p) {
+    *p = data; return fail == 5 ? VK_ERROR_MEMORY_MAP_FAILED : VK_SUCCESS;
+}
+static void destroy(VkDevice d, VkBuffer b, const VkAllocationCallbacks *a) { assert(buffers == 2); --buffers; }
+static void release(VkDevice d, VkDeviceMemory m, const VkAllocationCallbacks *a) { assert(allocations == 2); --allocations; }
+static struct { VkDevice dev; } V;
+static struct {
+    PFN_vkCreateBuffer vkCreateBuffer;
+    PFN_vkGetBufferMemoryRequirements vkGetBufferMemoryRequirements;
+    PFN_vkAllocateMemory vkAllocateMemory;
+    PFN_vkBindBufferMemory vkBindBufferMemory;
+    PFN_vkMapMemory vkMapMemory;
+    PFN_vkDestroyBuffer vkDestroyBuffer;
+    PFN_vkFreeMemory vkFreeMemory;
+} vk = {create, req, alloc, attach, map, destroy, release};
+""" + block + r"""
+int main(void) {
+    vka_span span;
+    assert(vka_static(16, 16, &span) && span.ptr == data);
+    for (fail = 1; fail <= 5; ++fail) {
+        assert(!vka_static(4u<<20, 16, &span));
+        assert(buffers == 1 && allocations == 1 && errors == fail);
+        assert(vka_static(16, 16, &span) && span.ptr == data + fail * 16);
+    }
+    fail = 0;
+    assert(vka_static(4u<<20, 16, &span) && buffers == 2 && allocations == 2);
+}
+""")
+
     def test_parked_map_honors_new_contents_and_pool_lifetime(self):
         code = r"""
 #include <assert.h>
