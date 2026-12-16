@@ -2,8 +2,8 @@
 
 Asterwake is an Android player fork of [Banana Native v0.3.51](https://git.eden-emu.dev/moceure/BananaNative). The default APK includes the Android game profiles listed in [gradle.properties](android/app/gradle.properties). Ocarina of Time and Kirby Air Riders have additional settings tested on the Snapdragon 8 Gen 2 AYN Thor with Adreno 740. The fork installs alongside upstream as `dev.asterwake.android` and keeps its own saves and caches.
 
-[**Asterwake 1.3.0**](https://github.com/Link-248/asterwake/releases/tag/v1.3.0) is the signed Android release
-`asterwake-1.3.0.apk` (version code 577), built from `v1.3.0`. The [manifest](https://github.com/Link-248/asterwake/releases/download/v1.3.0/asterwake-1.3.0-manifest.json)
+[**Asterwake 1.3.4**](https://github.com/Link-248/asterwake/releases/tag/v1.3.4) is the signed Android release
+`asterwake-1.3.4.apk` (version code 608), built from `v1.3.4`. The [manifest](https://github.com/Link-248/asterwake/releases/download/v1.3.4/asterwake-1.3.4-manifest.json)
 identifies the source and records the signing certificate and checksums.
 
 ## First launch
@@ -62,7 +62,7 @@ Gradle verifies the driver digest. See [Mesa licensing](https://docs.mesa3d.org/
 
 ### Official release inputs
 
-The 1.3.0 build uses `-PnxLive=true -PnxVersion=1.3.0 -PnxVersionCode=577 -PnxReleaseKind=major`,
+The 1.3.4 build uses `-PnxLive=true -PnxVersion=1.3.4 -PnxVersionCode=608 -PnxReleaseKind=major`,
 the on-device stage, LSFG and the pinned Universal v3, backup and R3 archives (`-PnxThorDriver`,
 `-PnxThorDriverOq` and `-PnxThorDriverR3`). NPU support also uses `-PnxHexagon`, `-PnxFsr4Files`,
 `-PnxNpuSupport`, `-PnxNpuSupportUrl`, `-PnxNpuKit` and `-PnxMlfgArch=auto`. See the

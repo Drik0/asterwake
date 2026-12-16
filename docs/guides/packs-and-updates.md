@@ -42,4 +42,4 @@ need **Convert back to NUP** before a new Prepare. Keep a separate copy of the g
 
 Settings › **Updates** › **Check for updates** uses the [official releases](https://github.com/Link-248/asterwake/releases).
 Stable receives major and critical updates, Hotfix also gets small fixes, and Preview adds test builds.
-Asterwake 1.3.0 is a major release on all three channels.
+Asterwake 1.3.4 is a major release on all three channels.

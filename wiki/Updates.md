@@ -4,9 +4,9 @@ How the app updates itself, what happens to your game's shaders afterwards, and 
 
 ## Updating the app
 
-[Asterwake 1.3.0](https://github.com/Link-248/asterwake/releases/tag/v1.3.0) is a major update on all three channels.
+[Asterwake 1.3.4](https://github.com/Link-248/asterwake/releases/tag/v1.3.4) is a major update on all three channels.
 Wait for any active preparation to finish. Use Settings > **Updates** > **Check for updates** or install
-`asterwake-1.3.0.apk` over your existing app. This keeps saves, settings, copied games and packs.
+`asterwake-1.3.4.apk` over your existing app. This keeps saves, settings, copied games and packs.
 [Asterwake NPU 3](https://github.com/Link-248/asterwake/releases/tag/npu-3) remains optional and unchanged.
 
 The release app checks [Asterwake releases](https://github.com/Link-248/asterwake/releases) at startup

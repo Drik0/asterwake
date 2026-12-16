@@ -25,7 +25,7 @@ A flattened folder, with `exefs/` and `romfs/` directly in `base/` and `updates/
 
 ## Get the app
 
-1. Download `asterwake-1.3.0.apk` from the [official 1.3.0 release](https://github.com/Link-248/asterwake/releases/tag/v1.3.0). The NPU package is optional.
+1. Download `asterwake-1.3.4.apk` from the [official 1.3.4 release](https://github.com/Link-248/asterwake/releases/tag/v1.3.4). The NPU package is optional.
 2. Install it. Android may ask you to allow installing from your browser or file manager; that is a normal Android prompt.
 3. Open **Asterwake**.
 

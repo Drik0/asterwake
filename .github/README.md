@@ -5,7 +5,7 @@
 <p align="center">Switch 2 games, and a growing set of Switch 1 games, from your own dumps on Android.<br>
 Built and tested on the AYN Thor.</p>
 
-<p align="center"><b><a href="https://github.com/Link-248/asterwake/releases/tag/v1.3.1">Download Asterwake 1.3.1</a></b> ·
+<p align="center"><b><a href="https://github.com/Link-248/asterwake/releases/tag/v1.3.4">Download Asterwake 1.3.4</a></b> ·
 <a href="#install">Install</a> · <a href="../ASTERWAKE.md">Build</a> · <a href="https://github.com/Link-248/asterwake/releases">All releases</a></p>
 
 <p align="center"><a href="https://ko-fi.com/dare_dev"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Tip the developer on Ko-fi"></a><br>
@@ -141,7 +141,7 @@ such as the bundled Turnip) and your own dump of the game. We recommend at least
 Strong lowers texture detail and keeps the game's normal viewing distance. Support for 8 GB is experimental.
 We tested both memory limits by reserving RAM on a 16 GB Thor. Results on other devices may vary.
 
-1. Install the [Asterwake APK](https://github.com/Link-248/asterwake/releases/tag/v1.3.1).
+1. Install the [Asterwake APK](https://github.com/Link-248/asterwake/releases/tag/v1.3.4).
 2. Tap **Add game** and pick your game's file, or any file inside a dump folder to add that folder. For a folder the
    app needs All files access: it asks, or offers to copy the folder.
 3. Tap **Prepare**. Keep the phone charging while the app works in the background. Tap **Play** when ready.
@@ -152,10 +152,10 @@ Pick the game, click **Prepare**, then copy the game folder to the phone with th
 (`<title ID>-work/android-pack`) and add the game. Mac is tested; Windows is not yet tested on a real PC.
 You can also import a decrypted `.nx` archive on a computer. [NXFormat import guide](../docs/guides/pc-mac-packing.md#import-an-nxformat-archive)
 
-**Updating.** Let preparation finish first. Install `asterwake-1.3.1.apk` over the existing app
+**Updating.** Let preparation finish first. Install `asterwake-1.3.4.apk` over the existing app
 (`dev.asterwake.android`) to keep your saves, settings and packs. The built-in updater checks
 [Asterwake releases](https://github.com/Link-248/asterwake/releases) and verifies the APK’s SHA-256.
-Hotfix and Preview offer 1.3.1. Stable stays on 1.3.0. You can also install the APK from the release page.
+Stable, Hotfix and Preview offer 1.3.4. You can also install the APK from the release page.
 [Asterwake NPU 3](https://github.com/Link-248/asterwake/releases/tag/npu-3) is a
 separate, optional package and has not changed.
 
@@ -186,6 +186,8 @@ separate, optional package and has not changed.
 
 ## Releases
 
+- **[1.3.4](https://github.com/Link-248/asterwake/releases/tag/v1.3.4)** improves RAM Saver Strong and shader preparation,
+  adds per-game GPU diagnostics and supports importing RomFS-only mods.
 - **[1.3.1](https://github.com/Link-248/asterwake/releases/tag/v1.3.1)** attempts to fix the “2 base packages”
   error when importing a paired NUP. If you saw this error on 1.3.0, try the same file again.
 - **[1.3.0](https://github.com/Link-248/asterwake/releases/tag/v1.3.0)** ships Universal v3, fixes a hang with
