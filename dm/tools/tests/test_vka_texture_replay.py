@@ -29,6 +29,101 @@ def run_fixture(code, *sources, args=((),)):
 
 
 class ReplayTextures(unittest.TestCase):
+    def test_compute_handle_table_follows_gpu_writes(self):
+        code = r"""
+#include <assert.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <vulkan/vulkan_core.h>
+static pthread_mutex_t g_tmu = PTHREAD_MUTEX_INITIALIZER;
+static struct { int ub_join, ub_shadows; } V;
+static uint64_t recording = 1, completed, finish_on_read;
+static int placed;
+#define vka_done() completed
+#define vka_rp_prep_fence() recording
+#define vka_addr_run(a,n,b,o) (placed ? (n) : 0)
+#define vka_rp_fence() recording
+#define vka_tbuf_wrote(a,n) ((void)0)
+#define vka_addr(...) 0
+#define dm_guest_unmapped(...) 0
+static uint64_t dm_guest_read_mapped(void *dst, uintptr_t addr, size_t n) {
+    if (placed) { memset(dst, 0, n); return 1; }  // kernel rejects the placed page
+    memcpy(dst, (void *)addr, n);
+    if (finish_on_read) { completed = finish_on_read; finish_on_read = 0; }
+    return 0;
+}
+"""
+        code += section("enum { GW_COPY", "static int mip_moves")
+        code += section("static uint64_t gw_base(", "// The storage [mem,")
+        code += section("static const gw_t *gw_source(", "const char *vka_tex_index_read(")
+        code += r"""
+int main(void) {
+    uint32_t cpu[] = {11, 12, 13, 14}, words[4], src = 51, id = 21;
+    uintptr_t a = (uintptr_t)cpu;
+    placed = 1;
+    gw_add(GW_UPDATE, a, 4, 0, 0, &id);
+    assert(vka_tex_handle_words(a, words, 4));
+    assert(words[0] == 21 && words[1] == 12 && cpu[0] == 11);
+    gw_add(GW_FILL, a + 16, 4, 0, 99, NULL);
+    assert(!vka_tex_handle_words(a, words, 4));  // unrelated write
+    id = 31;
+    gw_add(GW_UPDATE, a, 4, 0, 0, &id);  // coalesced update in the same submission
+    assert(vka_tex_handle_words(a, words, 4) && words[0] == 31);
+    assert(!vka_tex_handle_words(a, words, 4));
+    gw_add(GW_FILL, a + 4, 4, 0, 41, NULL);
+    gw_add(GW_COPY, a + 8, 4, (uintptr_t)&src, 0, NULL);
+    assert(vka_tex_handle_words(a, words, 4) && words[1] == 41 && words[2] == 51);
+    placed = 0;
+    assert(vka_tex_gw_read(a, sizeof cpu, words) && words[0] == 31);
+    gw_add(GW_OPAQUE, a + 8, 4, 0, 0, NULL);
+    assert(!vka_tex_gw_read(a, sizeof cpu, NULL));  // a full UBO shadow must still reject it
+    assert(vka_tex_handle_words(a, words, 4) && words[2] == 0 && words[3] == 14);
+    cpu[3] = 61;
+    recording++;
+    assert(vka_tex_handle_words(a, words, 4) && words[3] == 61);
+    // A previous submission lands during the first read. The scan uses one
+    // fence cutoff, then retries the opaque word once without a new write.
+    for (int i = 0; i < g_ngw; i++) g_gw[i].fence = recording;
+    finish_on_read = recording++;
+    assert(vka_tex_handle_words(a, words, 4) && words[0] == 31 && !words[2]);
+    cpu[2] = 71;
+    assert(vka_tex_handle_words(a, words, 4) && words[2] == 71);
+    assert(!vka_tex_handle_words(a, words, 4));
+
+    // A copy reads its source at the copy's position in command order.
+    uint32_t table[] = {80, 81, 82, 83}, intermediate[4] = {0};
+    uintptr_t t = (uintptr_t)table, mid = (uintptr_t)intermediate;
+    gw_add(GW_UPDATE, t, 4, 0, 0, &id);
+    gw_add(GW_OPAQUE, t + 4, 4, 0, 0, NULL);
+    gw_add(GW_FILL, t + 8, 4, 0, 88, NULL);
+    gw_add(GW_COPY, mid, 16, t, 0, NULL);
+    gw_add(GW_COPY, a, 16, mid, 0, NULL);
+    gw_add(GW_OPAQUE, t + 4, 4, 0, 0, NULL);
+    gw_add(GW_FILL, t, 16, 0, 99, NULL);
+    assert(!vka_tex_gw_read(a, sizeof cpu, NULL));
+    assert(vka_tex_handle_words(a, words, 4));
+    assert(words[0] == id && !words[1] && words[2] == 88 && words[3] == 83);
+    // A partly overwritten unknown word stays unknown until all bytes are known.
+    gw_add(GW_UPDATE, a + 4, 2, 0, 0, &id);
+    assert(vka_tex_handle_words(a, words, 4) && !words[1]);
+    gw_add(GW_UPDATE, a + 6, 2, 0, 0, (uint8_t *)&id + 2);
+    assert(vka_tex_handle_words(a, words, 4) && words[1] == id);
+    for (int i = 0; i < g_ngw; i++) free(g_gw[i].data);
+    free(g_gw);
+}
+"""
+        run_fixture(code)
+
+    def test_compute_handles_precede_aliased_output_writes(self):
+        draw = (DM / "gfx/vk_android/vka_draw.c").read_text()
+        bind = draw[draw.index("static int bind_sets("):draw.index("static int ahead_images(")]
+        # Writable storage can alias the dispatch's input table. Binding that
+        # output records an opaque write which would mask the initial handles.
+        self.assertLess(bind.index("vka_tex_handle_words("), bind.index("stage_writes("))
+
     def test_pending_texture_update_keeps_placed_storage(self):
         code = r"""
 #include <assert.h>

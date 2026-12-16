@@ -2040,6 +2040,19 @@ static int bind_sets(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], cons
         int n = g_wk.n[st];
         if (n < 0) { static _Atomic int k; if (atomic_fetch_add(&k, 1) < 16) VRED("shader %016llx: %s; skipped", (unsigned long long)s->key, g_wk.why[st]); return 0; }
         any_pool |= g_wk.pool[st];
+        // Read the dispatch inputs before stage_writes marks possible stores
+        // through aliasing storage descriptors as opaque.
+        if (st == 5 && g_wk.pool[st] && bp == VK_PIPELINE_BIND_POINT_COMPUTE && !g_sets_dry) {
+            int hlog = VKA_ENV("DM_VK_POOL_HANDLES_LOG", 0) > 0 && bind_log_hit(sh[5]->key, 0);
+            if (hlog || VKA_ENV("DM_VK_POOL_HANDLES", 1)) {   // its uniform buffers' handles: images made before it reads them (vka_tex.c "Handle tables")
+                for (int i = 0; i < g_wk.n[5]; i++) { const vka_res *x = &g_wk.r[5][i];
+                    if (x->what != VKA_R_BUF || x->desc != VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER || !x->addr || !x->size || x->size > 65536) continue;
+                    static uint32_t wd[16384]; size_t n = (size_t)(x->size / 4);
+                    if (!vka_tex_handle_words(x->addr, wd, n)) continue;
+                    if (hlog) vka_tex_handle_log(wd, n, sh[5]->key, (int)x->binding);
+                    if (VKA_ENV("DM_VK_POOL_HANDLES", 1)) vka_tex_handle_prefetch(g_cb, wd, n); }
+            }
+        }
         uint32_t first = g_w.n;
         if (!stage_writes(d, st, s, g_wk.r[st], n, g_wk.pool[st], st == 5 ? c0 : NULL)) return 0;
         if (st == 1 && lighting && lighting->info.buffer) g_w.bi[first + lighting->resource_index] = lighting->info;
@@ -2056,19 +2069,6 @@ static int bind_sets(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], cons
     }
     if (sh[0] && sh[0]->memu == 2 && bp == VK_PIPELINE_BIND_POINT_GRAPHICS) memu_bind_arena();   // a mesh draw through compute: the arena it draws (vka_memu_draw.inc)
     if (g_sets_dry) { g_dry_pool = any_pool; return 1; }   // DM_VK_INSTANCE: the writes only (sets_push binds them)
-    int hlog = any_pool && bp == VK_PIPELINE_BIND_POINT_COMPUTE && sh[5] && VKA_ENV("DM_VK_POOL_HANDLES_LOG", 0) > 0 && bind_log_hit(sh[5]->key, 0);
-    if (any_pool && bp == VK_PIPELINE_BIND_POINT_COMPUTE && (hlog || VKA_ENV("DM_VK_POOL_HANDLES", 1))) {   // its uniform buffers' handles: images made before it reads them (vka_tex.c "Handle tables")
-        static uint64_t seen[16][3]; static int sk; uint64_t fr = vka_frame();
-        for (int i = 0; i < g_wk.n[5]; i++) { const vka_res *x = &g_wk.r[5][i];
-            if (x->what != VKA_R_BUF || x->desc != VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER || !x->addr || !x->size || x->size > 65536) continue;
-            int dup = 0; for (int k = 0; k < 16 && !dup; k++) dup = seen[k][0] == x->addr && seen[k][1] == x->size && seen[k][2] == fr;   // (once a frame per buffer: a pass's dispatches share it)
-            if (dup && !hlog) continue;
-            seen[sk][0] = x->addr; seen[sk][1] = x->size; seen[sk][2] = fr; sk = (sk + 1) & 15;
-            static uint32_t wd[16384]; size_t n = (size_t)(x->size / 4); uint64_t dm_guest_read_mapped(void *dst, uintptr_t a, size_t n);
-            dm_guest_read_mapped(wd, (uintptr_t)x->addr, n * 4);
-            if (hlog && !dup) vka_tex_handle_log(wd, n, sh[5]->key, (int)x->binding);
-            if (VKA_ENV("DM_VK_POOL_HANDLES", 1)) vka_tex_handle_prefetch(g_cb, wd, n); }
-    }
     return sets_push(lay, bp, any_pool);
 }
 // Already resolved by the binding walk. Stop after eight distinct pending samples, leaving the real
