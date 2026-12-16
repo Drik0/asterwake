@@ -4,10 +4,10 @@ New here? The [Quick start](Quick-Start) has the five steps on one page, and the
 
 ## What you need
 
-- **Android 13 or newer**, a 64-bit phone with a **Snapdragon (Adreno) GPU** and **at least 12 GB of RAM**. Mario Kart World (`0400C3F00006E000`) needs 16 GB.
-- Tested on an AYN Thor (Adreno 740) with 16 GB, with the phone's own Qualcomm (system) driver and with the latest Turnip. Other drivers and phones may not work; reports are welcome ([Tested devices](Tested-Devices)).
-- **Your own dump** of the game, made from your own console, as a folder (or a `.nup` file of one). The folder has `base/`, and `updates/<version>/` and `dlc/` if you have them, each with `exefs/` and `romfs/`. **Add game** also takes NSP, XCI, NSZ and XCZ files. A dump folder or `.nup` file needs no keys; an encrypted file needs your own console's `prod.keys` or `title.keys`, imported once. No firmware is needed, and this wiki does not explain how to get games.
-- About 1 GB free for the prepared game (the dump itself is read in place). Preparing on the phone needs 2 GB more while it runs.
+- **Android 13 or newer**, 64-bit ARM and Vulkan 1.3. Custom drivers require a supported Adreno GPU. See [GPU drivers](GPU-Drivers) and [Tested devices](Tested-Devices).
+- **Memory.** We recommend 12 GB of RAM for most games and 16 GB for Mario Kart World. Ocarina of Time’s 8 GB support is experimental. Lower memory limits were simulated on a 16 GB AYN Thor.
+- **Your own dump** of the game, made from your own console, as a folder (or a `.nup` file of one). The folder has `base/`, and `updates/<version>/` and `dlc/` if you have them, each with `exefs/` and `romfs/`. **Add game** also takes NSP, XCI, NSZ and XCZ files. A dump folder or `.nup` file needs no keys; an encrypted file needs your own console's `prod.keys`, plus `title.keys` if prompted. No firmware is needed, and this wiki does not explain how to get games.
+- **Free space.** Allow room for the pack and temporary files. Copying a dump or importing an encrypted game also requires space for another copy. Size varies by game.
 - Recommended: a phone cooler (strongly for Mario Kart World), and a Windows PC or a Mac to prepare games faster ([PC or Mac](First-Start-and-Prepare#preparing-on-a-pc-or-a-mac)).
 - Optional: your own `Lossless.dll` from Lossless Scaling for Windows, for frame generation. It is not included.
 
@@ -25,7 +25,7 @@ A flattened folder, with `exefs/` and `romfs/` directly in `base/` and `updates/
 
 ## Get the app
 
-1. Open the project's [releases page](https://github.com/Link-248/asterwake/releases) on the official site and download the newest APK. Download only from there.
+1. Download `asterwake-1.3.0.apk` from the [official 1.3.0 release](https://github.com/Link-248/asterwake/releases/tag/v1.3.0). The NPU package is optional.
 2. Install it. Android may ask you to allow installing from your browser or file manager; that is a normal Android prompt.
 3. Open **Asterwake**.
 
@@ -37,7 +37,7 @@ Home shows an **Allow file access** card with an **Allow** button. It opens Andr
 
 A game's update and add-on content can sit in the same folder as the game: **update and DLC `.nup` files** (a `.nup` with a base game stays a game of its own), or **`.nsp` files** beside a `.nup` game. The app finds them by title and adds them to that game; **Add game** lists only the game. (New in 0.3.40; in 0.3.43 a Pokopia add-on beside its `.nup` links to the game.)
 
-You can skip it: a `.nup` file is then used where it is, and a dump folder is copied into the app's own storage (needs the dump's size again, plus 2 GB). See [Saves and storage](Saves-and-Storage#storage-access) for the three ways and what each means on uninstall.
+You can skip it: a `.nup` file is then used where it is, and you can choose to copy a dump folder into app storage (needs the dump's size again, plus 2 GB). See [Saves and storage](Saves-and-Storage#storage-access) for the three ways and what each means on uninstall.
 
 ## Check the phone
 

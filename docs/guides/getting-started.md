@@ -5,13 +5,14 @@ This guide sets up a game with the phone alone. A Windows PC or a Mac prepares a
 
 ## What you need
 
-- Android 13 or newer, a 64-bit phone with a Snapdragon (Adreno) GPU and at least 12 GB of RAM, 16 GB for Mario Kart
-  World (`0400C3F00006E000`). Tested on an AYN Thor (Adreno 740) with 16 GB.
-- Tested only with the phone's own Qualcomm (system) GPU driver and the latest Turnip; other drivers may not work
-  ([GPU drivers](gpu-drivers.md)).
+- Android 13 or newer on a 64-bit ARM device with Vulkan 1.3. Custom drivers require a supported Adreno GPU.
+  Asterwake defaults to [Universal v3](gpu-drivers.md) on supported Adreno 6xx, 7xx and 8xx devices.
+- We recommend 12 GB of RAM for most games and 16 GB for Mario Kart World. Ocarina of Time has experimental
+  8 GB support. We tested the lower memory limits by reserving RAM on a 16 GB AYN Thor (Adreno 740).
 - A phone cooler is recommended, strongly for Mario Kart World (`0400C3F00006E000`).
-- Your own dump of the game, made from your own console, as a folder (or a `.nup` file of one). Asterwake can also
-  [import encrypted original Switch NSPs](../../ASTERWAKE.md#import-an-encrypted-switch-nsp). A plain NSP that NSP Box wrote is read where it is, as a `.nup` is: Add game › the
+- Your own dump of the game, made from your own console, as a folder (or a `.nup` file of one). **Add game** also
+  accepts NSP, XCI, NSZ and XCZ files. For [encrypted imports](../../ASTERWAKE.md#import-an-encrypted-switch-nsp),
+  use your own console’s `prod.keys` and supply `title.keys` if prompted. A plain NSP that NSP Box wrote is read where it is, as a `.nup` is: Add game › the
   `.nsp` file. Keep a game's other NSPs (its DLC, other versions) in the same folder and the app finds them by what they hold, whatever they are called
   (only when the folder is read by its path, with All files access; a file picked without it is used alone). `scripts/nsp_extract.py` unpacks
   one into a dump folder instead (no keys). Mario Kart World (`0400C3F00006E000`) 1.8.0 is a dump with `base/` only.
@@ -24,26 +25,23 @@ This guide sets up a game with the phone alone. A Windows PC or a Mac prepares a
   ```
   This is the console's own layout, the folder OunceCake serves: copy it as it is. A flattened folder, with
   `exefs/` and `romfs/` directly in `base/` and `updates/<version>/`, works too.
-- About 1 GB free on the phone for the prepared game (the dump itself is read in place); preparing on the phone needs
-  2 GB more while it runs.
+- Leave space for the prepared pack and temporary files. The size varies by game. Copying a folder or importing
+  an encrypted game also needs room for the game itself. See [Storage access](storage-access.md).
 - Optional: your own `Lossless.dll` from Lossless Scaling for Windows, for frame generation (not included).
 
 ## Steps
 
 1. **Copy your dump** to the phone, for example to `Switch2/DonkeyKongBananza`.
-2. **Install the app.** Download the APK from [Releases](https://github.com/Link-248/asterwake/releases) and
-   install it. Open **Asterwake**.
-3. **Allow file access.** The **Allow file access** card has an **Allow** button: it opens Android's settings, where
-   you turn on **All files access** for Asterwake, then come back. (You can also skip it: a `.nup` file is then
-   used where it is, and a dump folder is copied into the app's own storage. See [Storage access](storage-access.md).)
-4. **Add the game.** Tap **Add game**, choose **A folder (with base/, and updates/ if any)** or **A .nup file**, and
-   pick your dump. Without All files access the choices are **A .nup file (used where it is)** and **A dump folder
-   (copied into the app: …)**.
-5. **Prepare.** The app checks the dump and asks **Prepare …?** Tap **Prepare**. Preparing rewrites the game's code
-   for Android and translates its shaders; it takes about an hour per game on the phone. It runs in the background with a notification, and **Pause** / **Resume** on its card stop and continue
-   it. Keep the phone charging. Nothing is uploaded. If the screen going off stops it, turn on Settings › **Keep the
-   screen on while preparing**.
-6. **Play.** When the card says it is ready, tap **Play**.
+2. **Install the app.** Download `asterwake-1.3.0.apk` from the [1.3.0 release](https://github.com/Link-248/asterwake/releases/tag/v1.3.0).
+   The separate NPU package is optional.
+3. **Add the game.** Tap **Add game**. In Android’s picker choose your game file or any file inside your dump folder.
+   For a folder, grant **All files access** or choose **Copy its dump folder**. A single readable NUP can stay in place.
+4. **Prepare.** Follow the prompts. The app rewrites the game code and can translate shaders in the background.
+   Keep the phone charging. Use **Pause** and **Resume** on the game card. If Android 15 or later stops a long
+   preparation job, tap **Resume** to continue. **Shader workers** sets a limit. The app can use fewer workers
+   when memory runs low or the phone gets hot.
+5. **Play.** Tap **Play** when ready. If the game offers two editions, choose one. You can change it on the game page.
+   The editions share saves and use separate packs. See [preparing the second edition](pc-mac-packing.md).
 
 A computer is recommended for Mario Kart World (`0400C3F00006E000`).
 

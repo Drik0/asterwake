@@ -5,9 +5,9 @@ Asterwake is developed on one device. This page says which device the project it
 ## What the project tests on
 
 - The project's test device is an AYN Thor (Adreno 740) with 16 GB of RAM. Guide numbers from a Snapdragon 8 Elite Gen 5 (Adreno 840) were measured before the fork.
-- It is tested with the phone's own Qualcomm (system) driver and with the latest Turnip. Other drivers may not work ([GPU drivers](GPU-Drivers)).
-- The guide asks for Android 13 or newer, a 64-bit phone with a Snapdragon (Adreno) GPU, and at least 12 GB of RAM (16 GB for Mario Kart World). See [Installation](Installation).
-- Frame rates for other phones are "not measured yet" unless a player reported them.
+- The 16 GB Thor has been tested with the system driver and bundled Turnip. See [GPU drivers](GPU-Drivers) for the current recommendations.
+- See [Installation](Installation) for hardware requirements. Ocarina of Time’s 8 GB and 12 GB limits were tested by reserving memory on the 16 GB Thor.
+- Frame rates for other phones are unmeasured unless a player reported them.
 
 ## Devices that players reported
 

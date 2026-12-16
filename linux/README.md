@@ -1,9 +1,9 @@
 # Asterwake on aarch64 Linux (experimental, community / best effort)
 
-The Android host (`dm/host`, `dm/gfx/vk_android`) built as a native aarch64 glibc executable, for Snapdragon handhelds
-running a desktop Linux (SteamOS-like images). It plays the same packs as Android (`target android`): a pack made by the
-Android app, or by `scripts/pack_android.py`, runs unchanged. Linux has no maintainer of its own: Linux-only problems may
-stay open for a while.
+Asterwake runs on Snapdragon handhelds with ARM64 (aarch64) Linux and glibc. Build the [host](#build) or the
+[AppImage](#appimage) from source. Each game needs its own host, built from its profile in `dm/games/`.
+For a supported game, you can reuse an Android pack with a complete shader library or
+[prepare a pack on Linux](#preparing-a-pack-on-linux). Linux has no dedicated maintainer.
 
 ## Tested
 
@@ -62,13 +62,13 @@ without shaders draws nothing for the shaders it lacks).
 
     linux/build.sh <base game title ID>        # e.g. 0400C3F00006E000 → linux/build/<id>/nxhost_<id>
 
-Cross build with Docker on an x86_64 or arm64 machine. The image (`linux/Dockerfile`: Ubuntu 24.04, clang, lld, the
-arm64 libraries) is built on first use, by `linux/build.sh` or `linux/build-sdl3.sh` (`linux/common.sh`). With rootless
-Docker the container runs as root, which is the caller there: run as the caller's own ID it could not write to the
-repository (`CMake Error: Unable to (re)create the private pkgRedirects directory`). SDL3:
-`linux/sysroot/{include/SDL3,lib/libSDL3.so}` when there is one (copied from the target system), else SDL3 built from
-source by `linux/build-sdl3.sh` (git tag `release-3.4.2`). The first build takes some minutes. One binary per game: the
-game profile is compiled in, as on Android. Run time needs glibc ≥ 2.39, libSDL3, libxcb, libdrm, libwayland-client, libz, and a Vulkan driver with
+Build the ARM64 host with Docker on x86_64 or ARM64. The [AppImage packaging step](#appimage) runs on x86_64 Linux.
+On first use, `linux/common.sh` builds the Ubuntu 24.04 image with clang, lld and the ARM64 libraries. With rootless
+Docker or rootless Podman running as `docker`, the container runs as root so its output belongs to the calling user.
+The build uses SDL3 from `linux/sysroot/{include/SDL3,lib/libSDL3.so}` if you copied it from the target system.
+Otherwise `linux/build-sdl3.sh` builds SDL3 from source (git tag `release-3.4.2`). The first build takes a few minutes.
+
+The handheld needs glibc 2.39 or newer, libSDL3, libxcb, libdrm, libwayland-client, libz and a Vulkan driver with
 `VK_EXT_map_memory_placed` (Turnip).
 
 ## Run
@@ -86,31 +86,39 @@ full-screen window no close button).
 
 ## Second screen
 
-On the AYN Thor in Armada's Game Mode, gamescope shows the game on the top panel and leases the bottom one (`DSI-1`) to a
-program that asks. Started with a companion package, the host leases that panel, opens the package once the game has drawn
-a frame, shows its page there (fitted and centred, as the Android app's page) and sends the panel's touches to it
-(`linux/host/companion_panel.c`, `drmlease.c`, on the vendored `linux/third_party/dslease`, MIT; the build needs libdrm
-and libwayland-client). A system that leases nothing (one screen, a desktop session) keeps one window, and the package is
-not opened.
+On the AYN Thor in Armada's Game Mode, Gamescope shows the game on the top screen and lets Asterwake use the lower
+panel (`DSI-1`). After the first game frame, Asterwake opens the companion, fits its page to the panel, rotates it
+to match the screen and sends touches to the corresponding points on the page. If the compositor offers no panel,
+the game runs in one window and the companion stays closed.
 
-The package is a `.dsmod.zip` of [eden-duo-companions](https://github.com/igawa6/eden-duo-companions) (the ones
-`dm/third_party/eden-duo-mods/packages.tsv` pins), unpacked: the AppImage's launcher looks for
-`~/Games/Asterwake/companions/<title ID>/dualscreen/manifest.json`. A package whose `package.json` says
-`requires_module` needs a `linux-aarch64` native module in it. The switches (`settings.env` or `<title ID>.env`):
-`NX_COMPANION=<package folder>`, `NX_COMPANION_DATA=<folder for the package's own state>`,
-`NX_COMPANION_PANEL=<connector>` (`DSI-1`; `auto`, the default, takes the first one offered; `0` turns it off),
-`NX_COMPANION_TOUCH=<evdev device name>` (default `bottom_touchscreen`).
+1. Choose a `.dsmod.zip` for your game and build. Check `dualscreen/manifest.json`. If `requires_module` is true,
+   the package needs a `linux-aarch64` entry in `module.libraries` and the corresponding native library.
+   None of the 28 companion packages in the Asterwake 1.3.0 Android APK includes that library.
+2. Unpack the companion manually. The AppImage looks for
+   `~/Games/Asterwake/companions/<title ID>/dualscreen/manifest.json`. For a standalone host, set
+   `NX_COMPANION` to the folder containing `dualscreen/`.
+3. Start the game in Game Mode. The companion opens automatically when the panel is available.
 
-Checked on an AYN Thor (Armada 20261214, gamescope 3.17.0, Adreno 740, Mesa Turnip 26.3.1) with Metroid Dread 2.1.0 and its
-package in Game Mode: the panel is leased and the page shown upright with the game at 30 fps; touches written into the
-touchscreen's event device reach the package at the page pixel under the finger, taps whose press and release arrive
-together included; when the Game Mode session is restarted under the running game the host says "the panel is gone",
-closes the panel and the touchscreen and the game runs on; on exit the panel goes back to the system. With no panel on
-offer (`NX_COMPANION_PANEL` naming another connector, or a desktop session) and with `NX_COMPANION_PANEL=0` there is one
-window. Not seen by a person yet: the picture on the panel itself, and the page during gameplay.
+The AppImage reads `~/.config/asterwake/settings.env` and per-game overrides in `~/.config/asterwake/<title ID>.env`.
+The standalone host reads the same settings from the environment.
 
-Not done on Linux: installing a package from the launcher, the page's haptic pulses, and main's whole build ID (the host
-gives the runtime the pack's first 16 bytes of it, so a package that names a longer ID finds no match).
+| Setting | Value |
+|---|---|
+| `NX_COMPANION` | Unpacked package folder |
+| `NX_COMPANION_DATA` | Folder for the companion's state, by default `companion-data` beside the save folder |
+| `NX_COMPANION_PANEL` | `auto` for the first panel offered (default), a connector such as `DSI-1`, or `0` to disable |
+| `NX_COMPANION_TOUCH` | Touchscreen device name, by default `bottom_touchscreen` |
+
+A Game Mode check with Metroid Dread 2.1.0 on the Thor (Armada 20261214, Gamescope 3.17.0, Adreno 740,
+Mesa Turnip 26.3.1) covered panel leasing, rotation and simulated touches, including short taps. The game ran at 30 fps
+and kept running when a Game Mode restart released the panel. The check did not verify the physical
+display by eye or confirm live game data on the page.
+
+Linux does not send companion haptics. The host supplies the first 16 bytes of the game's main build ID.
+A native module can match a prefix, but a load plan requiring the full ID can fail to match.
+
+The panel code in `linux/host/companion_panel.c` and `linux/host/drmlease.c` uses
+[dslease](third_party/dslease/README.md) (MIT).
 
 ## Device notes (docs/reference)
 
@@ -124,14 +132,17 @@ gives the runtime the pack's first 16 bytes of it, so a package that names a lon
 
 ## Preparing a pack on Linux
 
-`linux/tools/linux-pack.sh <game.nup or dump folder>` runs the same packer as the Android app and the Mac
-(`scripts/pack_android.py`): the code rewrite and the Vulkan shader library. `linux/tools/linux-pack.sh setup` (also run
-by the first pack) puts what it needs in `~/.local/share/asterwake/packer` with no root: a Python environment with
-Capstone 5, lz4 and zbic (pip from its bootstrap script where the system Python has no `ensurepip`), the .NET 10 runtime
-(Microsoft's archive) for the translator's portable dlls (`dm/gfx/tools/dmsh_xlate_bin`; the apphost there
-is the Mac's, so a wrapper beside the dlls, `dmsh_xlate-linux`, is what `XLATE` names), and it needs `spirv-val` on
-PATH (SPIRV-Tools). The pack goes to `<title ID>-work/android-pack` beside the game file, where the launcher's picker
-finds it. Checked on the Odin 2 with Mario Kart World 1.8.0 (`.nup`): the code modules equal the phone's pack byte
+On x86_64 or ARM64 Linux, run `linux/tools/linux-pack.sh <game.nup or dump folder>` to rewrite the code and build
+the Vulkan shader library with `scripts/pack_android.py`. For a paired NUP, `linux/tools/linux-pack.sh game.nup --program 1`
+selects the second edition. Paired editions are experimental.
+
+`linux/tools/linux-pack.sh setup` runs automatically on first use and installs its tools under
+`~/.local/share/asterwake/packer` without root. These include a Python environment with Capstone 5, lz4 and zbic,
+plus the .NET 10 runtime for the translator in `dm/gfx/tools/dmsh_xlate_bin`. The packer sets `XLATE` to the
+`dmsh_xlate-linux` wrapper beside the DLLs. It needs `spirv-val` (SPIRV-Tools) on `PATH`. The launcher finds the
+pack in `<title ID>-work/android-pack` beside the game file.
+
+Checked on the Odin 2 with Mario Kart World 1.8.0 (`.nup`): the code modules equal the phone's pack byte
 for byte except `sdk`, which carries the two `AddressRegionManager` cuts the 0.3.24 rewriter adds; the pack boots.
 
 `linux/tools/linux-pack.sh lib` (optional, once per source tree) builds the translator as a shared library for this
@@ -180,7 +191,7 @@ on the aarch64 handheld) with several GB free and an internet connection.
        git clone https://github.com/Link-248/asterwake.git
        cd asterwake
 
-   To build a release, check out its tag (`git checkout v1.0.0`).
+   For the 1.3.0 release, run `git checkout v1.3.0`.
 
 3. Find the title ID of each game you want: the folder names under `dm/games/` are the game profiles (the first
    comment line of each `game.tsv` names the game). Tested on Linux:
@@ -205,8 +216,8 @@ on the aarch64 handheld) with several GB free and an internet connection.
    **Prepare** to make its pack there (below). When it is ready, **Add to Steam** puts it in Steam's library for Game Mode
    (see "For Steam (Game Mode)" below).
 
-What the handheld needs: glibc 2.39 or newer, a Vulkan driver with `VK_EXT_map_memory_placed` (Mesa Turnip), FUSE
-(`fusermount`, to open any AppImage), and for the game window Python 3 with PyQt6 (else `zenity` for a simpler picker).
+The handheld needs the [host libraries](#build) and FUSE (`fusermount`). The AppImage includes SDL3.
+Install Python 3 with PyQt6 for the game window or use the simpler `zenity` picker. Both can prepare a game.
 **Prepare** also needs `curl` and `spirv-val` (Ubuntu / Debian: `spirv-tools`) and downloads, once, about 130 MB of
 source plus the .NET 10 runtime into `~/.local/share/asterwake/packer`.
 
@@ -228,8 +239,8 @@ library.
 ### What the script does
 
 `linux/appimage/build-appimage.sh [title ID ...]` builds `linux/build/appimage/Asterwake-<version>-aarch64.AppImage`
-on an x86_64 PC: one host per title ID in `usr/bin`, a fallback SDL3 (`build-sdl3.sh`: X11 only, used where the system
-has no `libSDL3.so.0`), and the launcher `AppRun`. It downloads `appimagetool` 1.9.1 and the aarch64 runtime (type2-runtime
+on an x86_64 PC. It includes one host per title ID in `usr/bin`, SDL3 from `build-sdl3.sh` for systems without
+`libSDL3.so.0`, and the launcher `AppRun`. It downloads `appimagetool` 1.9.1 and the aarch64 runtime (type2-runtime
 20251108) from the AppImage project's GitHub releases on first use, pinned at the top of the script with the sha256 their
 release pages list (bump: the version and that hash); the cached files are checked on every run and a mismatch stops the
 build. fontTools (for `nintendo_ext.ttf`) is an exact version, a wheel, not hash-checked. It needs `rsvg-convert`.

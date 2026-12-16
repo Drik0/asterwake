@@ -1,9 +1,9 @@
-# NUP support (branch android-nup)
+# NUP support
 
 Play and prepare a game straight from one `.nup` file (github.com/a55uka/nup, SPEC.md at commit 92089de3, format 1.0-draft),
-with no unpacking. The `.nup` is only ever read by the app and the pack tools: it is the user's dump. The one tool that writes to it is
-[`scripts/nup_meta.py`](#setting-an-icon), and only when the user runs it. The rewritten code goes into the
-pack as it does for a folder.
+without unpacking it. Play and Prepare read the dump and keep rewritten code in the pack.
+[Converting to NX](../docs/guides/pc-mac-packing.md#play-from-an-nxformat-archive-on-android) can replace an
+app-owned NUP after verification. [`scripts/nup_meta.py`](#setting-an-icon) edits metadata in place when requested.
 
 ## The format in one paragraph
 
@@ -40,9 +40,11 @@ the rest after it is unambiguous. Tools take these wherever they take the matchi
 playback check on Android with a real paired file. NX conversion is unavailable for paired files.
 
 When both editions are supported, the launcher shows one card. **Game files** lists the editions and their title IDs.
-The first **Play** asks which edition to start. Change the choice later with **Switch 2 Edition** on the game page.
-Both editions use the original game's save. Each needs its own pack. For an edition with a bundled profile, make the
-pack from the same file on a computer with `scripts/pack_android.py <file>.nup --program 1`.
+Unless you already chose an edition, the first **Play** asks which to start. Change the choice later with
+**Switch 2 Edition** on the game page. Both editions use the original game's save. Each needs its own pack.
+For an edition with a bundled profile, run `scripts/pack_android.py <file>.nup --program 1` on a computer using
+the same NUP. Put `<edition title ID>-work/android-pack` beside the NUP with All files access, or install the pack
+in the app's `files/packs/<edition title ID>`. Without a bundled profile, the phone can prepare the edition for the generic host.
 
 This reader extension recognizes exactly two base records when one is a Switch application (`0100…000`) and the
 other is its matching Switch 2 program 1 (`0400…001`). The launcher and packer check both IDs against
@@ -56,10 +58,10 @@ RomFS paths distinct. A single base keeps its usual meaning, even when that base
 - `DM_ROMFS` may be `<file>.nup` or `<file>.nup:<selector>`. The mount reads the TOC, checks it, and maps the chosen
   package's `romfs_dir` subtree onto the same in-memory index a RomFS image (DMROMFS1) uses, so lookups, listings and
   sizes are shared code.
-- Reads: a raw file is read with pread at its extent. A zstd file is decompressed whole into memory when the game opens
-  it, held until it is closed, then kept in a least-recently-used cache of `DM_NUP_CACHE_MB` (default 128). No cache on
-  disk: in Donkey Kong Bananza the compressed files are 5.6 GiB that zstd shrinks by only 13 %, so a disk cache would give
-  back what compression saved; the largest is 53 MiB and only 8 are over 16 MiB (one decompresses in tens of ms).
+- Raw files use `pread` at the file extent. The host decompresses a zstd file on first open. Files that expand to
+  at least `DM_NUP_DISK_MB` (default 64 MiB, 0 disables it) can stream into an unlinked temporary file mapped
+  read-only for the image's lifetime. In-memory buffers stay while open and then share a least-recently-used
+  cache (`DM_NUP_CACHE_MB`, default 128 MiB).
 - zstd: `DM_NUP_ZSTD` (android/host/CMakeLists.txt, the unit tests) links dm/third_party/zstd. The Mac and iOS hosts are
   built without it: raw files read, a compressed file fails to open with a red line.
 - Tests: `make -C dm/host/tests GAME=<id> run` (t_fs "NUP container": a .nup written in C from the spec). Against a real
@@ -106,9 +108,10 @@ works (`/proc/self/fd/<n>` reopened by path is not reliable on every provider). 
 - The rewriter reads plain files: `pack_android.py` copies a NUP module into the pack's `.nup-src/<module>/` for
   `patch_nso.py` and deletes it after (`rewriter_src`). `nso.py` and the other `REWRITER` files are unchanged, so the rewrite
   key is the same for a folder and a `.nup` of it, and packs made before this branch keep their modules.
-- `pack.tsv` written for a `.nup` game: `romfs` = `<name>.nup:update/<version>/romfs` (or `:base/romfs`), and each `aoc`
-  line's path = `<name>.nup:addon/<tid>/romfs`, relative to the folder that holds the `.nup`. The pack goes to
-  `<title ID>-work/android-pack` next to the `.nup`, as next to a game folder.
+- In `pack.tsv`, `romfs` names `<name>.nup:update/<version>/romfs`, `:base/romfs` or `:program/1/romfs`.
+  A program 1 pack also records the original and edition paths in `romfs_program` rows 0 and 1. Each `aoc` row
+  names `<name>.nup:addon/<tid>/romfs`. Paths are relative to the NUP's folder. The pack goes to
+  `<title ID>-work/android-pack` beside the file.
 - A `.nup` has no `.listing` files (SPEC §6.3), so its file count differs from a folder dump's (DKB update: 77,342 against
   80,273); the shader split's output is the same.
 - `dm/tools/nup_pack.py`: a small clean-room writer, for test fixtures (a folder dump → `.nup`), not for users.
@@ -119,21 +122,19 @@ works (`/proc/self/fd/<n>` reopened by path is not reliable on every provider). 
 ## App (android/app)
 
 - The extension is lower case: tools and host split at `.nup:`; the app refuses `.NUP` with "rename it to .nup".
-- Add game asks "a folder" or "a .nup file" (system file picker, turned into its /storage path with All files access; a
-  document with no such path, from Recent or Downloads, and every pick without All files access, is used where it is:
-  [A .nup used where it is](#a-nup-used-where-it-is)). A picked folder holding `.nup` files (or dump subfolders) adds
-  all of them (`PackFind.gamesIn`; a title without a profile in this APK is named in the summary). adb: `--es game <file.nup>`, or
-  `--es add_game <file.nup or folder>` for Add game's own path. A `.nup`'s pack is looked for beside it and in `<title ID>-work/<any name>`
-  of its folder and up to three folders above it (`PackFind`).
-- `Nup.java` reads the superblock and TOC (SHA-256 checked, cached by path, size and mtime), `Zstd.java` is a pure-Java zstd
-  frame decoder (RFC 8878, no dictionaries) for main.npdm, NSO build IDs and the rewrite key check: the launcher process
-  loads no native code.
-- GameActivity: `DM_ROMFS` = the game's own `.nup` + pack.tsv's selector + `/romfs` (only the selector is taken, so a
-  renamed `.nup` still plays; a pack made from a folder falls back to `update/<pack version>` or `base`). `DM_AOC_DIR/<index>.nup`
-  links to the game's own `.nup` when it holds that add-on, else to the `.nup` the aoc row names, else the game's own.
-- Prepare on the phone (PackService) passes `<N>` (the `.nup`) to pack_android.py and `<N>:update/<v>/romfs`,
-  `<N>:update/<v>/exefs/main` (`<N>:base/…` for version 0) to shader_split.py. It takes any of three layouts (`DumpLayout`): the base alone with its ExeFS and RomFS (a game whose build is its base), an update alone that carries the whole game, or both; a version's ExeFS and RomFS are its own, else the base's, and the version is the one whose modules are a profile build, found by build ID wherever it is. A `.nup` of another build is refused with what it holds and the build this app supports. DumpCheck checks the TOC hash,
-  the version's main / main.npdm / RomFS, each module's build ID and the profile's `romfs_check` rows (`RomfsCheck`: the RomFS is that version's data).
+- **Add game** opens the system file picker. Pick a `.nup` or a file inside a dump folder. With All files access
+  the app resolves a storage path when possible. Otherwise it uses the [picked file](#a-nup-used-where-it-is)
+  or offers to copy the dump folder. For adb, use `--es game <file.nup>` or `--es add_game <file.nup or folder>`.
+  `PackFind` looks for packs beside the game and in `<title ID>-work/<any name>` up to three levels above it.
+- `Nup.java` checks the superblock and TOC hash. `Zstd.java` decodes zstd frames without dictionaries for
+  `main.npdm`, NSO build IDs and the rewrite key check.
+- `GameActivity` resolves `DM_ROMFS` from the pack selector and the current NUP path, so a renamed file still
+  works. For program 1, `Pack.romfsProgramPaths` resolves both indexed mounts against the paired NUP.
+  `DM_AOC_DIR/<index>.nup` links each add-on to the archive holding it.
+- `DumpLayout` accepts a base, a complete update or both. A version can use the base's ExeFS or RomFS when
+  the update lacks it. `DumpCheck` checks the selected version's code, module build IDs and RomFS markers.
+  For program 1, `PackService` passes `--program 1` to the packer and splits shaders using the edition's
+  `exefs/main` and the original game's latest RomFS.
 - Readiness: a "Game files" row per game (a `.nup` must open and pass its TOC hash).
 - Tests: `NupJvmTest` (javac + java, no Gradle runner yet; see its header): 293 checks on a synthetic `.nup`, 30 on the
   real DKB one.
@@ -143,8 +144,9 @@ works (`/proc/self/fd/<n>` reopened by path is not reliable on every provider). 
 NSP Box (github.com/smarkyie/NSP-Box) writes a game or a DLC as an NSP of unsigned, unencrypted NCAs (a PFS0; no keys). The app reads one where it is, as it reads a
 `.nup`, with no copy and no unpacking: its files are byte ranges of the NSP (the NCAs' sections are stored plain), so each reader makes the TOC of a NUP file from
 the NSP and goes on as for a `.nup`. Names are the same with `.nsp` (`game.nsp:update/131072/romfs`). The in-place reader
-accepts complete plaintext game snapshots and DLC. Asterwake can [convert an encrypted NSP](../ASTERWAKE.md#import-an-encrypted-switch-nsp)
-to a NUP in app storage before the launcher or runtime uses it.
+accepts complete plaintext game snapshots and DLC. [Encrypted imports](../ASTERWAKE.md#import-an-encrypted-switch-nsp)
+write a separate NUP in app storage. Supported NSP, XCI, NSZ and XCZ updates can reuse an accessible original
+or prompt for the base file.
 
 - Package of a game NSP: `update/<version>` (a base-less update, flag 1: the NSP is a whole snapshot of that version, the update already laid over the base) or
   `base` for version 0; of a DLC NSP: `addon/<title ID>`. Version and title ID come from the content meta record (CNMT), the program ID from `main.npdm`.

@@ -4,20 +4,21 @@ Where the app keeps your game, saves and packs, how to back saves up and move th
 
 ## Storage access
 
-The app reads your game in one of three ways.
+Tap **Add game** and pick the game file or a file inside your dump folder. If prompted, allow **All files access** or choose **Copy its dump folder**.
 
 | | All files access | A .nup used where it is | A dump folder copied into the app |
 |---|---|---|---|
 | Needs All files access | yes | no | no |
 | Read from | where it is, e.g. `Switch2/DonkeyKongBananza` | where it is, through the system picker's permission | the app's own storage (`Android/data/<app>/files/games/`) |
-| Extra space | none | none | the dump's size again (the original can be deleted afterwards) |
+| Extra space | none | none | the dump's size again |
 | On uninstall | your dump stays | your `.nup` stays | the copy is deleted with the app's data, unless you keep the data |
 
 - Turn on **All files access** with the **Allow** button on Home, or in Android's settings. Settings > **Readiness check** shows whether it is on. A dump folder read where it is needs it, because the game opens thousands of files by path.
 - A `.nup` in a place that only streams files (a cloud folder) cannot be used where it is; the app offers **Copy into the app**.
 - **Export pack...** and **Import pack...** still need All files access.
-- **A game file that is gone** (deleted, moved, renamed): the card says **Game file gone** with **Pick it again**. Picking the same game keeps its pack, settings and saves; another game is refused.
-- **Remove from list** on a copied game asks **Remove only** or **Delete the copy** (cannot be undone). Your original dump, the pack and your saves stay either way.
+- If a file is moved, deleted or renamed, tap **Pick it again** on the **Game file gone** card. Choosing the same game keeps its settings, saves and compatible pack.
+- **Remove from list** on a copied game asks **Remove only** or **Delete the copy**. The app removes any NX copy it made. Your external original, pack and saves stay either way.
+- After you [keep only NX](Settings-Game#game-data-source), **Pick it again** and **Remove from list** are unavailable. Storage cleanup protects the pack. **Remove game…** still deletes the app's NX archive and recovery index, which may be your only copy of the game.
 
 ## Where saves are
 
@@ -41,7 +42,9 @@ A game's save is in `Android/data/<app>/files/saves/<title ID>` (and its device 
 
 ## What uninstalling deletes
 
-The app's data, `Android/data/<app>/files`, holds `saves/`, `packs/` and `games/` (copied games). On uninstall Android asks whether to keep it; if you don't, all of it is deleted. Kept either way: your dumps and `.nup` files, and save backups made with All files access in `save-backups/<title ID>/`. **Back up your saves before uninstalling.** Going back to an older version: [Going back to an older version](Going-Back-to-an-Older-Version).
+The app's data under `Android/data/<app>/files` includes `saves/`, `packs/`, `games/` (copied and imported games) and `converted-nx/` (NX archives and recovery indexes). Uninstalling without keeping app data deletes all of these. External dumps and backups kept outside the app stay.
+
+**Back up your saves and keep a separate copy of your games before uninstalling.** See [Going back to an older version](Going-Back-to-an-Older-Version).
 
 ## Packs
 

@@ -5,15 +5,15 @@ Back to the [guides](README.md).
 
 ## The Legend of Zelda: Ocarina of Time (`0400486024DEC000`)
 
-- **Driver:** the phone's own Qualcomm driver (System) or Turnip ([GPU drivers](gpu-drivers.md)). On Qualcomm's driver the game page recommends
-  the system driver, the Performance preset and Full vegetation off: tap **Recommended** at the top of its ⋯ page.
+- On supported Adreno devices, Ocarina of Time defaults to the bundled [Universal v3 driver](gpu-drivers.md).
+  The game recommends the **Performance** preset and **Full vegetation** on.
+- On Adreno 740 with Turnip, the game also recommends **SGSR 1** and **Predict unseen pipelines**.
+  With Universal v3, see the [visibility settings](gpu-drivers.md#visibility-settings) for the recommended query options.
 - **Version:** only version 2.0 is tested. Other versions get a warning, and you can still try them.
-- **State:** plays. The foliage is drawn on every driver.
+- The game plays with full vegetation. Intermittent white flashes and road texture corruption remain under investigation.
 - **Known problems:** Kokiri Forest runs at about 26-30 fps on Qualcomm's driver (indoors about 50); Castle Town on Turnip is slow on its first visits.
-- **Slow first starts:** the GPU driver builds its pipelines the first time it sees each shader. The first start can sit on the loading
-  screen for minutes, and the first minutes of play (especially right after the main menu) can run at 1-20 fps with black frames while
-  it catches up. Let it run, or restart the game: each start is faster, and once the cache is full it runs at 30-60 fps. A hot phone
-  makes this slower. Changing the GPU driver starts the cache again for that driver.
+- The first start after a game or driver change can take longer. Let **Compiling pipelines** finish to reduce
+  stutter during play. If you choose **Skip**, the game may stutter while the driver finishes compiling.
 - Details for contributors: [its game note](../../dm/games/0400486024DEC000/README.md).
 
 ## Mario Tennis Fever (`0400D4201C6EA000`)

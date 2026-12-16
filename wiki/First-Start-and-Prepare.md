@@ -8,7 +8,7 @@ Since 0.3.40 a Switch 2 game's Prepare can skip the shaders: the game starts at 
 
 1. **Copy your dump** to the phone, for example to `Switch2/DonkeyKongBananza`.
 2. [Install the app](Installation) and allow **All files access** (or skip it, see [Saves and storage](Saves-and-Storage#storage-access)).
-3. Tap **Add game**, choose **A folder (with base/, and updates/ if any)** or **A .nup file**, and pick your dump. Without All files access the choices are **A .nup file (used where it is)** and **A dump folder (copied into the app: ...)**. An NSP, XCI, NSZ or XCZ file works too, and so does an update file: the app then asks for the base game ([Add a game update](Games#add-a-game-update)).
+3. Tap **Add game** and pick your `.nup` or a file inside the dump folder. If asked, allow **All files access** or choose **Copy its dump folder**. You can also pick an NSP, XCI, NSZ or XCZ file. For encrypted imports, supply your own `prod.keys` and, if asked, `title.keys`. For an [update](Games#add-a-game-update), the app reuses an accessible original or asks for the base game.
 4. The app checks the dump and asks **Prepare ...?** Tap **Prepare**.
 5. When the card says it is ready, tap **Play** ([Playing](Playing)).
 
@@ -30,19 +30,19 @@ A Mac prepares Donkey Kong Bananza (`040074A01BF12000`) in about 10-15 minutes. 
 2. The first time, it asks for a folder for its tools and installs them there (Python, the shader tools and the .NET runtime, about 400 MB).
 3. In the window, pick the game (**.nup file...** or **Dump folder...**) and click **Prepare**. **Stop** ends it; the next run goes on from where it stopped.
 4. The pack ends up in `<title ID>-work/android-pack` next to the game folder (about 250-400 MB). **Show pack** opens it.
-5. Copy the game folder to the phone, and either:
-   - copy only `android-pack` beside it as `Switch2/<title ID>-work/android-pack`, then tap **Add game** and pick the game folder: the app finds the pack; or
-   - copy `android-pack` anywhere, tap **Add game**, and when the app asks **Prepare ...?** choose **Import pack...** > **A pack folder (with pack.tsv and shaders/)**.
+5. Copy the game folder or `.nup` to the phone. With **All files access** on, put `<title ID>-work/android-pack` beside it, then add the game as above. You can also choose **Import pack…** > **A pack folder (with pack.tsv and shaders/)** at the Prepare prompt.
+
+The window prepares the original game. For a [Switch 2 Edition](Settings-Game#switch-2-edition) with a bundled profile, make a second pack from the same dump. In the packer's environment, run `python3 scripts/pack_android.py Game.nup --program 1`, replacing `Game.nup` with your NUP or dump folder path. Copy `<edition title ID>-work/android-pack` beside the game too. For an edition without a bundled profile, choose it on the phone to start Prepare.
 
 If it fails, the window's log and tool check say what is missing; `scripts/bananative.command check` (or `scripts\bananative.bat check`) checks the tools again.
 
 ## Moving a pack between phones
 
-The game's ... button > **Export pack...** writes one `.zip` you can keep or move; **Import pack...** takes it (or a pack folder) back. Both need All files access. See [Updates](Updates#after-an-app-update) for what happens to the shaders when the app updates.
+On the game's **Storage** tab, **Export pack…** writes a zip you can move to another phone. **Import pack…** takes a zip or a pack folder. Both need All files access. See [Updates](Updates#after-an-app-update) for what happens to the shaders after an app update.
 
 ## Version warnings
 
-If your dump is another version than the one the game was tested with, the card says it is untested; it may still work and the app asks before it starts. If a game is "Not in this app version", your app does not include it (Settings > **About** lists the games).
+The app warns you before starting an untested game version. It can also generate a profile for an unlisted Switch or Switch 2 game during Prepare. Compatibility for these games is unverified.
 
 <!-- TODO screenshot: the Prepare progress card -->
 

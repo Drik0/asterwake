@@ -9,7 +9,8 @@ the GPU and its driver, and each game's own needs. An item that needs fixing has
 (for example **Allow file access**). **Run again** checks again; **Share** and **Copy report** give you the report for
 an issue.
 
-When a game would not start, the app says so before it starts, with the reason.
+This screen checks the default GPU driver. A game can use a different driver, which Asterwake checks at launch.
+To see which driver a game will use, open its ⋯ menu and look under **Performance** › **GPU driver**.
 
 ## Share log
 
@@ -30,7 +31,8 @@ If `gpu.log` was never created, attach `pack.log` from the same folder.
   dump the supported version instead.
 - **Preparing stopped:** its card says why and offers **Retry**. Close other apps if the phone ran out of memory, and
   free space if the storage is full.
-- **The picture is wrong or the game crashes:** try the other GPU driver ([GPU drivers](gpu-drivers.md)).
+- **If the picture looks wrong or the game crashes**, save the log before restarting. Try another
+  [GPU driver](gpu-drivers.md#pick-a-driver) for that game and report whether it helped.
 - **The RAM figure looks high.** In the performance overlay, **App** shows the game process's resident memory and
   **sRam** shows how much RAM is in use across the device. If you report a sudden increase, include both readings
   before and after the change and attach the game log.
@@ -42,7 +44,7 @@ Open an [issue](https://github.com/Link-248/asterwake/issues/new/choose) with th
 
 - what happened, and what you did just before;
 - the phone, its chip and RAM, and the Android version;
-- the GPU driver (Settings › **GPU driver**) and its version if it is a custom one;
+- the game's GPU driver (⋯ › **Performance** › **GPU driver**), including the version for a custom driver.
 - the game's title ID and version, and the Asterwake release;
 - the Readiness check result (**Copy report**);
 - the log (**Share log**).

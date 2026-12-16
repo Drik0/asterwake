@@ -1,6 +1,6 @@
 # Live shader building
 
-New in 0.3.40. A game draws with shaders. Until now Prepare had to find and translate all of them before the first start. Now, for Switch 2 games, the app can build the shaders a game needs while you play.
+A game with a bundled Switch or Switch 2 profile can build shaders as you play. Starting without a shader library requires **Shaders while playing** and a writable shader cache. Generated profiles need a shader library before play.
 
 ## What you will see
 
@@ -21,7 +21,7 @@ When the game asks for a shader the pack does not have, the app notes it (a `[sh
 
 ## Shaders while playing (setting)
 
-A per-game switch, **Shaders while playing**, on the game's page under **Advanced**. On by default for Switch 2 games. It is read when the game starts, so a change applies at the next start. Off means the old behaviour: Play waits for a complete shader library, and the card says **Shaders needed** with the reason and the ways forward (**Turn on and play**, **Prepare shaders** from a dump, **Import a library**).
+A per-game switch, **Shaders while playing**, on the game's page under **Advanced**. On by default for supported games. It is read when the game starts, so a change applies at the next start. Off means the old behaviour: Play waits for a complete shader library, and the card says **Shaders needed** with the reason and the ways forward (**Turn on and play**, **Prepare shaders** from a dump, **Import a library**).
 
 Also on the game's page: **Build all** (build the whole set now), **Import a library** (pick a `dmsh_vk.lib` made on a computer; it is checked before it is used), and a row **Shaders: built while playing (N built)**. **Export pack** leaves the layer out; it is built again where the pack goes.
 

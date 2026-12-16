@@ -15,7 +15,7 @@ How to start a game, stop it, start it from a launcher or frontend, and where it
 - **Move** lifts the game: move it with the arrows (a grid also moves up and down) or drag it, **A** or a tap puts it down, **B** cancels. The order is kept.
 - **Set cover image** picks a picture from your phone and lets you pan and zoom it under a frame (touch, or D-pad to move and the triggers to zoom, **A** confirms). The game's own picture comes back with **Reset cover**. The picture is kept inside the app only.
 - **Rename game** gives the game your own name on Home and on its page (up to 60 characters). **Reset name** (in the same menu once you renamed it) brings back the game's own name. The name stays when you add the same game again.
-- **Remove game…** takes the game off your list and deletes what the app made for it inside its own storage (the pack and shaders, Prepare's work files, logs, a copy made with Copy into the app, your cover). It first lists every folder with its size and asks. It never deletes your dump folder or a `.nup`, and never a save.
+- **Remove game…** shows what it will delete and asks before removing the card and the game's data in app storage. That can include the pack, shaders, work files, logs, cover, copied or imported game and any NX conversion and recovery index. **An NX archive may be your only copy.** Keep a backup outside the app. Your saves and external game files stay.
 - **Home layout**: Settings > Appearance > **Home layout** picks a row of tiles (the default), a **grid with the game's name under each tile**, or a **list**.
 - **Card style**: Settings > Appearance > **Card style** picks the shape of the game cards in every layout: **Square** (the default), **Portrait** (3:4, a box's shape) or **Wide** (16:9). The picture fills the card and is cropped to its shape, never stretched.
 - With no game added, Home shows "Add a game to start" and the round **+** button stays at the bottom right.
@@ -29,7 +29,7 @@ On-screen controls with a layout editor, gamepad support, and phone motion are a
 
 ## Starting from a frontend or home screen
 
-Asterwake starts a game for emulator frontends such as ES-DE, Daijisho, Beacon and Pegasus, which list your `.nup` files and send the one you pick to the app. All files access must be on.
+Frontends can send Asterwake a game file or title ID. Opening a new file by path needs **All files access**. Without it, a frontend can launch a file you already picked, an app copy by title ID or a game kept only as NX by its original path.
 
 - A game that is ready to play starts at once, with no launcher screen. When you stop it, the frontend comes back.
 - If something needs you (no pack, Prepare, shaders to update, file access), Home opens with the game; fix it, then start again from the frontend.

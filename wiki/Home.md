@@ -10,7 +10,7 @@ Asterwake runs Switch 2 games from your own dumps on Android phones. It emulates
 
 New? Follow the [Quick start](Quick-Start). New words are explained in the [Glossary](Glossary). The longer path:
 
-1. Check the [requirements](Installation#what-you-need) (Android 13+, Snapdragon/Adreno GPU, 12 GB RAM or more).
+1. Check the [requirements](Installation#what-you-need) for Android 13 or newer, 64-bit ARM, Vulkan 1.3 and game-specific memory needs.
 2. [Install the app](Installation).
 3. [Add and Prepare your game](First-Start-and-Prepare), once per game.
 4. [Play](Playing).
@@ -29,5 +29,5 @@ New? Follow the [Quick start](Quick-Start). New words are explained in the [Glos
 ## Good to know
 
 - The only official place is [github.com/Link-248/asterwake](https://github.com/Link-248/asterwake). Download the APK only from its [releases](https://github.com/Link-248/asterwake/releases). Nobody connected to the project will ask you for money, keys or game files.
-- The project takes only a dump folder (or a `.nup` file of one) that you made from your own console. It contains no Nintendo code, firmware or keys. Please don't ask for games, keys or dumps.
+- Use games dumped from your own console. [Installation](Installation) lists the file formats. Asterwake includes no games, firmware or keys.
 - Questions and reports go to [issues](https://github.com/Link-248/asterwake/issues).

@@ -4,9 +4,9 @@ Short answers, with links to the page that has the detail.
 
 **What is Asterwake?** An Android app that runs Switch 2 games from your own dumps. Like Wine, it emulates no hardware: the game's code runs on the phone's CPU and the system services and graphics are supplied by the app. It is a fork of Banana Native, an Android port of nxnative by seedds.
 
-**Does it include games, keys or firmware?** No. It contains no Nintendo code, firmware or keys. It reads a dump folder or a game file (NUP, NSP, XCI, NSZ or XCZ) made from your own console. A dump folder or `.nup` file needs no keys; an encrypted file opens only with your own console's `prod.keys` or `title.keys`, imported once. This project does not explain how to get games; please don't ask.
+**Does it include games, keys or firmware?** No. It contains no Nintendo code, firmware or keys. It reads a dump folder or a game file (NUP, NSP, XCI, NSZ or XCZ) made from your own console. A dump folder or `.nup` file needs no keys; an encrypted file opens only with your own console's `prod.keys`, plus `title.keys` if prompted. This project does not explain how to get games; please don't ask.
 
-**Which phones work?** Android 13+, 64-bit, Snapdragon (Adreno) GPU, 12 GB RAM or more (16 GB for Mario Kart World). Tested on an AYN Thor (Adreno 740) with 16 GB by the author; other reports are in [Tested devices](Tested-Devices). See [Installation](Installation).
+**Which phones work?** Android 13 or newer, 64-bit ARM and Vulkan 1.3. We recommend 12 GB of RAM for most games and 16 GB for Mario Kart World. Ocarina of Time on 8 GB is experimental. See [Installation](Installation) and [Tested devices](Tested-Devices).
 
 **Which games work?** See [Games](Games). Donkey Kong Bananza (`040074A01BF12000`), Fire Emblem Fortune's Weave (`04007EF01F8AE000`), Mario Kart World (`0400C3F00006E000`) and Pokémon Pokopia (`0400A3A01EE4C000`) are supported; several others are experimental.
 
@@ -14,7 +14,7 @@ Short answers, with links to the page that has the detail.
 
 **Do I need a computer?** No, except it is recommended for Mario Kart World.
 
-**Which GPU driver should I use?** Try the system driver first, and Turnip if a picture is wrong; some games name one ([GPU drivers](GPU-Drivers)).
+**Which GPU driver should I use?** Start with Universal v3 on supported Adreno 6xx, 7xx or 8xx devices. Kirby Air Riders recommends R3 for lighting. Other GPUs start on System. See [GPU drivers](GPU-Drivers).
 
 **The game is slow or the phone is hot.** See [Getting higher FPS](Getting-Higher-FPS) and [Heat and battery](Heat-and-Battery). A phone cooler helps.
 

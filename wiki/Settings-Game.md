@@ -8,42 +8,40 @@ Rows appear only when the game's profile has them. If this app has no profile fo
 
 ## Game data source
 
-For a prepared NUP, the **Performance** tab shows a suggestion. Tap it to open **Storage · NX**. The check runs in the background and looks at the file index for the game version Play uses. It never changes your selection. If the data is already uncompressed, keep the original. A large compressed file makes NX worth testing for partial reads. The suggestion cannot predict frame rate or memory use.
+**Performance** shows an NX suggestion for a readable `.nup` with a matching pack for the original game. Paired NUPs and packs with separate data mounts for multiple programs are excluded. The check reads the active version's file index and leaves your selection alone. Large compressed files may load faster in small pieces. If the data is uncompressed, keep the original. The suggestion cannot predict frame rate or memory use.
 
-New games use the original files by default. To try NX playback for a prepared single-program game, open **Storage** and look for **Game data source**. Choose a matching NX archive for the same game version, or select **Convert to NX on this device** for an eligible NUP. Keep Asterwake open during conversion and leave space for the new archive and temporary files.
+Open **Storage · NX** > **Game data source** to choose a matching NX archive or **Convert to NX on this device**. Keep Asterwake open. Allow at least the NUP's size (minimum 128 MiB) plus 1 GiB of free space. The converted file may need more.
 
 The progress bar shows the share of expected file data processed. It can pause while the converter finishes writing. Asterwake then checks the archive. You can cancel before the switch and keep playing from the original.
 
 **Converting a game copied into the app replaces the original file.** After verification, Asterwake deletes the NUP to save space and keeps NX with a small index. The prepared pack and saves stay. NX may stutter. **Convert back to NUP** rebuilds the game and removes NX after checking the result. The NUP can use different compression or layout. Keep a separate backup if you need the exact original file.
 
-Convert back before preparing the game again. Replacement needs a complete pack and one self-contained NUP without add-ons. If the app already holds both formats, select **NX → Keep only NX** to verify the existing conversion and free space.
+For a NUP opened in place, conversion makes an NX copy and switches to it. Keep the original available until **Keep only NX** finishes verification. Then you can move the NUP off the device yourself. To go back, put it back in place and select **Remove NX selection**. The app verifies the NUP before removing its NX copy.
 
-Asterwake leaves files opened in place or selected with the file picker alone. For a NUP opened in place, convert it and choose **Keep only NX**. Once verification finishes, you can move the NUP off the device yourself. To go back, return the original to its previous location and choose **Remove NX selection**. The app verifies the NUP before removing its NX copy.
+Replacement and **Keep only NX** require one NUP containing the base game and a complete pack that passes the game's shader checks. Add-ons, separate updates, other companion archives or an active second-screen companion prevent the switch to NX alone. Restore the original before preparing again.
 
-When both sources are available, **Original format** and **NX** choose the next launch source. **Manage NX archive…** lets you remove a selection without deleting a file you picked.
+When both formats are available, **Original format** and **NX** select the next launch source. **Keep only NX** is available only for an app conversion selected for playback. A manually chosen `.nx` still needs the original game. **Manage NX archive…** lets you remove the selection without deleting a file you picked.
 
 ## Switch 2 Edition
 
-- **What it does:** shown for a game that has a Switch 2 Edition in the dump (Super Mario Bros. Wonder, `040015100B514001`). **Off:** Play starts the Switch game. **On:** Play starts the Switch 2 Edition, which has its own pack.
-- **When to toggle:** when you want the edition. The save is shared between the two.
-- **What to expect:** the edition needs a dump folder that holds it; a `.nup` has only the original program (see [First start and Prepare](First-Start-and-Prepare)).
-- **Default:** off.
+- With both editions available, **Play** asks which to start unless you've already chosen. Turn **Switch 2 Edition** on to play the edition or off for the original game. They share a save and need [separate packs](First-Start-and-Prepare#preparing-on-a-pc-or-a-mac).
+- Use a dump folder containing both programs or a paired `.nup` with matching base records for the original and the edition. **Paired NUP support is experimental.** Only synthetic files have been tested on a computer. On-device NX conversion is unavailable for a paired NUP.
 
 ## Shaders while playing
-- **What it does:** a Switch 2 game builds missing shaders on the phone while you play, with a "Building shaders" label ([Live shader building](Live-Shader-Building)). It is on the game's page under **Advanced** and applies at the next start.
+- Games with a bundled Switch or Switch 2 profile and a writable shader cache can start before translation finishes. Generated profiles need a library first. See [Live shader building](Live-Shader-Building).
 - **When to toggle:** off if you want the game to wait for a complete shader library (a Prepare of all shaders, or an imported library) before it starts.
 - **Default:** on.
 
 ## Predict unseen pipelines
 - **What it does:** guesses the graphics pipelines of places you have not visited yet and builds them once, in the *Compiling pipelines* screen when the game starts, so a first visit stutters less. Uses up to 1 GB of storage and almost no memory.
 - **When to toggle:** on if first visits to new areas stutter; off to start faster (only recorded pipelines are built).
-- **Default:** off.
+- Usually off. Ocarina of Time recommends it on with Turnip on Adreno 740.
 
 ## Game options
 
 ### Full vegetation
 - **What it does:** Ocarina of Time (`0400486024DEC000`) only. **On:** all grass and foliage. **Off:** less grass and foliage, less GPU work.
-- **When to toggle:** turn it off if the game is too slow. The game's page recommends it off on a phone with Qualcomm's driver (see the Recommended card).
+- Turn it off if you prefer less foliage to reduce GPU work. Ocarina of Time recommends **Full vegetation** on.
 - **Default:** on, unless the recommendation says otherwise.
 
 ### Skip hidden layers (Experimental)

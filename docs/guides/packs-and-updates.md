@@ -36,5 +36,10 @@ A new version of the app may come with new shaders. What happens depends on what
   row at the top has an **Update shaders** button and **Not now** (or its button reads **Prepare shaders**, or **Storage › Prepare again**). The update is optional. A pack made on a
   computer can be made again there and imported instead.
 
-The app's in-app updates (Settings › **Check for updates**) download new versions from the project's
-releases only: [GitHub](https://github.com/Link-248/asterwake/releases).
+Let preparation finish before updating. Install the new APK over your existing app to preserve saves and packs.
+The first launch after a driver change can take longer while pipelines compile. A game kept only as NX may
+need **Convert back to NUP** before a new Prepare. Keep a separate copy of the game outside app storage.
+
+Settings › **Updates** › **Check for updates** uses the [official releases](https://github.com/Link-248/asterwake/releases).
+Stable receives major and critical updates, Hotfix also gets small fixes, and Preview adds test builds.
+Asterwake 1.3.0 is a major release on all three channels.

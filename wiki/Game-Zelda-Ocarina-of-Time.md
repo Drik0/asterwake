@@ -1,6 +1,6 @@
 # The Legend of Zelda: Ocarina of Time (`0400486024DEC000`)
 
-Experimental. It plays, and the foliage is drawn on every driver. The first start is slow because the GPU driver builds its pipelines as it meets each shader; later starts are faster. Kokiri Forest runs at about 26-30 fps on Qualcomm's driver, and indoors about 50. The profile recommends a short list of settings that the app applies automatically.
+Experimental. The game plays with full vegetation. Performance varies by location, hardware and driver. Intermittent white flashes and incorrect road textures remain under investigation.
 
 <!-- TODO screenshot: Ocarina of Time gameplay (the gallery file shows Pokopia) -->
 
@@ -11,16 +11,18 @@ Experimental. It plays, and the foliage is drawn on every driver. The first star
 | Status | Experimental |
 | Version | 2.0 (only version 2.0 is tested; other versions get a warning, and you can try them) |
 | Frame rate | The game's own limit is 60 fps. About 30 fps in Kokiri Forest on Qualcomm's driver and about 50 indoors; Castle Town on Turnip is slow on its first visits |
-| Driver | System (Qualcomm) recommended when its version is 0x80320000 or newer; Turnip also works |
+| Driver | Bundled Universal v3 on supported Adreno 6xx, 7xx and 8xx devices. A manual per-game selection takes priority. |
 | Game-specific settings | Resolution presets, Shadow range, Foliage distance, Model detail distance, Full vegetation, Max resolution, Texture pool x2, Unlocked frame rate, Keep cave walls, Aspect ratio, Cheats |
 
 ## Slow first starts
 
-The GPU driver builds its pipelines the first time it sees each shader. The first start can sit on the loading screen for minutes, and the first minutes of play (especially right after the main menu) can run at 1-20 fps with black frames while it catches up. Let it run, or restart the game: each start is faster, and once the cache is full it runs at 30-60 fps. A hot phone makes this slower. Changing the GPU driver starts the cache again for that driver. See [First start and Prepare](First-Start-and-Prepare).
+The GPU compiles recorded pipelines before play. The first launch and a launch after a driver change can take longer. Let **Compiling pipelines** finish to reduce stutter. New areas can still need more pipelines. See [First start and Prepare](First-Start-and-Prepare).
 
 ## Recommended settings
 
-Tap **Recommended** at the top of the game's page. On Qualcomm phones it selects the system driver (from driver version 0x80320000), the **Performance** resolution preset and **Full vegetation** off. Older Qualcomm drivers get no driver recommendation: two players with an AYN Thor (Adreno 740, driver 0x802a4035) crashed on the system driver and Turnip worked there.
+The game recommends the **Performance** preset and **Full vegetation** on. On Adreno 740 with Turnip it also recommends **SGSR 1** and **Predict unseen pipelines**.
+
+Once the app verifies an Adreno 740 with the current bundled Universal v3, it recommends **Skip query waits** on and **Skip occlusion counts** off. The game keeps real visibility results. These two recommendations apply only to this game on that configuration. Your manual choices take priority. See [GPU drivers](GPU-Drivers).
 
 ## 8 GB and 12 GB devices
 
@@ -35,16 +37,16 @@ On 16 GB devices the game's texture data stays in RAM (Advanced > **Textures in 
 | Setting | What it does | When to toggle | What to expect | Default |
 |---|---|---|---|---|
 | Resolution | One setting, three choices, in Game settings and the in-game Display tab. **Quality**: window 1920x1080, the game's own dynamic resolution. **Balanced**: 1920x1080 window, fixed 1280x720 scene. **Performance**: 1280x720 window, fixed about 960x540 scene. | Quality if your phone has GPU headroom; Performance otherwise. | The window changes at once; the 3D scene at the next start. In Kokiri Forest on an Adreno 840 and the system driver the GPU time was 42.7 ms at Quality and 39.0 ms at Performance, so the scene size is not the main cost. | Performance (until you choose) |
-| Keep GPU clock up | Keeps the phone's system from lowering the GPU's top clock in a menu (game page, Performance tab, Speed). | The game starts play at 20 fps after the main menu and stays there, while other starts run at 30 (seen on an AYN Odin 3, Qualcomm's driver, 1 start of 6). | Fixes that case; the phone runs warmer in menus. Not recommended automatically: no fact the driver reports tells such a phone apart. | Off |
+| Keep GPU clock up | Helps keep the GPU clock from dropping in menus. | Try it if the game stays at 20 fps after a menu when it usually runs at 30. | It helped on an AYN Odin 3 with Qualcomm's driver. The phone can run warmer in menus. | On for Adreno 740 with Turnip, otherwise off |
 | Shadow range | Shortens the moving shadows (Long 500, Medium 200, Short 100, Very short 50). Live slider. | When it is slow. | About 10 to 20 % fewer objects at Short and Very short. Distant shadows stop at a line at the short values. | Auto |
 | Foliage distance | Grass, bushes and small trees end at 75, 50 or 35 % of the game's distance. Live slider. | In vegetation-heavy places. | Not measured to lower the object count yet. | Auto |
 | Model detail distance | Models switch to simpler versions nearer (0.75, 0.5, 0.3). Live slider. | In towns and fields. | Does not lower the object count; any gain would be GPU time and is not confirmed. | Auto |
-| Full vegetation | Turning it off removes some grass and foliage at the next launch. | On Qualcomm phones for speed. | In one comparison, 41.0 ms against 42.7 ms of GPU time. Foliage density changes visibly. | On in the app, off in the recommendation |
+| Full vegetation | Turning it off removes some grass and foliage at the next launch. | On Qualcomm phones for speed. | In one comparison, 41.0 ms against 42.7 ms of GPU time. Foliage density changes visibly. | On |
 | Max resolution | Keeps the 3D scene at full size: sharper, more GPU work. Best with Quality. Switches on Texture pool x2. | If you have headroom. | More memory and GPU work. | Off |
 | Texture pool x2 | Twice the game's starting graphics memory. Max resolution needs it. | With Max resolution. | More memory. | Off |
-| Unlocked frame rate | Game logic follows real time, so speed holds when fps changes. Does not raise fps. | If the game runs slow when fps drops. | Not a speedup. | Off |
+| Unlocked frame rate | Keeps game speed tied to real time as frame rate changes. | Try it if the game slows down when fps drops. | It does not increase fps. | On for Adreno 740 with Turnip, otherwise off |
 | Keep cave walls (Qualcomm) | Fixes walls and rocks that vanish on Death Mountain Trail with Qualcomm's driver. | If you see holes. | Costs GPU time on some phones. | Off |
-| Frame rate cap (in-game panel) | 60 or 30. | 30 is steadier and cooler. | Measured in Link's house on Qualcomm's driver: 30.0 fps, frame time 33.3 ms, phone 51 to 62-64 degrees C over a run, where uncapped it ran 37-38 fps. | 60 |
+| Frame rate cap (in-game panel) | Uncapped, 45, 40, 30 or 20 fps. The game tops out at 60 fps. | Try 30 for steadier frame times and less heat. | In Link's house with Qualcomm's driver, the 30 fps cap gave 33.3 ms per frame. Uncapped ran at 37 to 38 fps. | Uncapped |
 | Aspect ratio | 21:9, 4:3, 10:9, 1:1 and Screen shape. | For a wide or square screen. | The 3D view fills the picture. The HUD, menus and movies stay in the middle 16:9; some pages (the journal's tapestry pictures) show extra edge content at 1:1. | 16:9 |
 | Cheats | Rupees 999, ammunition and items 99, Gold Skulltula tokens 100, infinite health and magic (experimental). | If you want them. | Not phone-checked yet in the notes. See [Cheats](Cheats). | Off |
 
@@ -55,6 +57,8 @@ Max resolution, Texture pool x2 and Unlocked frame rate patch the game's code, s
 The distance sliders are independent: each changes only its own value, and none adjusts another. They are new and measured on one phone only; the phone warmed up during the tests, so frame-rate figures moved between runs. Tell us what you see on yours.
 
 ## Known issues
+
+- **Intermittent white flashes and road texture corruption.** If either happens, record the location, selected driver and time. Save the log before restarting. See [Troubleshooting](Troubleshooting).
 
 - **Cave walls and rocks can vanish** on Death Mountain Trail on Qualcomm's driver. Turn on **Keep cave walls**.
 - **Castle Town** on Turnip is slow on its first visits (open in the notes).

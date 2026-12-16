@@ -7,7 +7,7 @@ Honest limits: the numbers below were measured on a few phones (mainly a Snapdra
 ## Before you start
 
 - **Look at the Recommended card.** If the game's Performance tab has **Recommended for this phone**, choose **Recommended** first. It is made from phone measurements and keyed on what your GPU driver reports ([Settings overview](Settings-Overview#recommended-for-this-phone)).
-- **The first minutes are slower.** The GPU driver builds its pipelines the first time it sees each shader. The first start can sit on the loading screen for minutes, and the first minutes of play can run at 1 to 20 fps with black frames while it catches up (reported for Ocarina of Time). Each start is faster; once the cache is full it runs faster. A hot phone makes this slower, and changing the GPU driver starts the cache again for that driver. Do not tune a game during this period.
+- **Allow time for pipelines to compile.** The first launch after a driver change may take longer. For a fair comparison, revisit the same scene with each driver after compilation finishes.
 - **Cool phone.** A warm phone clocks down. See [Heat and battery](Heat-and-Battery).
 
 ## The ladder
@@ -48,13 +48,13 @@ The phone's own Qualcomm driver (**System**) or a custom driver such as **Turnip
 | Donkey Kong Bananza (`040074A01BF12000`) | about 30 fps | about 30 fps |
 | Pokémon Pokopia (`0400A3A01EE4C000`) | about 60 fps | about 60 fps |
 | Mario Kart World (`0400C3F00006E000`) | not compared yet | not compared yet |
-| Ocarina of Time (`0400486024DEC000`, experimental) | recommended on Qualcomm drivers from version 0x80320000 on; 1.5 to 2 times faster than Turnip in Kokiri Forest on an Adreno 840 | slower there (18 fps, GPU 53 ms, on one build); can still be the better choice where System crashes |
+| Ocarina of Time (`0400486024DEC000`, experimental) | Faster in an earlier Kokiri Forest test on Adreno 840 | Universal v3 is the current default on supported Adreno devices. The earlier comparison used a different Turnip build. |
 | Mario Tennis Fever (`0400D4201C6EA000`) | the GPU stalls for about a quarter of a second at times; dark patches in the player intros | the way to go: about 60 fps through a whole tournament (about 16 minutes, one phone) |
 | Splatoon Raiders (`0400380020056000`, experimental) | a white scene was seen | try Turnip if you see it |
 
 Source for the first three rows and the table's last rows: [Game guides](Games), `docs/guides/gpu-drivers.md`, `docs/guides/experimental-games.md`. If a driver's default does not hold, pick the other and say which you used when you report a problem ([Troubleshooting](Troubleshooting)).
 
-A note for Ocarina of Time: on an older Qualcomm driver (an AYN Thor with an Adreno 740) the system driver crashed during a burst of pipeline compiles, so the recommendation applies only from driver version 0x80320000; older drivers get no driver recommendation and Turnip worked there.
+Ocarina of Time has its own driver recommendation. To compare drivers, change the driver for that game under **Performance** > **GPU driver**. See [GPU drivers](GPU-Drivers).
 
 ### 7. Frame generation
 Frame generation adds frames; it does not make the game itself faster. It needs the GPU to do extra work, so it helps most when the game already holds its own rate. **Motion estimation resolution** (25 to 100 %) is the speed dial; the default is 50 %. A phone's cost for it is **not measured yet** here. Mario Kart World's note records runs with it on.

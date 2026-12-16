@@ -4,13 +4,16 @@ If a new version plays worse for you than an older one, read this first. Going b
 
 ## Usually: wait for the fix
 
-- If you want fewer changes, use the **Stable** channel: Settings > **Updates** > **Update channel** ([Updates](Updates#update-channels-stable-and-hotfix)). Stable skips the small fixes between the weekly releases.
-- A release that breaks something is fixed by a new release, a **critical** update, which can also bring the earlier behaviour back. The app offers it like any update, so usually the easiest way back is to wait for it.
+- Settings > **Updates** > **Update channel** > [Stable](Updates#update-channels) offers major releases and critical fixes.
+- Check for a newer fix before uninstalling. A normal in-place update keeps your saves, packs and settings.
 - **Tell us.** Open an issue that names the last version that worked for you and what got worse (game, phone, GPU driver). That is how a bad change gets found and undone for everyone.
 
 ## What uninstalling deletes
 
 Android will not install an older version over a newer one, so going back means uninstalling first. Uninstalling deletes the app's storage, `Android/data/<app>/files`: your saves, your prepared games (packs), games copied into the app, and your settings ([What uninstalling deletes](Saves-and-Storage#what-uninstalling-deletes)). Your dumps and `.nup` files stay, and so do save backups in `save-backups/<title ID>/` next to your games.
+
+If you used **Keep only NX**, uninstalling can delete your only copy of a game. Check that you have a usable copy
+outside the app first. **Convert back to NUP** restores the game in app storage. A save backup contains no game files.
 
 ## Steps
 

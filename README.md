@@ -5,7 +5,7 @@
 <p align="center">Switch 2 games, and a growing set of Switch 1 games, from your own dumps on Android.<br>
 Built and tested on the AYN Thor.</p>
 
-<p align="center"><b><a href="https://github.com/Link-248/asterwake/releases/tag/v1.2.0">Download Asterwake 1.2.0</a></b> ·
+<p align="center"><b><a href="https://github.com/Link-248/asterwake/releases/tag/v1.3.0">Download Asterwake 1.3.0</a></b> ·
 <a href="#install">Install</a> · <a href="ASTERWAKE.md">Build</a> · <a href="https://github.com/Link-248/asterwake/releases">All releases</a></p>
 
 <p align="center"><a href="https://ko-fi.com/dare_dev"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Tip the developer on Ko-fi"></a><br>
@@ -21,48 +21,56 @@ Asterwake emulates no hardware. A game's own ARM64 code runs on the phone's CPU,
 services it calls, and its graphics are translated to Vulkan. Each game is prepared once into a **pack**: its code
 rewritten for Android and its shaders translated for the phone's GPU. After that it plays like an app.
 
-It is tuned for Snapdragon handhelds, and every change is measured on a 16 GB AYN Thor (Snapdragon 8 Gen 2,
+It is tuned for Snapdragon handhelds, with performance measured on a 16 GB AYN Thor (Snapdragon 8 Gen 2,
 Adreno 740) with The Legend of Zelda: Ocarina of Time and Kirby Air Riders.
 
 ## What it does
 
 **Playing**
 
-- **Pipelines before play.** A *Compiling pipelines* screen builds the game's known graphics pipelines before its clock
-  starts, so a first visit stutters less: 5,596 bundled for Ocarina of Time, plus the ones your phone records. **Start
-  now** skips the rest. **Predict unseen pipelines** (off by default) also builds guesses for places you have not been
-  yet.
-- **Shaders while playing.** Shaders a game asks for and lacks are translated while you play, so a game can start
-  before its shaders step is done.
+- **Pipelines before play.** The game clock waits while the GPU compiles known pipelines. Ocarina of Time comes
+  with 5,596 starter recipes. The app also remembers pipelines you discover. **Skip** lets you continue once active
+  builds finish. **Predict unseen pipelines** tries extra combinations and is recommended for Ocarina on Adreno 740
+  with Turnip.
+- **Shaders while playing.** Games with a bundled profile and a writable shader cache can start before translation
+  finishes when this option is enabled. Games with generated profiles need a shader library first.
 - **Background pipelines** (on by default). A pipeline a game needs and the cache lacks is built on background
   threads, so a first sight gives a brief pop-in instead of a freeze; a pass into a texture the game keeps still waits.
   Turn it off for a game to wait for every pipeline.
-- **Tuned for the Thor.** A Turnip driver tuned on the Thor (Mesa c5ef4bd) is bundled and every game's default until
-  you pick another. On an Adreno 740 each tested game shows its measured settings as **Recommended** options: one tap applies
-  them, and your own choices stay.
+- **GPU drivers.** [Universal v3](docs/guides/gpu-drivers.md) is the default on supported Adreno 6xx, 7xx and 8xx
+  devices. A driver you choose for one game takes priority. Ocarina of Time recommends Universal v3 and Kirby Air
+  Riders uses R3 for lighting when available. Games without a specific choice or recommendation follow Settings.
+- **Ocarina of Time.** Once the app verifies an Adreno 740 with Universal v3, it recommends **Skip query waits**
+  on and **Skip occlusion counts** off. This keeps real visibility results. Other games keep their query defaults.
 - **The second screen.** **Lower screen** shows live stats (game and presented frame rate, frame and GPU time, a
   60-second frame-time graph, temperatures, battery and driver), the game's cover, its companion, or nothing. Hold
-  the screen to open another app there (not over a companion); the page returns when you close it.
+  the stats or cover page to open another app there. Close that app to return.
 - **Frame rate.** Caps of 20 to 60 fps, and 90 or 120 on screens that have them, for games that pick their own rate.
   A cap is a ceiling, and a game whose rate the host limits but does not pace can also run **Uncapped**.
   **Frame clock** keeps Super Mario Bros. Wonder 1.2.1 and The Hundred Line 1.2.1 at the right speed at any rate.
 
 **Your games**
 
-- **Add game** takes a NUP, NSP, XCI, NSZ or XCZ file, or a dump folder. Pick an update file and the app asks for the
-  base game, then combines the two into one NUP. Saves stay.
-- **Switch 2 Editions.** A dump folder that holds a game's Switch 2 Edition asks at the first Play which version to
-  start; both use one save, and the switch on the game's page changes it later. An Edition without a profile of its
-  own is prepared on the phone for the generic host.
-- **Encrypted dumps** open with your own console's `prod.keys` or `title.keys`, imported once
+- **Add game** opens the file picker. Choose a NUP, NSP, XCI, NSZ or XCZ file, or a file inside your dump folder.
+  For a supported update, the app uses the original game or asks for it and writes a separate NUP.
+- **Encrypted imports** require your own console’s `prod.keys`. Supply `title.keys` if prompted
   ([details](ASTERWAKE.md#import-an-encrypted-switch-nsp)).
-- **Prepare on the phone**, pausable, with a queue for several games and a **Shader workers** setting (1 to 8 cores).
-  On a PC or Mac it is much faster.
+- **Switch 2 Editions** (experimental). A compatible dump folder or paired NUP appears as one game. Choose an
+  edition on first play or change it later on the game page. The editions share saves and have separate packs.
+  See [preparing the second edition](docs/guides/pc-mac-packing.md) for when you need a computer.
+- **Prepare** can queue games, pause and resume. On Android 15 or later, tap **Resume** if Android interrupts a
+  long job. **Shader workers** sets an upper limit. Heat or memory pressure can reduce the number of workers.
+- **Storage.** For eligible app copies, conversion replaces the NUP with a verified NX. **Convert back to NUP**
+  restores the game files. For an external NUP, wait for **Keep only NX** to finish before moving the original.
+  Keep a separate backup before uninstalling. [Storage guide](docs/guides/storage-access.md)
 - **Mods** for every game: data mods (text, textures, translations) apply at the next start; code mods (`exefs/` or
   IPS patches) apply after **Build with mods**. **Cheats** import as Atmosphère `.txt` files.
 - **Miis**: create and edit them, or import another emulator's Mii database. User pictures can be cropped.
 - **Companions** (experimental): per-game second-screen packages, 28 bundled for Switch 1 titles. A package with a
   load plan patches the game to read live data, as Pokémon Legends: Z-A 2.0.2's lower screen does.
+
+The experimental [ARM64 Linux build](linux/README.md#second-screen) can show a compatible, manually installed companion
+on the Thor’s lower screen when the compositor leases that panel to the game.
 
 ## Games
 
@@ -73,8 +81,8 @@ tests, not full playthroughs.
 
 | Game | Profile | Status on the Thor |
 |---|---|---|
-| The Legend of Zelda: Ocarina of Time (`0400486024DEC000`) | Bundled | Plays with full foliage; about 22–23 fps on the Castle Town walk; the goal is a steady 30 ([notes](dm/games/0400486024DEC000/README.md)) |
-| Kirby Air Riders (`040077201BE50000`) | Bundled, experimental | Boot, menus and a race at 30 fps with the correct picture; its Thor settings are now Recommended options ([notes](dm/games/040077201BE50000/README.md)) |
+| The Legend of Zelda: Ocarina of Time (`0400486024DEC000`) | Bundled | Plays with full foliage; about 22–23 fps on the Castle Town walk; intermittent white flashes and road texture corruption remain under investigation ([notes](dm/games/0400486024DEC000/README.md)) |
+| Kirby Air Riders (`040077201BE50000`) | Bundled, experimental | Boot, menus and a race at 30 fps. Daylight lighting needs a retest on 1.3.0 ([notes](dm/games/040077201BE50000/README.md)) |
 | Pokémon Legends: Z-A (`0100F43008C44000`) | Switch 1, bundled | 2.0.2 holds a 30 fps cap; its lower-screen companion shows live data ([notes](dm/games/0100F43008C44000/README.md)) |
 | DRAGON BALL: Sparking! ZERO (`010035F022078000`) | Switch 1, generated | Prepares on the phone; menus at 30 fps, battles 55–60 with characters, lighting and ground drawn |
 | STAR WARS: The Force Unleashed (`0100153014544000`) | Switch 1, generated | Opening crawl and about six minutes of Kashyyyk at 60 fps |
@@ -120,7 +128,8 @@ versus Asterwake benchmark, and the gains should not be added together.
 | Favor game threads | worst frame 110–121 ms | worst frame 82–89 ms | Castle Town |
 | Bundled Ocarina pipelines | 3,456 | 5,596 | coverage, not a frame rate |
 
-Each one is a Recommended option on the Adreno 740; the game notes have the details.
+These measurements cover individual changes in earlier builds. Check **Recommended** on the game page for
+the settings that apply to your GPU and driver today.
 
 ## Install
 
@@ -132,11 +141,10 @@ such as the bundled Turnip) and your own dump of the game. We recommend at least
 Strong lowers texture detail and keeps the game's normal viewing distance. Support for 8 GB is experimental.
 We tested both memory limits by reserving RAM on a 16 GB Thor. Results on other devices may vary.
 
-1. Install the [Asterwake APK](https://github.com/Link-248/asterwake/releases/tag/v1.2.0).
+1. Install the [Asterwake APK](https://github.com/Link-248/asterwake/releases/tag/v1.3.0).
 2. Tap **Add game** and pick your game's file, or any file inside a dump folder to add that folder. For a folder the
    app needs All files access: it asks, or offers to copy the folder.
-3. Tap **Prepare**. The code step takes minutes; the shaders take longer. It runs in the background and can be paused;
-   keep the phone on the charger. With **Shaders while playing** a game can start before the shaders are done.
+3. Tap **Prepare**. Keep the phone charging while the app works in the background. Tap **Play** when ready.
 
 **On a PC or a Mac** ([guide](docs/guides/pc-mac-packing.md)), much faster and recommended for Mario Kart World:
 download this repository and double-click `scripts\bananative.bat` (Windows) or `scripts/bananative.command` (Mac).
@@ -144,11 +152,12 @@ Pick the game, click **Prepare**, then copy the game folder to the phone with th
 (`<title ID>-work/android-pack`) and add the game. Mac is tested; Windows is not yet tested on a real PC.
 You can also import a decrypted `.nx` archive on a computer. [NXFormat import guide](docs/guides/pc-mac-packing.md#import-an-nxformat-archive)
 
-**Updating:** from 1.0.0 on, the app checks Asterwake's [releases](https://github.com/Link-248/asterwake/releases)
-when it starts and offers a newer one; the download is checked against its SHA-256 before it installs. Preview 9 and
-older builds do not check, so install 1.0.0 by hand once, over the one you have: don't uninstall first, or your saves
-and packs go with it. Android refuses an older version over a newer one. The package is
-`dev.asterwake.android`, so it keeps its own games, saves and caches.
+**Updating.** Let preparation finish first. Install `asterwake-1.3.0.apk` over the existing app
+(`dev.asterwake.android`) to keep your saves, settings and packs. The first launch with the new driver can take
+longer. The built-in updater checks [Asterwake releases](https://github.com/Link-248/asterwake/releases)
+and verifies the APK’s SHA-256. All three channels receive 1.3.0. If your build has no updater, install the APK
+from the release page. [Asterwake NPU 3](https://github.com/Link-248/asterwake/releases/tag/npu-3) is a
+separate, optional package and has not changed.
 
 ## Problems
 
@@ -175,10 +184,15 @@ and packs go with it. Android refuses an older version over a newer one. The pac
 [Experimental games](docs/guides/experimental-games.md) ·
 [Mods](wiki/Mods.md)
 
-Some guides were written for the upstream app: where they name its APK or releases, use Asterwake's.
-
 ## Releases
 
+- **[1.3.0](https://github.com/Link-248/asterwake/releases/tag/v1.3.0)** ships Universal v3, fixes a hang with
+  **Skip query waits** and corrects texture and mesh rendering. It adds NX storage controls, experimental paired
+  NUPs, resumable preparation after Android timeouts and second-screen support on ARM64 Linux.
+- **[1.2.0](https://github.com/Link-248/asterwake/releases/tag/v1.2.0)** adds the lower-screen dashboard,
+  paired controller rumble and support for the optional NPU 3 package.
+- **[1.1.1](https://github.com/Link-248/asterwake/releases/tag/v1.1.1)** updated Ocarina’s frame rate and
+  RAM saver recommendations on Adreno 740 and marked the bundled default in the driver picker.
 - **[1.1.0](https://github.com/Link-248/asterwake/releases/tag/v1.1.0)** improves Ocarina of Time on 12 GB devices, adds experimental 8 GB support,
   fixes streaks in Hyrule Field and reduces storage writes on 16 GB devices. It also adds the Turnip c5ef4bd driver, five languages
   and the option to open apps on the Thor's lower screen.

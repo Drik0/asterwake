@@ -1,14 +1,17 @@
 # GPU drivers
 
-The game's graphics run on a Vulkan driver: the phone's own Qualcomm driver (**System**) or a custom driver such as Turnip, the open-source Mesa driver for Adreno GPUs. Asterwake is tested with both, on an AYN Thor (Adreno 740). Other drivers may not work. If a game draws wrongly or crashes on one, try the other and say which you used when you report it.
-
-On supported Adreno 6xx, 7xx and 8xx phones, Asterwake recommends the bundled **Universal v3** driver by default.
-Kirby Air Riders uses the bundled R3 driver when available for correct lighting. Other GPUs and Adreno 5xx or older
-use **System**. A driver you choose for a game takes priority.
+**System** uses the Vulkan driver that came with your device. **Turnip** is Mesa's open-source Vulkan driver for
+Adreno GPUs. Asterwake has been tested with both on an AYN Thor (Adreno 740).
 
 ## Which one to use
 
-Per the project's guide and game notes (not every game has been compared on both):
+On supported Adreno 6xx, 7xx and 8xx devices, Asterwake defaults to **Universal v3**. Look for
+**Turnip c5ef4bd · Asterwake, Adreno 6xx–8xx** in the driver list. Other devices default to **System**.
+
+A driver you pick for a game takes priority. Otherwise, the game uses its recommended driver if it has one,
+then the default from Settings. On supported Adreno devices, Ocarina of Time uses Universal v3 and Kirby Air Riders
+uses the bundled R3 driver when available for correct outdoor lighting. Changing the default in Settings alone
+won't switch these games to a different driver.
 
 | Game | Driver |
 |---|---|
@@ -26,16 +29,20 @@ See [Games](Games) for the current state of each.
 
 1. Settings > **GPU driver** > **Install...**
 2. **Download...** lists Turnip releases (only when you tap it), or **Pick a zip...** takes a driver zip you already have (a zip with a `meta.json`, as other Android emulators use).
-3. The installed driver appears in the list.
+3. Asterwake selects the newly installed driver as the default in Settings.
 
 ## Pick a driver
 
-- In Settings > **GPU driver**, choose **System** or an installed driver for games without a specific driver rule.
-- In **Game settings** > **GPU driver**, use the recommended driver, the default from Settings, **System** or an installed driver.
+- Choose **System** or an installed driver in Settings > **GPU driver** to change the default.
+- For one game, open ... > **Performance** > **GPU driver**. Choose **System** or an installed driver.
+  To undo your choice, select the first option. It shows the game's recommendation or the default from Settings.
+  Changes take effect the next time you start the game.
 - In Settings > **GPU driver** > **Remove...**, select the drivers to remove and confirm. Original ZIP files stay in place.
   Removing the default switches it to **System**. Bundled drivers return when the app restarts.
 
-Settings > **Readiness check** shows the GPU and the driver picked. Changing driver starts the GPU driver's pipeline cache again for that driver, so the first start after a switch can be slow.
+Settings > **Readiness check** tests the default driver. If a game uses a different driver, Asterwake checks that
+driver when you start the game. The first start with a new driver may take longer while it compiles pipelines.
+If a game looks wrong or crashes, save the log before trying a different driver and report which drivers you tested.
 
 <!-- TODO screenshot: Settings > GPU driver list -->
 

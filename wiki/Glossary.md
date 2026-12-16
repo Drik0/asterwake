@@ -4,7 +4,7 @@ Words the app and this wiki use, in plain terms.
 
 | Word | Meaning |
 |---|---|
-| **Dump** | A copy of a game's files that you made from your own console. The app reads a dump folder (with `base/`, and `updates/` and `dlc/` if you have them) or a `.nup` file of one. **Add game** also takes NSP, XCI, NSZ and XCZ files; an encrypted one needs your own console's `prod.keys` or `title.keys`. |
+| **Dump** | A copy of a game's files that you made from your own console. The app reads a dump folder (with `base/`, and `updates/` and `dlc/` if you have them) or a `.nup` file of one. **Add game** also takes NSP, XCI, NSZ and XCZ files; an encrypted one needs your own console's `prod.keys`, plus `title.keys` if prompted. |
 | **`.nup` file** | One file that packs a dump. The app can use it as it is. |
 | **Title ID** | The game's 16-character code, like `040074A01BF12000`. The wiki writes it after the game's name so you can match it to your dump. |
 | **Update / version** | Each game profile is made for one update of the game (the "Update" column in [Games](Games)). Another version may still run, but nothing is promised. |

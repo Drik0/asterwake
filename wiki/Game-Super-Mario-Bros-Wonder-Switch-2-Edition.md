@@ -1,6 +1,6 @@
 # Super Mario Bros. Wonder - Nintendo Switch 2 Edition (`040015100B514001`)
 
-Experimental. It reached a first course at 30 fps with a Turnip driver on one phone (about 9.5 minutes of play). The system driver and other phones have not been tested. The Switch 2 Edition is a separate program of the game, so your dump folder must contain it.
+Experimental. From a dump folder, it reached a first course at 30 fps with a Turnip driver on one phone (about 9.5 minutes of play). The system driver and other phones have not been tested.
 
 ## At a glance
 
@@ -14,7 +14,9 @@ Experimental. It reached a first course at 30 fps with a Turnip driver on one ph
 
 ## Your dump
 
-The Switch 2 Edition is program 1 of the game. Prepare needs a dump folder that holds it (`updates/<version>/program/1/`). A `.nup` holds the original program 0 only, so it cannot give you the edition yet. The game's page in the app switches between the original game and the edition, and both share one save (as on the console). The original Super Mario Bros. Wonder has its own separate profile. See [First start and Prepare](First-Start-and-Prepare).
+The Switch 2 Edition is program 1. The tested dump folder has it in `updates/327680/program/1/`. A paired `.nup` can also contain both programs. This is experimental and still needs a playback check on Android.
+
+Make the edition's [separate pack on a computer](First-Start-and-Prepare#preparing-on-a-pc-or-a-mac) with `--program 1`. Choose the edition at first **Play** or change it later on the game's **Game** tab. Both versions share a save.
 
 ## What to expect
 

@@ -4,16 +4,16 @@ Five steps from nothing to playing. Each step links to the page with the details
 
 ## Before you start (2 minutes)
 
-- Your phone has **Android 13 or newer**, a **Snapdragon** chip and **12 GB of RAM or more** (16 GB for Mario Kart World). Other phones may not work: look in [Tested devices](Tested-Devices) first.
-- You have a copy of your game ("dump") that you made from **your own console**. This wiki does not explain how to get games and the app needs no keys.
+- Check the [device requirements](Installation#what-you-need). You need **Android 13 or newer**, 64-bit ARM and Vulkan 1.3. We recommend 12 GB of RAM for most games and 16 GB for Mario Kart World.
+- Use a dump from **your own console**. A dump folder or plain NUP needs no keys. Encrypted imports require your own `prod.keys`, plus `title.keys` if prompted.
 - You have a few GB free on the phone and a charger. The first setup of a game takes a while.
 
 ## The steps
 
-1. **Get the app.** Download the newest APK from the [releases page](https://github.com/Link-248/asterwake/releases) (only from there) and install it. Android may ask you to allow installs from your browser: that is normal. More: [Installation](Installation#get-the-app).
+1. **Get the app.** Install `asterwake-1.3.0.apk` from the [1.3.0 release](https://github.com/Link-248/asterwake/releases/tag/v1.3.0). See [Installation](Installation#get-the-app).
 2. **Copy your game to the phone.** Put the game's folder (or its `.nup` file) anywhere you like, for example in a folder called `Switch2`. More: [Installation](Installation#what-you-need) shows how the folder should look.
-3. **Allow file access.** Open **Asterwake**. If Home shows **Allow file access**, tap **Allow** and switch on **All files access** for the app, then go back. More: [Installation](Installation#allow-file-access).
-4. **Add and prepare the game.** Tap **Add game**, pick your folder or `.nup` file, then tap **Prepare** when the app asks. This takes from 20 minutes to over an hour, once per game. Keep the phone on the charger. A Windows PC or a Mac does it faster ([PC or Mac](First-Start-and-Prepare#preparing-on-a-pc-or-a-mac)). More: [First start and Prepare](First-Start-and-Prepare).
+3. **Add the game.** Tap **Add game** and pick the game file or a file inside your dump folder. For a folder, grant **All files access** or choose **Copy its dump folder**. [Storage options](Installation#allow-file-access)
+4. **Prepare.** Tap **Prepare** and keep the phone charging. Tap **Resume** if Android interrupts the job. A [PC or Mac](First-Start-and-Prepare#preparing-on-a-pc-or-a-mac) can do this faster.
 5. **Play.** When the game's card says it is ready, tap **Play**. More: [Playing](Playing).
 
 ![Asterwake Home: a row of game tiles with the dock at the bottom and the round Add game button](images/home-launcher.jpg)
