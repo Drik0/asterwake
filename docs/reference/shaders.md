@@ -2002,3 +2002,24 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Symptom:** after a native Leviathan decode, `shader 0 is neither an LSLG record nor an NVN2 one`; the decoded bytes have the right length but their control bytes repeat every eight bytes.
 - **Cause:** Leviathan keeps backward match distances in `size_t` and adds them to a pointer; clang's optimizer assumes that addition does not wrap.
 - **Fix:** general (`dm/third_party/ooz/CMakeLists.txt`). The decoder is compiled with `-fwrapv -fno-strict-overflow`.
+
+### NVN2 stage constants and wide image reductions
+
+- **Symptom:** an NVN2 pixel shader fails to translate a load from `c[29]`, or Vulkan validation rejects an `OpImageTexelPointer` on an `Rg32ui` image.
+- **Cause:** the translation job omitted the graphics stage bank and the second compute block size. Replay retained only one block per bind point. Separately, a wide reduction is encoded as two operations on a two-channel image, which cannot be used for those image atomics.
+- **Fix:** `dmsh_build.py` supplies the stage bank or both compute lengths. Replay keeps the shared and stage blocks separate and reads pushed handles from the appropriate range. `vk_android_spv.py` converts only matched, discarded unsigned min or max pairs to a single 64-bit reduction. Vulkan requires 64-bit image atomics and a compatible storage view.
+- **Found on:** [PRAGMATA](../../dm/games/0400C76024710000/README.md). The reported failure classes have synthetic tests. Other translation failures may remain.
+
+### Ray modules in Unreal shader archives
+
+- **Symptom:** discovery stops on an unsupported shader frequency such as 8.
+- **Cause:** a mixed archive can also contain ray modules outside the graphics and compute stage set.
+- **Fix:** `shader_split.py` reports and omits a framed, nonempty module only when both the Unreal ray frequency and NVN2 stage byte 8 agree. Keep the original archive indices. Empty or contradictory records remain errors.
+- **Found on:** [Stellar Blade report](https://github.com/Link-248/asterwake/issues/55). The report identifies the frequency. Confirm the control byte on the original input.
+
+### Repeated decompression during Unreal shader discovery
+
+- **Symptom:** discovery makes little progress while reading many small pak entries in a compressed NUP.
+- **Cause:** seeking behind a buffered read or visiting payloads out of byte order can restart the compressed stream from its beginning.
+- **Fix:** retain buffered data across nearby reads in `uepak.py`. When a backwards seek requires it and space permits, the serial scanner can use one temporary random-access copy for that archive. Keep the name order that selects between duplicate shaders.
+- **Found on:** [EVERSPACE report](https://github.com/Link-248/asterwake/issues/59). Reproduced with synthetic archives. The log for the reported run is still needed.

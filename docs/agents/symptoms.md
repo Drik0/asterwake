@@ -987,6 +987,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - pipeline prepare is killed under memory pressure, or the same program ends the prepare run after run. → [Pipeline prepare and low memory](../reference/rendering.md#pipeline-prepare-and-low-memory)
 - long frames during play in a game that streams its areas. Ocarina of Time on the AYN Thor: frames of 100 ms with up to 550 MB of texture re-uploads and 9,000 write faults in one frame. → [Textures nothing can draw uploaded again (Android)](../reference/rendering.md#textures-nothing-can-draw-uploaded-again-android)
 - the game closes on its "Compiling pipelines" screen with gigabytes of RAM free; the allocator reports out of memory. → [Pipeline compiles run out of memory maps (Turnip)](../reference/rendering.md#pipeline-compiles-run-out-of-memory-maps-turnip)
+- compute reads an old texture ID from a uniform buffer when a GPU update or copy is still pending. → [Compute texture handles after GPU writes](../reference/rendering.md#compute-texture-handles-after-gpu-writes)
 
 ## Shaders
 
@@ -1212,6 +1213,9 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - the split stops with `pak version 6, only 4, 8 and 11 are read` (or 5, 7 or 9). → [Unreal pak versions 5, 6, 7 and 9](../reference/shaders.md#unreal-pak-versions-5-6-7-and-9)
 - the split of an Oodle-compressed game spends most of its time waiting on the archive decoder service (the game's own decoder, run as guest code in `:oodle`). → [Prepare decodes Oodle with a native decoder first](../reference/shaders.md#prepare-decodes-oodle-with-a-native-decoder-first)
 - after a native Leviathan decode, `shader 0 is neither an LSLG record nor an NVN2 one`; the decoded bytes have the right length but their control bytes repeat every eight bytes. → [Leviathan backward matches on arm64](../reference/shaders.md#leviathan-backward-matches-on-arm64)
+- an NVN2 pixel shader fails to translate a load from `c[29]`, or Vulkan validation rejects an `OpImageTexelPointer` on an `Rg32ui` image. → [NVN2 stage constants and wide image reductions](../reference/shaders.md#nvn2-stage-constants-and-wide-image-reductions)
+- discovery stops on an unsupported shader frequency such as 8. → [Ray modules in Unreal shader archives](../reference/shaders.md#ray-modules-in-unreal-shader-archives)
+- discovery makes little progress while reading many small pak entries in a compressed NUP. → [Repeated decompression during Unreal shader discovery](../reference/shaders.md#repeated-decompression-during-unreal-shader-discovery)
 
 ## Game state
 
