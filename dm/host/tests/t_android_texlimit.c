@@ -166,6 +166,26 @@ int main(void) {
     CHECK(!vktl_idle_pack(2, 64*MIB, 0, 0, 33, 33), "no moves at the idle timeout or when disabled");
     CHECK(!vktl_idle_pack(2, 64*MIB, 1, 1, 33, 33), "need complete slot tracking");
     CHECK(!vktl_idle_pack(2, 64*MIB, 1, 0, 32, 33) && !vktl_idle_pack(2, 64*MIB, 1, 0, 0, 0), "no earlier or unknown submission");
+    {   // The first four blocks each hold two images with views. Only the fifth fits a fresh slot budget.
+        int next = 0, moved = -1;
+        for (int pass = 0; pass < 5 && moved < 0; pass++) {
+            vktl_drain_span s = vktl_drain_scan(1, 5, &next);
+            CHECK(s.first == pass && s.end <= 5 && s.end - s.first <= 4, "bounded idle pass %d", pass);
+            uint32_t left = 262144;
+            for (int k = s.first; k < s.end; k++) {
+                if (!vktl_pack_visits(&left, 65536, 8192)) continue;
+                if (k < 4 && !vktl_pack_visits(&left, 65536, 8192)) continue;
+                moved = k;
+                break;
+            }
+        }
+        CHECK(moved == 4 && !next, "fifth block gets a full budget and the scan wraps");
+        next = 3;
+        vktl_drain_span s = vktl_drain_scan(1, 2, &next);
+        CHECK(!s.first && s.end == 2, "a shorter list invalidates the old rank");
+        s = vktl_drain_scan(0, 7, &next);
+        CHECK(!s.first && s.end == 7 && !next, "ordinary drains and load packing still try all blocks");
+    }
     texture_probes();
     vktl_cfg fix = vktl_cfg_default();                    // DM_VK_IMG_RESERVE_MB=0, DM_VK_IMG_PSI=1: the shipped policy
     vktl_cfg off = vktl_cfg_default(); off.psi = 0;       // DM_VK_IMG_PSI=0: the build before this rule, as v0.3.24 had it

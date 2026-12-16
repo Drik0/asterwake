@@ -3562,8 +3562,9 @@ static void img_drain_blocks(uint64_t cur_frame, VkCommandBuffer cb) {   // call
     enum { NAV = 64 };
     const void *av[NAV]; vka_img *reserved[LOAD_IMAGES];
     load_budget budget = idle ? (load_budget){4, 8, 262144, 8} : (load_budget){LOAD_IMAGES, LOAD_VIEWS, 0, 0};
-    int tries = idle && ng > 4 ? 4 : ng;
-    for (int k = 0; k < tries && img_b < (uint64_t)DRAIN_STEP_MB << 20 && left > capb; k++) {
+    static int idle_next;   // sorted rank only, under g_tmu
+    vktl_drain_span span = vktl_drain_scan(idle, ng, &idle_next);
+    for (int k = span.first; k < span.end && img_b < (uint64_t)DRAIN_STEP_MB << 20 && left > capb; k++) {
         uint64_t bm = 0; int bn = 0; for (int q = g[k].at; q < g[k].at + g[k].n; q++) if (e[q].cls == 3) bm += e[q].im->bytes, bn++;
         if (pack) {
             // Empty whole blocks only. Try the largest runs first.
@@ -3576,7 +3577,7 @@ static void img_drain_blocks(uint64_t cur_frame, VkCommandBuffer cb) {   // call
         mv_b += bm; mv_n += bn; nb++;
         for (int q = g[k].at; q < g[k].at + g[k].n; q++) { sel[ns++] = (prune_ent){.im = e[q].im, .last = e[q].im->last_frame, .gpu = e[q].cls == 3}; img_b += e[q].im->bytes; }
         uint32_t t = g[k].b.type < VK_MAX_MEMORY_TYPES ? g[k].b.type : 0;
-        if (idle) break;
+        if (idle) { idle_next = 0; break; }
         if (pack) left -= g[k].b.room + g[k].b.used;
         else if (g[k].b.spare || spare[t]) left = left > g[k].b.room + bm ? left - g[k].b.room - bm : 0;
         else { spare[t] = 1; left += g[k].b.used > bm ? g[k].b.used - bm : 0; }

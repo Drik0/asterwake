@@ -325,6 +325,15 @@ static inline int vktl_pack_visits(uint32_t *left, uint32_t sampled, uint32_t st
     return 1;
 }
 
+// A refused block can spend the entire slot budget. After a miss, advance one rank so every
+// block gets a fresh budget in a stable list. A successful reservation restarts at the emptiest.
+typedef struct { int first, end; } vktl_drain_span;
+static inline vktl_drain_span vktl_drain_scan(int idle, int n, int *next) {
+    int first = idle && *next < n ? *next : 0;
+    *next = idle && first + 1 < n ? first + 1 : 0;
+    return (vktl_drain_span){first, idle && n - first > 4 ? first + 4 : n};
+}
+
 // A normal drain below the slack limit would have done nothing. With Strong, move one sparse block into existing holes.
 // The prepare must already have passed the contiguous done-fence check. A timed-out pass has no move budget.
 static inline int vktl_idle_pack(int saver, uint64_t slack, int move_mb, int incomplete, uint64_t fence, uint64_t highest) {
