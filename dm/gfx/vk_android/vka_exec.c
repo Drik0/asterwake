@@ -1249,30 +1249,35 @@ static void buf_copy(uint64_t src, uint64_t dst, uint64_t n) {
     uint64_t total = n;
     while (n) {
         VkBuffer sb, db; VkDeviceSize so, dof;
-        uint64_t a = vka_addr_run(src, n, &sb, &so), b = vka_addr_run(dst, n, &db, &dof), k = a < b ? a : b;
+        uint64_t ps, pd;
+        uint64_t a = vka_buffer_run(src, n, &sb, &so, &ps), b = vka_buffer_run(dst, n, &db, &dof, &pd), k = a < b ? a : b;
         if (!k) { static _Atomic int nr; if (atomic_fetch_add(&nr, 1) < 8) VRED("buffer copy %#llx → %#llx (%llu bytes): %s is not in placed guest RAM", (unsigned long long)src, (unsigned long long)dst, (unsigned long long)n, a ? "the destination" : "the source"); return; }
-        VkBufferCopy c = {so, dof, k}; vk.vkCmdCopyBuffer(g_cb, sb, db, 1, &c);
-        // Only a complete, contiguous command can transfer a whole tiled image.
-        vka_tex_gw_copy(k == total ? g_cb : VK_NULL_HANDLE, src, dst, k);
+        if (ps != pd) {
+            if ((ps < pd ? pd - ps : ps - pd) < k) { VRED_ONCE("buffer copy overlaps its physical source"); return; }
+            VkBufferCopy c = {so, dof, k}; vk.vkCmdCopyBuffer(g_cb, sb, db, 1, &c);
+            // Only a complete, contiguous command can transfer a whole tiled image.
+            vka_tex_gw_copy(k == total ? g_cb : VK_NULL_HANDLE, ps, pd, k);
+        }
         src += k; dst += k; n -= k;
     }
 }
 static void buf_fill(uint64_t dst, uint64_t n, uint32_t value) {
-    vka_tex_gw_fill(dst, n, value);
     if ((dst | n) & 3) { VRED_ONCE("buffer fill at %#llx of %llu bytes is not 4-byte aligned", (unsigned long long)dst, (unsigned long long)n); return; }
     while (n) {
-        VkBuffer b; VkDeviceSize o; uint64_t k = vka_addr_run(dst, n, &b, &o);
+        VkBuffer b; VkDeviceSize o; uint64_t p, k = vka_buffer_run(dst, n, &b, &o, &p);
         if (!k) { VRED_ONCE("buffer fill at %#llx is not in placed guest RAM", (unsigned long long)dst); return; }
-        vk.vkCmdFillBuffer(g_cb, b, o, k & ~3ull, value); dst += k; n -= k;
+        if ((o | k) & 3) { VRED_ONCE("buffer fill crosses a misaligned physical range"); return; }
+        vka_tex_gw_fill(p, k, value);
+        vk.vkCmdFillBuffer(g_cb, b, o, k, value); dst += k; n -= k;
     }
 }
 static void buf_update(const void *data, uint64_t dst, uint64_t n) {   // inline data, in GPU order: through scratch memory
-    vka_tex_gw_update(dst, n, data);
     vka_span s; if (!n || !vka_scratch(n, 16, &s)) return;
     memcpy(s.ptr, data, n);
     for (uint64_t done = 0; done < n;) {
-        VkBuffer b; VkDeviceSize o; uint64_t k = vka_addr_run(dst + done, n - done, &b, &o);
+        VkBuffer b; VkDeviceSize o; uint64_t p, k = vka_buffer_run(dst + done, n - done, &b, &o, &p);
         if (!k) { VRED_ONCE("inline buffer update at %#llx is not in placed guest RAM", (unsigned long long)(dst + done)); return; }
+        vka_tex_gw_update(p, k, (const uint8_t *)data + done);
         VkBufferCopy c = {s.off + done, o, k}; vk.vkCmdCopyBuffer(g_cb, s.buf, b, 1, &c); done += k;
     }
 }
@@ -2180,7 +2185,7 @@ static void mdx_copy(const uint64_t *inds, int n) {
     vka_barrier(g_cb);   // after what wrote the records
     for (int k = 0; k < n; k++) {
         VkBuffer b; VkDeviceSize o; VkDeviceSize d = s.off + 16 * (VkDeviceSize)k;
-        if (!vka_addr(inds[k], 8, &b, &o, NULL) || (o & 3)) continue;   // (the draw skips it, logged there)
+        if (!vka_indirect_range(inds[k], 8, &b, &o) || (o & 3)) continue;   // (the draw skips it, logged there)
         VkBufferCopy c = {o, d, 4}; vk.vkCmdCopyBuffer(g_cb, b, s.buf, 1, &c);
         vk.vkCmdFillBuffer(g_cb, s.buf, d + 4, 8, 1);
         g_mdx[g_mdx_n].ind = inds[k]; g_mdx[g_mdx_n].buf = s.buf; g_mdx[g_mdx_n++].off = d; g_mdx_copies++;
@@ -2208,7 +2213,7 @@ static void mdx_before_draw(const uint8_t *p, const p_draw *d) {
     if (ind_mesh && mdx_find(d->ind) < 0) { vka_rp_end(); g_mdx_splits++; mdx_scan(p); }
 }
 int vka_mdx_args(uint64_t ind, VkBuffer *b, VkDeviceSize *o) {
-    if (!mdx_on()) return vka_addr(ind, 12, b, o, NULL) && !(*o & 3);
+    if (!mdx_on()) return vka_indirect_range(ind, 12, b, o) && !(*o & 3);
     int i = mdx_find(ind); if (i < 0) return 0;
     *b = g_mdx[i].buf; *o = g_mdx[i].off; return 1;
 }
@@ -2282,7 +2287,7 @@ static void qdx_convert(const uint64_t *inds, int n) {
     uint64_t vi[256]; VkDeviceSize vo[256]; int nv = 0;
     for (int k = 0; k < n && k < 256; k++) {
         VkBuffer b; VkDeviceSize o;
-        if (!vka_addr(inds[k], 16, &b, &o, NULL) || (o & 3)) continue;
+        if (!vka_indirect_range(inds[k], 16, &b, &o) || (o & 3)) continue;
         VkDeviceSize d = s.off + (VkDeviceSize)k * stride;
         VkBufferCopy c = {o, d, 16}; vk.vkCmdCopyBuffer(g_cb, b, s.buf, 1, &c);
         vi[nv] = inds[k]; vo[nv++] = d;

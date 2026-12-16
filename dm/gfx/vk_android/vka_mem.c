@@ -1257,6 +1257,19 @@ uint64_t vka_addr_run(uint64_t addr, uint64_t len, VkBuffer *buf, VkDeviceSize *
     return n;
 }
 
+// GPU-only operands may name a sparse reservation. Keep CPU-visible lookups strict: success there
+// also authorizes a direct load from the original address. Both the mapping and VkBuffer must cover the run.
+extern uint64_t nvn_sparse_buffer_run(uint64_t a, uint64_t n, uint64_t *physical);
+uint64_t vka_buffer_run(uint64_t addr, uint64_t len, VkBuffer *buf, VkDeviceSize *off, uint64_t *physical) {
+    uint64_t p = addr, n = vka_addr_run(addr, len, buf, off);
+    if (!n) {
+        n = nvn_sparse_buffer_run(addr, len, &p);
+        if (n) n = vka_addr_run(p, n, buf, off);
+    }
+    if (physical) *physical = p;
+    return n;
+}
+
 // Raw global memory's sink (dmsh_abi.h DMSH_GMEM_MAP_*, entry 0's words 6 and 7; vk_android_spv.py gmem_sink): the device address of a buffer of its own that the library's
 // branchless helpers load from and store to when an address lies in no pool, so such an access touches no guest memory (the translator's helpers skipped it in a branch).
 // The buffer is 16 KiB, the sink the 8 KiB-aligned address in it. Made once; 0 without buffer device addresses or when it could not be made (logged)

@@ -79,3 +79,32 @@
 -    if args.first().map(String::as_str) == Some("check-nup") {
 +    if matches!(args.first().map(String::as_str), Some("check-nup" | "index-nup" | "restore-nup")) {
          return check_nup(&args, &o);
+--- a/packer/src/writer.rs
++++ b/packer/src/writer.rs
+@@ -1579,3 +1579,5 @@
+         let started = Instant::now();
++        #[cfg(target_os = "android")]
++        let start = self.position;
+         self.pad(16, options)?;
+         check_temporary_size(
+@@ -1590,3 +1592,20 @@
+             u32::try_from(stored.len()).map_err(|_| limit_error("stored block exceeds u32"))?;
+         self.write(stored, options)?;
++        // Keep multi-GiB Android conversions from accumulating dirty output pages.
++        #[cfg(target_os = "android")]
++        const WINDOW: u64 = 64 * 1024 * 1024;
++        #[cfg(target_os = "android")]
++        if start / WINDOW != self.position / WINDOW {
++            let end = self.position / WINDOW * WINDOW;
++            use std::os::fd::AsRawFd;
++            self.file.flush()?;
++            let file = self.file.get_ref();
++            file.sync_data()?;
++            // SAFETY: file owns the live descriptor. Eviction is advisory only.
++            unsafe {
++                libc::posix_fadvise(
++                    file.as_raw_fd(), (end - WINDOW) as _, WINDOW as _, libc::POSIX_FADV_DONTNEED,
++                );
++            }
++        }
+         if options.verify_output_payloads {

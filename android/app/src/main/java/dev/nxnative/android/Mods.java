@@ -77,22 +77,26 @@ final class Mods {
         return false;
     }
 
-    /** A code archive can wrap its ExeFS and patch sets together, or place ExeFS under contents/<title ID>. */
-    private static File codeRoot(File top, String titleId) throws IOException {
+    /** Select the matching contents/<title ID> tree, including archives with only RomFS data. */
+    private static File importRoot(File top, String titleId) throws IOException {
         for (int depth = 0; depth <= 4; depth++) {
             boolean patches = codeMod(top);
             File contents = new File(top, "contents");
             File selected = null;
-            boolean titleCode = false;
+            boolean titleContent = false;
             for (File title : children(contents)) {
                 if (title.getName().equalsIgnoreCase(titleId)) selected = title;
-                if (codeMod(title)) titleCode = true;
+                if (codeMod(title) || (title.getName().matches("[0-9a-fA-F]{16}") && new File(title, "romfs").isDirectory()))
+                    titleContent = true;
             }
-            if ((patches || titleCode) && contents.isDirectory()) {
+            if ((patches || titleContent) && contents.isDirectory()) {
                 if (selected == null) throw new IOException("contents/" + titleId);
                 File sets = new File(top, "exefs_patches");
                 if (sets.isDirectory()) Files.move(sets.toPath(), new File(selected, "exefs_patches").toPath());
-                return selected;
+                if (codeMod(selected)) return selected;
+                File data = new File(selected, "romfs");
+                if (!data.isDirectory()) throw new IOException("contents/" + titleId + "/romfs");
+                return data;
             }
             if (patches) return top;
             File[] kids = top.listFiles(f -> !f.getName().equals("__MACOSX") && !f.getName().equals(".DS_Store"));
@@ -154,10 +158,10 @@ final class Mods {
         try {
             int files = extract(in, tmp);
             if (files == 0) throw new IOException("the zip has no files");
-            File top = codeRoot(tmp, root.getName());
-            if (top != null) {
+            File top = importRoot(tmp, root.getName());
+            if (top != null && codeMod(top)) {
                 Files.write(new File(top, ".installation").toPath(), java.util.UUID.randomUUID().toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII));
-            } else {
+            } else if (top == null) {
                 top = tmp;
                 for (int i = 0; i < 4; i++) {
                     File[] kids = top.listFiles(f -> !f.getName().equals("__MACOSX") && !f.getName().equals(".DS_Store"));
