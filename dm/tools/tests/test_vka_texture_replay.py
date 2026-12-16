@@ -337,6 +337,78 @@ int main(void) {
 }
 """)
 
+    def test_rejected_published_map_cannot_block_new_storage(self):
+        code = r"""
+#include <assert.h>
+#include <stddef.h>
+#include <stdint.h>
+typedef struct { int bpb; } vka_fmt;
+typedef struct {
+    const uint8_t *mem;
+    vka_fmt f;
+    int gpu_owned, refs, base;
+    uint64_t wb_fence, mip_pgen, last_fence;
+} vka_img;
+typedef struct { const uint8_t *mem; int has_layout; } tex_t;
+static int dirty, g_park_reused;
+static vka_img *live, *second;
+#define live_first(mem,k) live
+#define live_next(o,mem,k) ((o) == live ? second : NULL)
+#define compressed(f) 0
+#define img_pool_dead(o) 0
+#define same_shape(o,t,f,learn) ((o)->mem == (t)->mem)
+#define sparse_gpu(t,f) 0
+#define vksm_get(...) 0
+#define park_cpu_wrote(o,t) dirty
+#define vka_fence_last() 20
+"""
+        code += section("static void reup_dropped(vka_img *im) {", "static int park_drop_locked(")
+        code += r"""
+static int park_drop_locked(vka_img *o) {
+    assert(o == live && !o->refs && o->last_fence >= 21);
+    live = second; second = NULL;
+    return 1;
+}
+"""
+        code += section("static int gpu_image_over(", "static int nvn2_sampled_content(")
+        code += r"""
+static int take(const tex_t *t) {
+    vka_fmt f = {0};
+    vka_img *im = NULL;
+"""
+        code += section("int lk, block_candidate = 0;", "            im = o; im->refs++")
+        run_fixture(code + r"""
+            return 1;
+        }
+    return 0;
+}
+int main(void) {
+    uint8_t buf[2];
+    vka_img old = {.mem=buf,.gpu_owned=1,.mip_pgen=1,.wb_fence=17};
+    tex_t t = {.mem=buf};
+    live = &old;
+    assert(take(&t) && live);  // clean parked map
+    dirty = 1;
+    old.refs = 1;
+    assert(take(&t) && live);  // still referenced
+    old.refs = 0;
+    t.mem++;
+    assert(!take(&t) && live);  // unrelated storage
+    t.mem = buf;
+    old.wb_fence = 0;
+    assert(!take(&t) && live);  // no published copy
+    old.wb_fence = 17;
+    assert(!take(&t));
+    assert(!gpu_image_over(t.mem) && g_park_reused == 1);
+    vka_img retained = {.mem=buf, .refs=1};
+    live = &old;
+    old.last_fence = 25;
+    second = &retained;
+    assert(take(&t) && live == &retained && g_park_reused == 2);
+    assert(old.last_fence == 25);
+}
+""")
+
     def test_parked_map_honors_new_contents_and_pool_lifetime(self):
         code = r"""
 #include <assert.h>
