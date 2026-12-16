@@ -41,7 +41,7 @@
 #        uepak.py job <RomFS> <main NSO> <work dir> [<Mac host> <rewritten modules>]   the shader code archives of every pak, and an Oodle job of their Oodle-compressed shaders (LZ4 ones
 #                                                                       decoded at once); IoStore shader libraries (UE 5.6) decoded at once through the game's Oodle in the host (OodleHost)
 #        uepak.py finish <work dir> <out dir>                           after the host has run the job: the archives with every shader decoded
-import bisect, collections, ctypes, functools, hashlib, json, os, posixpath, re, struct, sys, time
+import bisect, collections, ctypes, errno, functools, hashlib, json, os, posixpath, re, struct, sys, time
 import shutil, tempfile
 from contextlib import ExitStack
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../../tools'))
@@ -367,11 +367,6 @@ def frozen_index(b, methods, what='frozen index'):
     return mount, files, deleted
 
 
-def read_range(f, off, n, what):
-    """n bytes of the file at off, after checking that they lie inside it: a size from a damaged pak would otherwise be allocated by f.read first (up to 2^64)"""
-    if off < 0 or n < 0 or off + n > f.seek(0, 2): raise ValueError(f'{what}: {n:#x} bytes at {off:#x} do not lie inside the file')
-    f.seek(off); return f.read(n)
-
 def code_keys(img, lo):
     """32-byte keys that main's code stores from two 16-byte literals: stp qA, qB, [x0] after ldr qA / qB, each from an adrp page plus its offset, within 8 instructions before it.
     UE_REGISTER_ENCRYPTION_KEY's callback copies a 32-byte array into its argument, and clang may split the array into two 16-byte constants that do not lie side by side
@@ -455,6 +450,10 @@ class Pak:
     def __init__(self, path, key=None):
         self.path, self.key = path, key; self.f = open(path, 'rb')
         enc, ioff, isz, self.methods, self.version = footer(self.f)
+        # Seeking to EOF on each block discards the reader's next bytes. On a streamed
+        # NUP extent seeking back into them starts the outer zstd frame from scratch.
+        self.length = self.f.seek(0, 2)
+        self.stage_on_rewind = False
         self.boundaries = [ioff]
         self.data_end = ioff
         self.deleted = set()
@@ -525,7 +524,20 @@ class Pak:
         if offset != len(self.enc): raise ValueError(f'{path}: unconsumed encoded pak entries')
     def read_at(self, off, n, enc):
         if enc and not self.key: raise ValueError(f'{self.path}: {n:#x} encrypted bytes at {off:#x} and no key was given')
-        b = read_range(self.f, off, (n + 15) & ~15 if enc else n, self.path)
+        size = (n + 15) & ~15 if enc else n
+        if off < 0 or n < 0 or off + size > self.length:
+            raise ValueError(f'{self.path}: {size:#x} bytes at {off:#x} do not lie inside the file')
+        # The first read after the index must rewind. Only a later backwards
+        # data read requires random access. Keep streaming if the file won't fit.
+        if self.stage_on_rewind and off < self.f.tell() <= self.data_end:
+            self.stage_on_rewind = False
+            if self.length <= shutil.disk_usage(os.environ.get('DM_TEMP') or tempfile.gettempdir()).free:
+                try: self.f.fileno()
+                except OSError as e:
+                    if e.errno != errno.ENOSPC: raise
+        self.f.seek(off)
+        b = self.f.read(size)
+        if len(b) != size: raise ValueError(f'{self.path}: short read at {off:#x}')
         return aes_decrypt(self.key, b)[:n] if enc else b
     def entry(self, path):
         e = self.files[path] if self.version in LEGACY else self._encoded_entry(path)[0]

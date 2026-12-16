@@ -2962,6 +2962,14 @@ def ue_legacy_jobs(files, parts=64, mains=(), sizes=None, names=None):
 
 _PAKS = {}
 _archive_progress = None
+
+def close_paks():
+    for item in _PAKS.values():
+        if isinstance(item, uepak.Pak): item.f.close()
+        else:
+            for f in item[0].files.values(): f.close()
+    _PAKS.clear()
+
 def ue_packages(items, out, shown=8, *, oodle_inline=False):
     """Cooked packages [(label, read() → (package offset, payload) pairs, kind)] of one job, each scanned on its own: one that does not read costs that package, not the rest of its job (a job is about 1/64 of a pak's bytes, up to
     thousands of files), and only the first few of a job get a line.
@@ -2987,7 +2995,14 @@ def pak_label(mounted):
 def ue_legacy_shaders(path, rel, names, out, key=None):
     """Files of an Unreal pak with inline shaders (ue_legacy_jobs), each decoded block by block (Zlib and LZ4 in uepak.py; others with the game's own decoder, DRAGON QUEST XI S: LZ5) and scanned
     for the shader records the engine keeps inline; key: the AES key of a pak whose index and entries are encrypted (ue_legacy_jobs) → ue_packages's extra"""
-    pk = _PAKS.get(path) or _PAKS.setdefault(path, uepak.Pak(path, key))
+    pk = _PAKS.get(path)
+    if pk is None:
+        pk = _PAKS[path] = uepak.Pak(path, key)
+        # Name order determines which source a repeated key keeps. A large zstd
+        # NUP extent replays its prefix on each seek back. Use the reader's
+        # temporary random-access file only if payloads are out of order.
+        # Workers must not each expand the same file. Only the serial scanner owns the entire archive.
+        pk.stage_on_rewind = LARGE_LOCK is None and isinstance(pk.f.raw, nup._Zstd) and pk.f.raw.stream is not None
     label = lambda name: pak_label(pak_path(pk.mount, name))
     progress = _archive_progress.advance if _archive_progress else None
     return ue_packages(((f'/{rel}#{label(name)}', lambda name=name: [(0, pk.read(name, decode=oodle, progress=progress))], ue_member_kind(pak_path(pk.mount, name)))
@@ -4486,6 +4501,10 @@ def scan_file(args, decoded=None):
 
 def scan_file_in(args):
     path, rel = args[:2]
+    # The jobs of each pak are contiguous. Release its file (including a possible
+    # expanded NUP extent) before the next archive or the ordinary file scan.
+    if _PAKS and (path not in _PAKS or len(args) == 2):
+        close_paks()
     if len(args) > 2 and args[2][0] == 'unreadable': return rel, {}, set(), args[2]
     stem, ext = os.path.splitext(path)
     if ext in ('.data', '.patch', '.debug', '.nxpc') and os.path.exists(stem + '.dict'): return rel, {}, set(), {}   # read through its Next Level Games index (nlg_shaders)
@@ -5014,7 +5033,7 @@ def drop_decoder_checkpoints(rd):
 def main(require_complete=False):
     global _OOZ, _decoder_restarts
     _decoder_restarts = 0
-    _PAKS.clear()   # cached file descriptors belong to one mount
+    close_paks()   # cached file descriptors belong to one mount
     if sys.platform == 'android': refresh_mounts()
     uepak.aes_bytes, uepak.aes_seconds = 0, 0.0
     rd = os.environ.get('DM_SPLIT_RESUME')
@@ -5033,7 +5052,7 @@ def main(require_complete=False):
                 print(f"split: retrying with the game's archive decoder ({e})", flush=True)
             finish_decoder(interrupted=True)
             attempt, _OOZ = _OOZ, None
-            _PAKS.clear()
+            close_paks()
             _BYTES.clear()
             BAHS_VAR.clear()
             if rd: drop_decoder_checkpoints(rd)
@@ -5047,6 +5066,7 @@ def main(require_complete=False):
                 os.replace(active, os.path.join(rd, 'decoder.pending'))
             raise
     finally:
+        close_paks()
         _OOZ = None
         finish_decoder(interrupted=sys.exc_info()[0] is not None)
 
