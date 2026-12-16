@@ -44,6 +44,10 @@ int dm_guest_as_contains(uintptr_t a) { uintptr_t b = (uintptr_t)g_as; return g_
 // Guest RAM the graphics layer may back with GPU memory (dm/gfx/vk_android, placed Vulkan memory at the guest addresses): the regions whose pages are opened and given back here,
 // each page range before it is opened, and the give-back. The replay runs the host's page replacement while it excludes overlapping placements.
 __attribute__((weak)) void dm_gfx_guest_region(void *base, size_t size, const char *name) { (void)base; (void)size; (void)name; }
+#if PLAT_ANDROID
+static int g_alias_trial;
+extern int dm_gfx_fresh_alias(uintptr_t lo, size_t n) __attribute__((weak));
+#endif
 __attribute__((weak)) int dm_gfx_guest_open(void *lo, size_t n) { return mprotect(lo, n, PROT_READ | PROT_WRITE); }
 __attribute__((weak)) int dm_gfx_guest_release(uintptr_t lo, uintptr_t hi, int (*replace)(uintptr_t, uintptr_t)) { return replace(lo, hi); }
 static void *alias_windows_thread(void *arg);
@@ -138,6 +142,10 @@ static void mem_init_once(void) {
 #endif
     LOG("guest AS %p +%#llx  heap %p alias %p stack %p", g_as, (unsigned long long)g_reserve, g_heap, g_alias, g_stack);
     dm_gfx_guest_region(g_heap, g_heap_cap, "heap"); dm_gfx_guest_region(g_alias, g_alias_cap, "alias");
+#if PLAT_ANDROID
+    const char *trial = getenv("DM_MEM_ALIAS_TRIAL"), *saver = getenv("DM_VK_RAM_SAVER");
+    g_alias_trial = trial && !strcmp(trial, "1") && saver && !strcmp(saver, "2") && pg == 4096;
+#endif
     const char *aw = getenv("DM_ALIAS_WINDOWS");
     if (aw && atoi(aw) > 0) { pthread_t th; if (!pthread_create(&th, NULL, alias_windows_thread, (void *)(uintptr_t)atoi(aw))) pthread_detach(th); }
     const char *rf = getenv("DM_REGIONS");
@@ -889,7 +897,17 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
             unsigned history = alias_history_begin(mlo, mhi, commit);
 #endif
             if (commit) {
-                if (dm_gfx_guest_open((void *)mlo, mhi - mlo)) {
+                int opened = 0;
+#if PLAT_ANDROID
+                // Only pristine physical mappings qualify. No existing page, exposed sibling or source of a live mapping.
+                if (g_alias_trial && size >= 65536 && (uint64_t)changed == size && dm_gfx_fresh_alias &&
+                    !map_source_busy(lo, size)) {
+                    int64_t first, last;
+                    bits_span(g_alias_exposed, off >> 12, (off + size) >> 12, &first, &last);
+                    if (first < 0) opened = dm_gfx_fresh_alias(lo, size);
+                }
+#endif
+                if (opened < 0 || (!opened && dm_gfx_guest_open((void *)mlo, mhi - mlo))) {
                     int err = errno; maps_red("MapPhysicalMemory mprotect", mlo, mhi - mlo, err);
                     die("SVC %#x mprotect %p+%#zx errno=%d", num, (void *)a, size, err);
                 }

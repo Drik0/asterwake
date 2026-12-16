@@ -75,6 +75,81 @@ int main(void) {
                             "-I", str(VKA), "-x", "c", "-", "-o", exe], input=code, text=True, check=True)
             subprocess.run([exe], check=True, timeout=10)
 
+    def test_new_alias_mapping(self):
+        src = (VKA / "vka_mem.c").read_text()
+        s = src[src.index("static int fresh_alias_fd("):src.index("static vkfb_pages g_fb_pages;")]
+        code = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <sys/mman.h>
+#include <sys/statvfs.h>
+#include <assert.h>
+#include <string.h>
+#define PLAT_GUEST_MAP (MAP_ANON|MAP_PRIVATE)
+static int fault, placed, over, calls, waits, pending;
+static struct { uintptr_t lo, hi; } g_sg[1], g_give_region[2];
+static _Atomic uint64_t fresh_committed, fresh_wait, fresh_calls, fresh_failed;
+static pthread_mutex_t g_pl=PTHREAD_MUTEX_INITIALIZER, g_fbmu=PTHREAD_MUTEX_INITIALIZER;
+static int g_fb;
+static int sg_find(uintptr_t p){return placed?0:-1;}
+static int vka_ok(void){return 1;}
+static void give_map_wait(uintptr_t l,uintptr_t h,int d){assert(!d);waits++;if(pending){placed=1;pending=0;}}
+static int vkfb_overlaps(int *t,uintptr_t lo,uintptr_t hi){return over;}
+static uint64_t mono_ns(void){return 1;}
+static void dm_prot_known(uintptr_t a,size_t n,int prot){assert(prot==(PROT_READ|PROT_WRITE));calls++;}
+static void plat_mem_name_guest(void *p,size_t n){}
+static void *wrap_mmap(void *p,size_t n,int prot,int flags,int fd,off_t off){
+  if(fault==1 && fd>=0){assert(!munmap(p,n)); errno=ENOMEM;return MAP_FAILED;}
+  return mmap(p,n,prot,flags,fd,off);
+}
+static int64_t vkfb_alloc(int fd,uint64_t *size,uint64_t n){
+ if(fault==2)return -ENOSPC;
+ assert(n>0 && !ftruncate(fd,*size+n)); *size+=n;return *size-n;
+}
+static int host_open(char *tmp,int fl){return mkstemp(tmp);}
+static int host_space(int fd,struct statvfs *st){st->f_bavail=10000000;st->f_frsize=4096;return 0;}
+#define mkostemp host_open
+#define getpagesize() 4096
+#define fstatvfs(fd,st) host_space(fd,st)
+#define mmap wrap_mmap
+""" + s + r"""
+#undef mmap
+int main(int argc,char **argv) {
+ fault=atoi(argv[1]); size_t n=65536;
+ setenv("TMPDIR",argv[2],1);
+ setenv("DM_MEM_ALIAS_TRIAL",fault==3?"0":"1",1);
+ setenv("DM_VK_RAM_SAVER",fault==4?"1":"2",1);
+ unsigned char *p=mmap(NULL,4*n,PROT_NONE,PLAT_GUEST_MAP,-1,0);
+ assert(p!=MAP_FAILED); uintptr_t a=(uintptr_t)p;g_give_region[1].lo=a;g_give_region[1].hi=a+4*n;
+ assert(!dm_gfx_fresh_alias(a,4096)&&!dm_gfx_fresh_alias(a+1,n)&&!dm_gfx_fresh_alias(a+4*n,n));
+ if(fault>=2){assert(!dm_gfx_fresh_alias(a,n));assert(!calls && fresh_failed==(fault==2));return 0;}
+ pending=1;g_sg[0].hi=a+n;assert(!dm_gfx_fresh_alias(a,n) && !pending);placed=0;
+ over=1;assert(!dm_gfx_fresh_alias(a,n));over=0;
+ assert(dm_gfx_fresh_alias(a,n)==1 && calls==1 && waits==3);
+ for(int i=0;i<n;i++)assert(p[i]==0);
+ memset(p,0x23,n);
+ if(fault){assert(fresh_failed==1&&!fresh_committed);return 0;}
+ assert(dm_gfx_fresh_alias(a+n,n)==1);memset(p+n,0x99,n);
+ assert(mmap(p,n,PROT_NONE,PLAT_GUEST_MAP|MAP_FIXED,-1,0)==p);
+ assert(dm_gfx_fresh_alias(a,n)==1 && fresh_committed==3*n);
+ for(int i=0;i<n;i++)assert(!p[i] && p[n+i]==0x99);
+ assert(!munmap(p,4*n));
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "alias"
+            source = out.with_suffix(".c")
+            source.write_text(code)
+            subprocess.run(["cc", "-std=gnu11", "-fsanitize=address,undefined", str(source), "-o", str(out)], check=True)
+            for fault in range(5):
+                subprocess.run([str(out), str(fault), tmp], check=True)
+
     def test_failed_move_preserves_original_bytes(self):
         src = (VKA / "vka_mem.c").read_text()
         hdr = (VKA / "vka_fileback.h").read_text()
@@ -128,7 +203,9 @@ static void *vkfb_mremap_to(void *t, size_t n, uintptr_t lo) {
     return (void *)lo;
 }
 #define vkfb_mapped(lo,n) 0
-#define vkfb_touched(pm,a,k,tb) memset(tb,1,k)
+// A clean file page can be absent from both RAM and swap.
+static int reclaimed;
+#define vkfb_touched(pm,a,k,tb) memset(tb,!reclaimed || (pm) < 0,k)
 #define VKFB_DROP (64 << 20)
 #define vkfb_drop(...) ((void)0)
 """
@@ -156,7 +233,10 @@ static vkfb_tab g_fb, g_fbk;
 #define plat_mem_name_guest(a,b) ((void)0)
 #define swap_end_ok(a) ((void)0)
 #define swap_end() ((void)0)
-#define g_fb_pm -1
+#define g_fb_pm 42
+static struct { uintptr_t lo, hi; } g_give_region[2];
+static int fresh_committed;
+#define atomic_load(x) (*(x))
 #define vkfb_mark(...) assert(g_pl && g_fbmu && !g_fb.reserved)
 #define atomic_store(a,b) ((void)0)
 #define atomic_fetch_add(a,b) 0
@@ -201,6 +281,9 @@ int main(void) {
     assert(!g_pl && !g_fbmu && !g_fb.n && !g_fb.reserved && !punched);
     assert(allocations == 1 && arena[0] == 0xac);
     table_fail = 0;
+    reclaimed = fresh_committed = 1;
+    g_give_region[1].lo = (uintptr_t)arena;
+    g_give_region[1].hi = (uintptr_t)arena + sizeof arena;
     fail_move = fail_anon = fail_file = 1;
     run();  // the guest range could not be restored, preserve the only file copy
     assert(!punched && !g_fb.n && !g_fb.reserved);
@@ -211,6 +294,7 @@ int main(void) {
     fail_file = 0;
     run();  // staging has been freed, direct file mapping succeeds
     assert(g_fb.n == 1 && !g_fb.reserved && !punched);
+    reclaimed = 0;
     // A release splits a different piece while the last slot is reserved.
     g_fb.cap = 2;
     g_fb.reserved = 1;

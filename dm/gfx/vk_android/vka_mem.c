@@ -33,6 +33,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/statvfs.h>
 #include <sys/syscall.h>
 #include <stdarg.h>
 #include <unistd.h>
@@ -2028,6 +2029,7 @@ static void rss_slurp(const char *path, char *b, size_t n) {
     size_t have = 0; ssize_t k; while (have + 1 < n && (k = read(fd, b + have, n - 1 - have)) > 0) have += (size_t)k;
     close(fd); b[have] = 0;
 }
+static _Atomic uint64_t fresh_committed, fresh_calls, fresh_wait, fresh_failed;
 static void rss_log(const char *why) {
     uint8_t *gb; size_t gs; void svc_guest_range(uint8_t **base, size_t *size); svc_guest_range(&gb, &gs);
     static char buf[131072], roll[2048], mi[4096], line[1536];
@@ -2046,6 +2048,10 @@ static void rss_log(const char *why) {
     rss_slurp("/proc/self/smaps_rollup", roll, sizeof roll); rss_slurp("/proc/meminfo", mi, sizeof mi);
     vkrs_format(line, sizeof line, &st, roll, mi);
     LOGQ(mem, "[mem] rss: %s; read in %.0f ms (%s, DM_MEM_RSSLOG)", line, ms, why);
+    if (atomic_load(&fresh_committed) || atomic_load(&fresh_failed))
+        LOGQ(mem, "[mem] alias trial cumulative %llu KiB in %llu mappings, %llu failures, %.1f ms setup",
+             (unsigned long long)atomic_load(&fresh_committed) / 1024, (unsigned long long)atomic_load(&fresh_calls),
+             (unsigned long long)atomic_load(&fresh_failed), atomic_load(&fresh_wait) / 1e6);
 }
 static void *rss_main(void *arg) {
     int period = (int)(intptr_t)arg;
@@ -2106,6 +2112,74 @@ int vka_mod_off(uint64_t addr, const char **name, uint64_t *off) {
 // back, the file's blocks on disk, the process's write_bytes since the first move (all of its writes to storage, not only these), the failures
 static pthread_mutex_t g_fbmu = PTHREAD_MUTEX_INITIALIZER;   // the table and the file's size; lock order g_pl, then g_fbmu (never held across a swap)
 static vkfb_tab g_fb; static _Atomic int g_fb_n;            // pieces still mapped from the file (g_fb_n: their count, read without the lock)
+// Experimental storage for fully new alias pages on Strong. Unlinked, bounded, single-use extents. A placement or a
+// release replaces the VMA normally. Nothing can reclaim or recycle a live file offset.
+// Called under the SVC mapping lock. No storage reservation under the renderer lock.
+static int fresh_alias_fd(void) {
+    const char *e = getenv("DM_MEM_ALIAS_TRIAL"), *rs = getenv("DM_VK_RAM_SAVER"), *dir = getenv("TMPDIR");
+    if (!e || strcmp(e, "1") || !rs || strcmp(rs, "2") || !dir || !*dir || getpagesize() != 4096) return -1;
+    char tmp[512];
+    int len = snprintf(tmp, sizeof tmp, "%s/aw-alias-XXXXXX", dir);
+    if (len <= 0 || (size_t)len >= sizeof tmp) return -1;
+    int fd = mkostemp(tmp, O_CLOEXEC);
+    if (fd < 0) return -1;
+    struct statvfs st;
+    if (unlink(tmp) || fstatvfs(fd, &st) || (uint64_t)st.f_bavail * st.f_frsize < (8ull << 30)) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+int dm_gfx_fresh_alias(uintptr_t lo, size_t n) {
+    static int fd = -2;
+    static uint64_t reserved, next;
+    const uint64_t limit = 1280ull << 20;
+    if (n < 65536 || n > limit - next || ((lo | n) & 4095) || lo < g_give_region[1].lo ||
+        lo >= g_give_region[1].hi || n > g_give_region[1].hi - lo || !vka_ok()) return 0;
+    if (fd == -2) fd = fresh_alias_fd();
+    if (fd < 0) return 0;
+    uint64_t t = mono_ns();
+    if (next + n > reserved) {
+        uint64_t block = 16ull << 20;
+        uint64_t end = (next + n + block - 1) & ~(block - 1);
+        if (vkfb_alloc(fd, &reserved, end - reserved) < 0) {
+            close(fd); fd = -1;
+            atomic_fetch_add(&fresh_failed, 1);
+            return 0;
+        }
+    }
+    uintptr_t hi = lo + n;
+    pthread_mutex_lock(&g_pl);
+    // A detached placement can still be publishing bytes, even with synchronous give-back.
+    give_map_wait(lo, hi, 0);
+    int si = sg_find(hi - 1);
+    pthread_mutex_lock(&g_fbmu);
+    int busy = (si >= 0 && g_sg[si].hi > lo) || vkfb_overlaps(&g_fb, lo, hi);
+    pthread_mutex_unlock(&g_fbmu);
+    int opened = 0;
+    if (!busy) {
+        void *p = mmap((void *)lo, n, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_SHARED, fd, (off_t)next);
+        if (p == (void *)lo) {
+            next += n;
+            atomic_fetch_add(&fresh_committed, n);
+            atomic_fetch_add(&fresh_calls, 1);
+            opened = 1;
+        } else {
+            // MAP_FIXED failure may leave a hole. Only uncommitted host pages qualify.
+            atomic_fetch_add(&fresh_failed, 1);
+            close(fd); fd = -1;
+            p = mmap((void *)lo, n, PROT_READ | PROT_WRITE, PLAT_GUEST_MAP | MAP_FIXED, -1, 0);
+            opened = p == (void *)lo ? 1 : -1;
+            if (opened > 0) plat_mem_name_guest(p, n);
+        }
+        if (opened > 0) dm_prot_known(lo, n, PROT_READ | PROT_WRITE);
+    }
+    int err = errno;
+    pthread_mutex_unlock(&g_pl);
+    atomic_fetch_add(&fresh_wait, mono_ns() - t);
+    if (opened < 0) errno = err;
+    return opened;
+}
 static vkfb_pages g_fb_pages;   // published with the first g_fb_n, for the memcpy counters only
 static void fr_report(void);
 static void fb_copy_init(void) {
@@ -2217,7 +2291,10 @@ void dm_gfx_pool_fileback(const void *mem, uint64_t size, int kind) {   // hle_n
     if (known) {
         swap_begin(lo, hi);
         prot_readonly(pr, npr);   // writers wait in the fault hook from here
-        r = vkfb_to_file(g_fb_fd, (uint64_t)off, lo, size, rr, nrr, g_fb_pm, keep, &copied, &lost);
+        // A clean, reclaimed file page may have neither the present nor the swap bit.
+        // Preserve the data even if the trial stopped reserving storage earlier.
+        int trial = atomic_load(&fresh_committed) && lo < g_give_region[1].hi && hi > g_give_region[1].lo;
+        r = vkfb_to_file(g_fb_fd, (uint64_t)off, lo, size, rr, nrr, trial ? -1 : g_fb_pm, keep, &copied, &lost);
         if (lost > 0) plat_mem_name_guest((void *)lo, size);   // (mapped again as anonymous memory from the copy)
         if (!r || lost > 0) prot_apply(pr, npr);   // the new mapping is read-write: the protections the range had
         else if (!lost) for (int i = 0; i < npr; i++) sw_mprotect(pr[i].lo, pr[i].hi - pr[i].lo, pr[i].prot);   // not moved: the old pages, their protections back
