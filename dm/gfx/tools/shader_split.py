@@ -4365,13 +4365,13 @@ def shared_shaders(romfs, main, files, ued, prefix, uniq, results=None):
                 if key not in latest or i > latest[key][0]: latest[key] = (i, value)   # noqa: B023  # called within this iteration
         cache = ScanCache(os.path.join(rd, 'shared', hashlib.sha256((romfs + '\0' + name).encode()).hexdigest()),
                           digest, restore=merge) if rd else ScanCache(None)
-        def save(job, records):
+        def save(job, records, label=label):
             # This is last_entries' precedence with KEEP applied before the next record.
             batch = {}
             for i, (where, st, ctl, code) in ue_entries(label, records):
                 key = skey(ctl, code)
                 if i >= batch.get(key, (-1,))[0]: batch[key] = i, entry(where, st, ctl, code, key)
-            result = (label, batch, set(), {})   # noqa: B023  # called within this iteration
+            result = (label, batch, set(), {})
             merge(job, result)
             cache.add(job, [result])   # noqa: B023  # called within this iteration
         try:
