@@ -317,6 +317,9 @@
     <string name="game_cover_crop_hint">Arrastra para mover, pellizca para ampliar. Mando: la cruceta o el stick izquierdo mueve, L1 / R1 amplía, A confirma, B cancela.</string>
     <string name="game_cover_could_not_be_read">No se pudo leer esa imagen.</string>
     <string name="game_gpu_driver_takes_effect_at">Controlador de GPU (se aplica al iniciar el juego la próxima vez)</string>
+    <string name="game_gpu_diagnostics">Diagnóstico de GPU</string>
+    <string name="game_gpu_diagnostics_off">Actívalo si la GPU se bloquea o hay fallos gráficos. El registro adicional puede ralentizar el juego.</string>
+    <string name="game_gpu_diagnostics_on">El registro adicional comenzará al volver a iniciar el juego y puede ralentizarlo. Reproduce el problema y elige %1$s › %2$s.</string>
     <string name="game_gpu_timing">Tiempos de GPU</string>
     <string name="game_hidden_layers_off">Omitir capas ocultas</string>
     <string name="game_hide_advanced">Ocultar Avanzado</string>

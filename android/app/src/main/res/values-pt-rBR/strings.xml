@@ -317,6 +317,9 @@
     <string name="game_cover_crop_hint">Arraste para mover e faça o gesto de pinça para ajustar o zoom. No controle, use o direcional ou o analógico esquerdo para mover, L1 / R1 para ajustar o zoom, A para confirmar e B para cancelar.</string>
     <string name="game_cover_could_not_be_read">Não foi possível ler a imagem.</string>
     <string name="game_gpu_driver_takes_effect_at">Driver da GPU (aplicado na próxima inicialização do jogo)</string>
+    <string name="game_gpu_diagnostics">Diagnóstico da GPU</string>
+    <string name="game_gpu_diagnostics_off">Ative se a GPU travar ou houver falhas gráficas. O registro extra pode deixar o jogo mais lento.</string>
+    <string name="game_gpu_diagnostics_on">O registro extra começa na próxima inicialização e pode deixar o jogo mais lento. Reproduza o problema e selecione %1$s › %2$s.</string>
     <string name="game_gpu_timing">Temporização da GPU</string>
     <string name="game_hidden_layers_off">Pular camadas ocultas</string>
     <string name="game_hide_advanced">Ocultar Avançado</string>

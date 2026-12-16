@@ -315,6 +315,9 @@
     <string name="game_cover_crop_hint">Kéo để di chuyển, chụm hoặc tách hai ngón để thu phóng. Trên tay cầm, dùng phím điều hướng hoặc cần trái để di chuyển, L1 / R1 để thu phóng, A để xác nhận, B để hủy.</string>
     <string name="game_cover_could_not_be_read">Không đọc được ảnh này.</string>
     <string name="game_gpu_driver_takes_effect_at">Trình điều khiển GPU (có hiệu lực từ lần khởi động trò chơi tiếp theo)</string>
+    <string name="game_gpu_diagnostics">Chẩn đoán GPU</string>
+    <string name="game_gpu_diagnostics_off">Bật khi GPU bị treo hoặc hình ảnh bị lỗi. Việc ghi nhật ký chi tiết có thể làm chậm trò chơi.</string>
+    <string name="game_gpu_diagnostics_on">Nhật ký chi tiết sẽ được ghi từ lần khởi chạy tiếp theo và có thể làm chậm trò chơi. Hãy tái hiện lỗi rồi chọn %1$s › %2$s.</string>
     <string name="game_gpu_timing">Đo thời gian GPU</string>
     <string name="game_hidden_layers_off">Bỏ qua lớp bị che</string>
     <string name="game_hide_advanced">Ẩn mục Nâng cao</string>

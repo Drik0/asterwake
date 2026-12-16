@@ -315,6 +315,9 @@
     <string name="game_cover_crop_hint">拖动移动，双指缩放。手柄：十字键或左摇杆移动，L1 / R1 缩放，A 确认，B 取消。</string>
     <string name="game_cover_could_not_be_read">无法读取该图片。</string>
     <string name="game_gpu_driver_takes_effect_at">GPU 驱动（下次启动游戏时生效）</string>
+    <string name="game_gpu_diagnostics">GPU 诊断</string>
+    <string name="game_gpu_diagnostics_off">遇到 GPU 卡死或画面异常时启用。记录详细日志可能会降低游戏性能。</string>
+    <string name="game_gpu_diagnostics_on">下次启动时开始记录详细日志，可能会降低游戏性能。复现问题后，选择“%1$s › %2$s”。</string>
     <string name="game_gpu_timing">GPU 计时</string>
     <string name="game_hidden_layers_off">跳过隐藏图层</string>
     <string name="game_hide_advanced">隐藏高级选项</string>

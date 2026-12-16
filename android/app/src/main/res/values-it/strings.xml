@@ -317,6 +317,9 @@
     <string name="game_cover_crop_hint">Trascina per spostare, pizzica per ingrandire. Controller: croce direzionale o stick sinistro sposta, L1 / R1 ingrandisce, A conferma, B annulla.</string>
     <string name="game_cover_could_not_be_read">Impossibile leggere questa immagine.</string>
     <string name="game_gpu_driver_takes_effect_at">Driver GPU (ha effetto al prossimo avvio del gioco)</string>
+    <string name="game_gpu_diagnostics">Diagnostica GPU</string>
+    <string name="game_gpu_diagnostics_off">Attiva in caso di blocchi della GPU o difetti grafici. Il log dettagliato può rallentare il gioco.</string>
+    <string name="game_gpu_diagnostics_on">Il log dettagliato sarà attivo dal prossimo avvio e può rallentare il gioco. Riproduci il problema, poi scegli %1$s › %2$s.</string>
     <string name="game_gpu_timing">Temporizzazione GPU</string>
     <string name="game_hidden_layers_off">Salta livelli nascosti</string>
     <string name="game_hide_advanced">Nascondi Avanzate</string>

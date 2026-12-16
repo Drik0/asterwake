@@ -315,6 +315,9 @@
     <string name="game_cover_crop_hint">ドラッグで移動、ピンチで拡大縮小します。コントローラでは方向キーか左スティックで移動、L1 / R1で拡大縮小、Aで決定、Bでキャンセルします。</string>
     <string name="game_cover_could_not_be_read">画像を読み込めませんでした。</string>
     <string name="game_gpu_driver_takes_effect_at">GPUドライバ（次回のゲーム起動時に反映）</string>
+    <string name="game_gpu_diagnostics">GPU 診断</string>
+    <string name="game_gpu_diagnostics_off">GPU のフリーズや表示の乱れを調べるときに有効にします。詳細なログを記録するとゲームが遅くなることがあります。</string>
+    <string name="game_gpu_diagnostics_on">次回起動時から詳細なログを記録します。ゲームが遅くなることがあります。問題を再現してから、%1$s › %2$s を選んでください。</string>
     <string name="game_gpu_timing">GPUタイミング</string>
     <string name="game_hidden_layers_off">隠れたレイヤーをスキップ</string>
     <string name="game_hide_advanced">詳細設定を隠す</string>

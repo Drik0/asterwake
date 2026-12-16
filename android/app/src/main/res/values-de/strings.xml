@@ -316,6 +316,9 @@
     <string name="game_cover_crop_hint">Ziehen zum Verschieben, Pinch zum Zoomen. Controller: Steuerkreuz oder linker Stick bewegt, L1 / R1 zoomt, A bestätigt, B bricht ab.</string>
     <string name="game_cover_could_not_be_read">Dieses Bild konnte nicht gelesen werden.</string>
     <string name="game_gpu_driver_takes_effect_at">GPU-Treiber (gilt ab dem nächsten Spielstart)</string>
+    <string name="game_gpu_diagnostics">GPU-Diagnose</string>
+    <string name="game_gpu_diagnostics_off">Bei GPU-Hängern oder Grafikfehlern aktivieren. Zusätzliche Protokolle können das Spiel verlangsamen.</string>
+    <string name="game_gpu_diagnostics_on">Ab dem nächsten Start werden mehr Details protokolliert. Das kann das Spiel verlangsamen. Stelle das Problem nach und wähle dann %1$s › %2$s.</string>
     <string name="game_gpu_timing">GPU-Timing</string>
     <string name="game_hidden_layers_off">Verdeckte Ebenen überspringen</string>
     <string name="game_hide_advanced">Erweitert ausblenden</string>

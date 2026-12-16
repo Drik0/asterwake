@@ -318,6 +318,9 @@
     <string name="game_cover_crop_hint">Przeciągnij, aby przesunąć, ściśnij palcami, aby powiększyć. Pad: krzyżak lub lewa gałka przesuwa, L1 / R1 powiększa, A zatwierdza, B anuluje.</string>
     <string name="game_cover_could_not_be_read">Nie można odczytać tego obrazu.</string>
     <string name="game_gpu_driver_takes_effect_at">Sterownik GPU (zadziała od następnego uruchomienia gry)</string>
+    <string name="game_gpu_diagnostics">Diagnostyka GPU</string>
+    <string name="game_gpu_diagnostics_off">Włącz w razie zawieszania się GPU lub błędów obrazu. Dodatkowe logi mogą spowolnić grę.</string>
+    <string name="game_gpu_diagnostics_on">Od następnego uruchomienia gra będzie zapisywać więcej szczegółów, co może ją spowolnić. Odtwórz problem i wybierz %1$s › %2$s.</string>
     <string name="game_gpu_timing">Pomiar czasu GPU</string>
     <string name="game_hidden_layers_off">Pomiń ukryte warstwy</string>
     <string name="game_hide_advanced">Ukryj zaawansowane</string>

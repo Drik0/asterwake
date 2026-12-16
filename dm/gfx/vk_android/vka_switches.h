@@ -178,6 +178,7 @@
     X(DM_VK_GPU_FLOOR_LOG,       0, live, perf, "1", 0, "1 / 2: 1 logs each change of the automatic GPU clock floor (frame, span p90, period); 2 also every floor the...") \
     X(DM_VK_GPU_FLOOR_PERIOD,    0.0, live, perf, "", 0, "=<ms>: the period every GPU clock floor aims at (DM_VK_GPU_FLOOR_AUTO=1, the ADPF floor); 33.3 the cap before...") \
     X(DM_VK_GPU_TAKEOVER_RELOAD, 0, live, tex, "", 1, "1/2: a texture taking over a GPU-owned image of a dead pool (2: any) reloads it") \
+    X(DM_VK_GRID_TRACE,          0, restart, tex, "", 0, "2 records terrain probes and mip writeback decisions") \
     X(DM_VK_GSR2_BOXMOTW,        NAN, live, present, "", 0, "=<w>: overrides the GSR2 tune's motion -> history box shrink (dev A/B on top of the row)") \
     X(DM_VK_GSR2_BSMOV,          NAN, live, present, "", 0, "=<0..1>: overrides the GSR2 tune's history box shrink along the motion ramp") \
     X(DM_VK_GSR2_CLARITY,        2, live, present, "", 0, "=<0..4>: the GSR2 stand-in's Motion clarity step: 0 Steadiest .. 2 Balanced (tune m2) .. 4 Clearest (less...") \

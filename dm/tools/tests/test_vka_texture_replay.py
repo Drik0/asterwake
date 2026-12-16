@@ -18,7 +18,11 @@ def section(first, end):
 def run_fixture(code, *sources, args=((),)):
     with tempfile.TemporaryDirectory() as tmp:
         source = Path(tmp) / "replay.c"
-        source.write_text(code)
+        source.write_text("""#define vka_grid_enabled 0
+#define grid_overlap(...) ((void)0)
+#define grid_register(...) ((void)0)
+#define grid_reject(...) 0
+""" + code)
         exe = source.with_suffix("")
         subprocess.run(["cc", "-std=gnu11", "-Werror", "-fsanitize=address,undefined",
                         "-I", DM / "gfx/vk_android", "-I", DM / "gfx/nvn", "-I", DM / "gfx/nvn/include",
@@ -379,6 +383,53 @@ int main(void) {
             assert(im.edged == !skip && im.edge_skipped == skip && g_edge.skip == skip);
         }
     }
+}
+""")
+
+    def test_grid_copies_opt_in(self):
+        mem = (DM / "gfx/vk_android/vka_mem.c").read_text()
+        code = r"""
+#include <assert.h>
+#include <errno.h>
+#include <stdatomic.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+static unsigned reads;
+static int fail;
+static int plat_mem_read(uintptr_t p, void *dst, size_t bytes) {
+    reads++;
+    if (fail) return -1;
+    memcpy(dst, (const void *)p, bytes);
+    return 0;
+}
+#define fresh_memcpy memcpy
+#define mono_ns() 0
+#define VLOG(...) ((void)0)
+"""
+        code += mem[mem.index("enum { GRID_CPU_BYTES"):mem.index("// ---------- Resident keeper")]
+        run_fixture(code + r"""
+int main(void) {
+    static unsigned char src[GRID_CPU_BYTES], dst[GRID_CPU_BYTES];
+    unsetenv("DM_MEM_FILEBACK_FRESH");
+    unsetenv("DM_VK_GRID_TRACE");
+    assert(dm_gfx_guest_memcpy() == (void *)fresh_memcpy);
+    setenv("DM_VK_GRID_TRACE", "0", 1);
+    assert(dm_gfx_guest_memcpy() == (void *)fresh_memcpy);
+    setenv("DM_VK_GRID_TRACE", "2", 1);
+    assert(dm_gfx_guest_memcpy() == (void *)grid_cpu_memcpy);
+    src[sizeof src-1] = 73;
+    grid_cpu_memcpy(dst, src, sizeof src-1);
+    assert(!reads && !dst[sizeof dst-1]);
+    grid_cpu_memcpy(dst, src, sizeof src);
+    assert(reads == 2 && !memcmp(src, dst, sizeof src));
+    fail = 1;
+    src[0] = 94;
+    grid_cpu_memcpy(dst, src, sizeof src);
+    assert(reads == 4 && !memcmp(src, dst, sizeof src));
+    assert(grid_cpu_sample(src).nz == -1);
+    setenv("DM_MEM_FILEBACK_FRESH", "0", 1);
+    assert(!dm_gfx_guest_memcpy());
 }
 """)
 
@@ -1632,6 +1683,7 @@ int main(int argc, char **argv) {
 #include "nvn_obj.h"
 #include "vka_shlib.h"
 #include "vka_bind.h"
+static struct grid_tag { uint64_t key; int tid; unsigned binding; int stage; } vka_grid_tag;
 typedef struct { uint64_t key; const vka_shlib *lib; const dmsh_vk_entry *e; } vka_shader;
 typedef int vka_dstate, c0_at;
 static struct { int null_desc, minmax, descriptor_join, replay_hot; } V;

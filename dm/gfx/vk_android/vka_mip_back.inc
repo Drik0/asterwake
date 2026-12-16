@@ -31,6 +31,9 @@ static int mip_pipeline(void) {
 
 // Device setup runs once before publishing V, outside both replay and the texture lock.
 void vka_mip_prepare(void) {
+    const char *opt=getenv("DM_VK_GRID_TRACE");
+    vka_grid_enabled=opt && atoi(opt)==2 ? 2 : 0;
+    if (vka_grid_enabled) VLOG("grid trace mode=%d mip writeback=%d slots=%d bytes=%d",vka_grid_enabled,VKA_ENV("DM_VK_MIP_WRITEBACK",DM_GAME_TEX_MIP_WRITEBACK),GRID_SLOTS,GRID_SIZE);
     if (!mip_pipeline()) VRED("Cannot prepare the tiled mip copy pipeline");
 }
 
@@ -91,18 +94,18 @@ typedef struct {
     VkBufferImageCopy regions[16];
 } mip_snapshot;
 static int mip_store(VkCommandBuffer cb, vka_img *im, uint64_t target, mip_snapshot **save) {
-    if (im->mip_pgen != im->pgen || !im->gpu_first || !im->gpu_owned || !im->inited || !mip_candidate(im)) return 0;
+    if (im->mip_pgen != im->pgen || !im->gpu_first || !im->gpu_owned || !im->inited || !mip_candidate(im)) return grid_reject(im,"candidate");
     unsigned pf = 0; int sp = 0;
     if (nvn_pool_live(im->pool, &pf, &sp) != im->pgen || sp || !(pf & NVN_MEMORY_POOL_FLAGS_CPU_CACHED) ||
-        pf & (NVN_MEMORY_POOL_FLAGS_VIRTUAL | NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS)) return 0;
+        pf & (NVN_MEMORY_POOL_FLAGS_VIRTUAL | NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS)) return grid_reject(im,"pool");
     // A whole-chain copy requires an uncontested, tracked source. A competing
     // image, CPU edit or buffer writer can own even a single row in the chain.
     uintptr_t a = (uintptr_t)im->mem;
     uint64_t n = im->L.size;
-    if (save && (g_gml_none || gml_may_write(a, n, 0))) return 0;
+    if (save && (g_gml_none || gml_may_write(a, n, 0))) return grid_reject(im,"global");
     for (int i = 0; i < g_ngw; i++) {
         const gw_t *w = &g_gw[i];
-        if (w->seq > im->gw_seen && w->lo < a + n && w->hi > a) return 0;
+        if (w->seq > im->gw_seen && w->lo < a + n && w->hi > a) return grid_reject(im,"pending");
     }
     for (int i = 0; i < g_nlive; i++) {
         const vka_img *other = g_live[i];
@@ -118,12 +121,13 @@ static int mip_store(VkCommandBuffer cb, vka_img *im, uint64_t target, mip_snaps
             earlier && !other->gpu_owned && !other->gpu_last && !other->wr_frame &&
             !other->wt && !other->cpu_dirty && !other->wb_pending && !other->holds && !other->par && !other->nkids &&
             !other->vpool && !other->is_video && !other->block_source && !other->block_writer && !other->block_wrote;
+        if (vka_grid_enabled) grid_overlap(im, other, reader, !!save);
         if (reader) continue;
-        return 0;
+        return grid_reject(im,"alias");
     }
-    if (save && !mip_cpu_clean(im)) return 0;
+    if (save && !mip_cpu_clean(im)) return grid_reject(im,"dirty");
     VkBuffer dst; VkDeviceSize dest;
-    if (!vka_addr(target, n, &dst, &dest, NULL) || dest % V.sb_align) return 0;
+    if (!vka_addr(target, n, &dst, &dest, NULL) || dest % V.sb_align) return grid_reject(im,"destination");
     VkBufferImageCopy regions[16];
     mip_params p = {im->w, im->h, im->f.bpb, im->levels, nvn_gob_switch2, {0}, 0, 0};
     uint32_t count = 0;
@@ -131,7 +135,7 @@ static int mip_store(VkCommandBuffer cb, vka_img *im, uint64_t target, mip_snaps
         uint32_t bytes, h, z, bpb; unsigned th, td; uint64_t off;
         if (nvn_deswizzle_geom(&im->d, l, 0, &bytes, &h, &z, &off, &th, &td, &bpb) || z != 1 || th || td || bpb != p.bpb ||
             !bytes || !h || bytes > n || h > n || off % 512 || off >= im->L.size ||
-            off + ((bytes + 63) / 64) * 512ull * ((h + 7) / 8) > n) return 0;
+            off + ((bytes + 63) / 64) * 512ull * ((h + 7) / 8) > n) return grid_reject(im,"geometry");
         uint32_t pitch = (bytes + 3) & ~3u;
         p.off[l] = (uint32_t)off;
         regions[l] = (VkBufferImageCopy){off, pitch / bpb, h, {im->aspect, l, 0, 1}, {0, 0, 0}, {bytes / bpb, h, 1}};
@@ -139,14 +143,14 @@ static int mip_store(VkCommandBuffer cb, vka_img *im, uint64_t target, mip_snaps
     }
     mip_check check[MIP_CHECK_MAX];
     int checks = save ? 0 : mip_store_checks(a, n, check);
-    if (checks < 0) return 0;
+    if (checks < 0) return grid_reject(im, checks == MIP_CONFLICT ? "global_hit" : checks == MIP_LIMIT ? "global_limit" : "global_unknown");
     p.check_base = n / 4;
     p.checks = checks;
     VkDeviceSize scratch_bytes = n + 8u * p.checks;
     vka_span s;
-    if (!mip_pipe || !vka_scratch(scratch_bytes, V.sb_align > 4 ? V.sb_align : 4, &s)) return 0;
+    if (!mip_pipe || !vka_scratch(scratch_bytes, V.sb_align > 4 ? V.sb_align : 4, &s)) return grid_reject(im,"scratch");
     VkDescriptorSet set = vka_set_alloc(mip_dsl);
-    if (!set) return 0;
+    if (!set) return grid_reject(im,"descriptor");
     VkDescriptorBufferInfo buffers[2] = {{s.buf, s.off, scratch_bytes}, {dst, dest, im->L.size}};
     VkWriteDescriptorSet wr[2];
     for (uint32_t i = 0; i < 2; i++) wr[i] = (VkWriteDescriptorSet){VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = i,
@@ -154,7 +158,7 @@ static int mip_store(VkCommandBuffer cb, vka_img *im, uint64_t target, mip_snaps
     if (save && !(*save = malloc(sizeof **save))) return 0;
     // A CPU clear during the alias and log scans can restore exactly the
     // original upload. A producer may never accept that as a clean range.
-    if (!save && nvn_dirty_since_span(im->span, im->mem, n, im->stamp)) return 0;
+    if (!save && nvn_dirty_since_span(im->span, im->mem, n, im->stamp)) return grid_reject(im,"producer_race");
     vk.vkUpdateDescriptorSets(V.dev, 2, wr, 0, NULL);
     for (uint32_t l = 0; l < p.levels; l++) regions[l].bufferOffset += s.off;
     vka_barrier(cb);
@@ -181,6 +185,7 @@ static int mip_store(VkCommandBuffer cb, vka_img *im, uint64_t target, mip_snaps
     vk.vkCmdDispatch(cb, (count + 63) / 64, 1, 1);
     if (!save) {
         vka_barrier(cb);
+        if (vka_grid_enabled) grid_producer(im, &s, n, p.checks);
         return checks ? MIP_CONDITIONAL : MIP_STORED;
     }
     uint64_t submitted = vka_rp_fence();

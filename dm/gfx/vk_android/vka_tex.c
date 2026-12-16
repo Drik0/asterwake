@@ -351,6 +351,7 @@ static uint64_t g_park_once_bytes;   // the bytes of the keep 2 entries (under g
 static int g_npark, g_parkcap, g_npark_keep, g_park_ok; static uint64_t g_park_n, g_park_revived, g_park_expired, g_park_reused, g_park_stale, g_unused_n;   // (under g_tmu)
 static uint64_t g_sup_n, g_sup_b;   // DM_VK_IMG_SUPERSEDE: GPU-written images let go as overwritten, and their bytes (under g_tmu)
 static vktl_gone g_sup_gone[VKTL_GONE_N]; static int g_sup_regret;   // their textures, and how many were sampled again before the game drew them (under g_tmu)
+#include "vka_grid.inc"
 // GPU-only images lost to the limit prune. Keep the reason with the same bounded, one-use note as for supersede. Neither rule learns from the other's regrets.
 enum { GPU_LOAD = 1, GPU_GATE };
 static const char *const gpu_reason[] = {NULL, "load rule", "pressure gate"};
@@ -1222,6 +1223,7 @@ static void gw_add(int kind, uint64_t dst, uint64_t n, uint64_t src, uint32_t va
     if (!n) return;
     vka_tbuf_wrote(dst, n);   // (images of buffer textures over it are copied again at their next use)
     pthread_mutex_lock(&g_tmu);
+    if (vka_grid_enabled && kind==GW_COPY) grid_copy(src,dst,n,data!=NULL);
     if (kind != GW_UPDATE && (V.ub_join || V.ub_shadows)) atomic_fetch_add_explicit(&g_ub_write_epoch, 1, memory_order_release);
     if (g_ngw == g_gwcap) { g_gwcap = g_gwcap ? 2 * g_gwcap : 256; g_gw = realloc(g_gw, (size_t)g_gwcap * sizeof *g_gw); }
     if (kind == GW_OPAQUE)   // the same range again in this submission (a storage buffer bound by draw after draw): one entry, at the newest place
@@ -1687,7 +1689,9 @@ static void upload_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb, int 
     if (vka_nan_on()) { first_read(); im->hash = mem_hash(t->mem, t->L.size); }
     if (first && mip_moves && mip_restore(im, cb)) return;
     uint8_t *c = im->vpool ? NULL : gw_content(t->mem, t->L.size, &im->gw_seen);   // (a sparse pool's storage is read through its page table: upload_)
+    int overlay = c != NULL;
     if (!c && !im->vpool) c = unmapped_content(t);
+    if (vka_grid_enabled) grid_source(im, t, c, overlay, first);
     int direct = !c;
     if (c) { tex_t tc = *t; tc.mem = c; upload(im, &tc, cb); free(c); g_gw_over++; } else upload(im, t, cb);
     if (late_edges) late_hash(im, direct);
@@ -2770,6 +2774,7 @@ static int g_img_tight;   // RAM saver Strong out of RAM at the last limit updat
 static _Atomic int g_kind_due;   // DM_VK_IMG_DIAG with Strong out of RAM: the breakdown of the images at the next frame
 static int img_pressed(void) { return g_psi.pressed || g_img_tight; }
 void vka_tex_diag_frame(void) {   // (vka_exec.c, at a frame's end)
+    grid_frame();
     if (atomic_exchange(&g_kind_due, 0)) vka_tex_kind_log();
     if (vka_sup_diag()) {
         static uint64_t last;
@@ -4167,6 +4172,7 @@ cut:;
         if (atomic_load(&q->bad)) break;
         VkBufferImageCopy c = {q->s.off, q->bx * f->bw, q->by * f->bh, {im->aspect, q->lv, q->ly, 1}, {0, 0, 0}, {q->w, q->h, q->z}};
         vk.vkCmdCopyBufferToImage(cb, q->s.buf, im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+        if (vka_grid_enabled && !q->lv && !q->ly) grid_upload(im, q->s.ptr, q->pitch * q->by * q->z);
         bytes += q->pitch * q->by * q->z;
     }
     free(pc);
@@ -4224,6 +4230,7 @@ static void upload_(vka_img *im, const tex_t *t, VkCommandBuffer cb, uint64_t *n
             }
             VkBufferImageCopy c = {s.off, bx * f->bw, by * f->bh, {im->aspect, lv, ly, 1}, {0, 0, 0}, {w, h, z}};
             vk.vkCmdCopyBufferToImage(cb, s.buf, im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+            if (vka_grid_enabled && !lv && !ly) grid_upload(im, s.ptr, piece);
             bytes += piece;
             if (!(cb = vka_up_point(cb))) { im->mip_pgen = 0; free(part); *nbytes = bytes; return; }
         }
@@ -4369,7 +4376,10 @@ void vka_tex_writeback(VkCommandBuffer cb, uint64_t fence) {
             if (!im->mip_pgen || !im->refs || !fence || im->gpu_last != fence || img_pool_dead(im)) continue;
             // Never write into a range the CPU may already be reusing, even
             // if the current bytes still match the pre-render upload.
-            if (nvn_dirty_since_span(im->span, im->mem, im->L.size, im->stamp)) continue;
+            if (nvn_dirty_since_span(im->span, im->mem, im->L.size, im->stamp)) {
+                grid_reject(im, "producer_dirty");
+                continue;
+            }
             int stored = mip_store(cb, im, (uintptr_t)im->mem, NULL);
             if (stored) {
                 // The upload hash predates this GPU write. A later clear back
@@ -4756,6 +4766,7 @@ static void treg(int id, const tex_t *t, const view_t *v, int img) {
         if (id >= g_ntreg) { int n = g_ntreg ? g_ntreg : 1024; while (n <= id) n *= 2; g_treg = realloc(g_treg, (size_t)n * sizeof *g_treg); memset(g_treg + g_ntreg, 0, (size_t)(n - g_ntreg) * sizeof *g_treg); g_ntreg = n; }
         e = &g_treg[id];
     }
+    if (vka_grid_enabled) grid_register(id, &e->t, t);
     e->t = *t; e->has_v = v != NULL; if (v) e->v = *v; e->img = (uint8_t)img; e->pgen = nvn_pool_live(t->pool, NULL, NULL);
     if (vka_atlas_on()) atlas_event(t->serial, AO_REGISTER);
     if (idlog_id(id)) { idlog_watch(t->serial);
@@ -5643,7 +5654,7 @@ static VkImageView id_view_rec(int id, VkCommandBuffer cb, uint8_t dim, int stor
     if (storage || id <= 0 || id >= (1 << 20) || !VKA_ENV("DM_VK_TEX_MEMO", 1)) return id_view(id, cb, dim, storage, NULL, VK_FORMAT_UNDEFINED, actual, NULL);
     vmemo *m = vm_slot(id, dim);
     if (vm_hit(m, id, dim) && (!actual || m->fmt != VK_FORMAT_UNDEFINED)) {
-        if (m->im) { m->im->last_frame = vka_frame(); m->im->last_fence = vka_fence_last(); gpu_read(m->im, m->im->last_frame, 0); }
+        if (m->im) { m->im->last_frame = vka_frame(); m->im->last_fence = vka_fence_last(); gpu_read(m->im, m->im->last_frame, 0); if (vka_grid_enabled) grid_bound(m->im); }
         if (actual) *actual = m->fmt;
         return m->v;
     }
@@ -5760,7 +5771,7 @@ int vka_img_samp_rec(int tid, int sid, uint8_t dim, int filter, uint64_t *frame,
         pthread_mutex_lock(&g_tmu);
         if (!vm_hit(vm, tid, dim)) { pthread_mutex_unlock(&g_tmu); return 0; }
         vka_img *im = vm->im;
-        gpu_read(im, *frame, 0);
+        gpu_read(im, *frame, 0); if (vka_grid_enabled) grid_bound(im);
         if (im->last_frame < *frame) im->last_frame = *frame;
         if (im->last_fence < *fence) im->last_fence = *fence;
         if (fill) *m = (typeof(*m)){*vm, sid, filter, ver, s, im->img};
@@ -5866,7 +5877,7 @@ static VkImageView id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage,
     VkImageView sv = VK_NULL_HANDLE; int bind_view = VKA_ENV("DM_VK_POOL_SLOT_BIND", 0) != 0;
     if (g_set && vw && !force && id > 0 && id < (int)(e0.img ? g_nimg_slots : g_ntex_slots)) sv = bind_view ? vw : treg_dead(id, &e0) ? VK_NULL_HANDLE : view_of(&e0, im, -1, 0, VK_FORMAT_UNDEFINED, NULL);
     pthread_mutex_lock(&g_tmu);
-    if (vw && !writes) vka_img_read(im);
+    if (vw && !writes) { vka_img_read(im); if (vka_grid_enabled) grid_bound(im); }
     int put = sv && slot_put_locked(e0.img ? 2 : 0, id, sv, im->serial, 1);
     if (put && !e0.img && g_pfb_st && sv != g_null_view) g_pfb_st[id] &= (uint8_t)~PFB_NULL;
     if (put && !e0.img && sv != g_null_view) im->pool_named = 1;

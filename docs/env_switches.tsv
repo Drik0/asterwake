@@ -635,6 +635,7 @@ DM_VK_GPU_FLOOR_LO	switch	`=<ms>` (Android, live, default 5) `DM_VK_GPU_FLOOR_AU
 DM_VK_GPU_FLOOR_LOG	diagnostic	`1` / `2` (Android, live, off) `1` logs each change of the automatic GPU clock floor (frame, span p90, period); `2` also every floor the queue is given
 DM_VK_GPU_FLOOR_PERIOD	switch	`=<ms>` (Android, live, default 0 = the game's shortest period: the shortest present period it asked for, at most 16.7 ms) the period every GPU clock floor aims at (`DM_VK_GPU_FLOOR_AUTO=1`, the ADPF floor); `33.3` the cap before 2026-11-05
 DM_VK_GPU_TAKEOVER_RELOAD	diagnostic	(live) `1`: a new texture taking over a GPU-drawn image of a finalized pool gets its content from its own storage, as on the console; `2`: the same for a live pool too
+DM_VK_GRID_TRACE	diagnostic	`2` (Android, restart, default off) trace terrain uploads, draws, copies and mip publication for Ocarina of Time. GPU diagnostics enables this for that game.
 DM_VK_GSR2_BOXMOTW	diagnostic	`=<w>` (Android, live) overrides the GSR2 tune's motion -> history box shrink (dev A/B on top of the row)
 DM_VK_GSR2_BSMOV	diagnostic	`=<0..1>` (Android, live) overrides the GSR2 tune's history box shrink along the motion ramp
 DM_VK_GSR2_CLARITY	player	`=<0..4>` (Android, live, default 2) the GSR2 stand-in's Motion clarity step: `0` Steadiest .. `2` Balanced (tune m2) .. `4` Clearest (less ghosting, more flicker); the launcher's slider for `dlss_standin` games

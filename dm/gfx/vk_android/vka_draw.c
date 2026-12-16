@@ -262,6 +262,7 @@ static struct {
     int on, classic; VkRect2D area; uint32_t full_w, full_h, layers, samples; int area_cut, half;   // half: over a half-size shadow map alone (vka_img.half); classic: begun as a VkRenderPass (DM_VK_CLASSIC_RP); area_cut: area narrowed by DM_VK_RP_AREA
     uint32_t ncolor; VkFormat cf[8]; uint8_t ckind[8]; VkFormat df, sf;
     vka_img *cim[8]; uint32_t clv[8], cl0[8]; int nci;   // the colour attachments (DM_VK_NANSCAN)
+    unsigned grid_slots;
     vka_img *target[9]; unsigned undrawn;                // bound targets still waiting for a draw with writes enabled
     p_set_rt rt; int has_rt;                             // the targets it was opened for: a later SET_RT of the same targets keeps it open
     uint32_t cnl[8], dnl; VkExtent2D cext[8], dext;      // each attachment's layers and level size (clears in the pass must cover what they would outside it)
@@ -522,9 +523,23 @@ static int rtl_size(uint32_t w, uint32_t h) {
 }
 static int rtl_room(void) { int lim = VKA_ENV("DM_VK_RT_LOG_LINES", 400), n = atomic_load(&g_rtl_lines); while (n < lim) if (atomic_compare_exchange_weak(&g_rtl_lines, &n, n + 1)) return 1; return 0; }
 static uint64_t key_of(const prog_t *p, int st) { vka_progsh ps; return p && vka_prog_shaders(p, &ps) && ps.sh[st] ? ps.sh[st]->key : 0; }   // DM_VK_RT_LOG
+static void grid_unbound_skip(const p_set_rt *rt, const vka_dstate *d, const char *why) {
+    for (int i = 0; i < rt->n && i < 8; i++) {
+        const tex_t *t = rt->color[i];
+        if (!t || (t->d.format!=0xd) || !vka_grid_desc(t->d.width, t->d.height, t->d.format, t->d.levels)) continue;
+        char ctx[160];
+        if (!vka_grid_paint_context(ctx, sizeof ctx, 1)) return;
+        const view_t *v = rt->has_cview[i] ? &rt->cview[i] : NULL;
+        VLOG("%s op=skip tex=%llu mem=%p fmt=%#x w=%u c=%d lv=%u layer=%u prog=%p channels=%x why=%s",
+             ctx, (unsigned long long)t->serial, (void *)t->mem, t->d.format, t->d.width, i,
+             (unsigned)(v && v->set_levels ? v->base_level : 0), (unsigned)(v && v->set_layers ? v->min_layer : 0),
+             (void *)d->bst[1], (unsigned)(d->chmask.mask >> (4 * i)) & 15u, why);
+    }
+}
 // A draw the replay does not record into a DM_VK_RT_LOG pass: why, with the bound programs' keys (vka_exec.c for render conditions)
 void vka_rtlog_skip(const p_set_rt *rt, int has_rt, const vka_dstate *d, const char *why) {
     if (!has_rt || !rt) return;
+    if (vka_grid_enabled) grid_unbound_skip(rt, d, why);
     const tex_t *t = rt->n > 0 && rt->color[0] ? rt->color[0] : rt->depth; if (!t) return;
     if (!rtl_size(t->d.width, t->d.height) || !rtl_room()) return;
     uint64_t vka_frame(void);
@@ -831,6 +846,21 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
     R.on = 1; vka_n_rp++; if (g_dyn_filter == 2) vka_dyn_invalidate();   // DM_VK_DYN_FILTER=2: the dynamic state set again at each pass (bisect)
     g_zdir = 0;
     if (dp) { g_zs.npb++; if (dp->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) g_zs.nlc++; for (int k = 0; k < nlate; k++) if (late[k]->asp & VK_IMAGE_ASPECT_DEPTH_BIT) g_zs.ncl++; }
+    if (vka_grid_enabled && has_rt) for (int i = 0; i < n; i++) {
+        vka_img *im = s_im[i];
+        if (!im) continue;
+        vka_img *root = im->par ? im->par : im;
+        if (!vka_grid_match(root) || (root->d.format!=0xd)) continue;
+        R.grid_slots |= 1u << i;
+        char ctx[160];
+        if (!vka_grid_paint_context(ctx, sizeof ctx, 0)) continue;
+        const view_t *view = rt->has_cview[i] ? &rt->cview[i] : NULL;
+        VLOG("%s op=begin pass=%llu c=%d tex=%llu id=%llu mem=%p fmt=%#x w=%u lv=%u layer=%u+%u load=%d prev=%llu redrawn=%d",
+             ctx, (unsigned long long)vka_n_rp, i, (unsigned long long)rt->color[i]->serial,
+             (unsigned long long)root->serial, (void *)root->mem, root->d.format, root->d.width, s_lv[i],
+             (unsigned)(view && view->set_layers ? view->min_layer : 0), s_nl[i], (int)ca[i].loadOp,
+             (unsigned long long)im->wr_prev, vka_pso_redrawn);
+    }
     g_rtl_pass = rtl_size(w, h); g_rtl_d = 0;
     if (g_rtl_pass && rtl_room()) {   // DM_VK_RT_LOG: the pass's targets
         char b[600]; size_t bn = 0;
@@ -1741,8 +1771,10 @@ static inline __attribute__((always_inline)) int stage_write_descriptors(const v
             VkImageView v = VK_NULL_HANDLE; VkSampler s = VK_NULL_HANDLE; VkImageLayout lay = VK_IMAGE_LAYOUT_GENERAL;
             if (r[i].desc != VK_DESCRIPTOR_TYPE_SAMPLER) {
                 int tid = r[i].what == VKA_R_TEX || r[i].what == VKA_R_IMG ? r[i].tid : 0;
+                if (vka_grid_enabled) vka_grid_tag=(struct grid_tag){sh->key,tid,r[i].binding,st};
                 if (V.descriptor_join && r[i].desc == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER &&
                     vka_img_samp_rec(tid, r[i].sid, r[i].dim, filter, &g_bind_frame, &g_bind_fence, &v, &s)) {
+                    if (vka_grid_enabled) vka_grid_tag.tid=0;
                     class_note(sh, st, &r[i], tid, 0, v);
                     tex_peek(sh->key, st, &r[i], v, 0);
                     *ii = (VkDescriptorImageInfo){s, v, lay};
@@ -1756,6 +1788,7 @@ static inline __attribute__((always_inline)) int stage_write_descriptors(const v
                     tid = 0;
                 } else if (tid && filter) v = vka_tex_sampled_view_rec(tid, g_cb, r[i].dim, &fmt);
                 else if (tid) v = binding_view(tid, r[i].dim, wbf_view_of_binding(storage, r[i].flags, DMSH_VK_BF_RW), &lay);   // (a shader image only read: not a GPU write)
+                if (vka_grid_enabled) vka_grid_tag.tid=0;
                 if (tid && v) class_note(sh, st, &r[i], tid, storage, v);
                 if (tid) tex_peek(sh->key, st, &r[i], v, storage);
                 // A 2D texture in a 3D or cube slot: what the game leaves bound where a shader's branch does not sample (DKB's materials keep a 1x1 2D texture in their volume slot 12).
@@ -2990,6 +3023,26 @@ static int facility_lighting_snapshot(const vka_shader *fs, lighting_snapshot *s
     return 1;
 }
 
+static void grid_draw_note(const vka_dstate *d, vka_shader *const *sh, const vka_gkey *k,
+                           const p_draw *dw, const p_draw_idx *di, int emitted, const char *op) {
+    for (unsigned slots = R.grid_slots; slots; slots &= slots - 1) {
+        unsigned i = (unsigned)__builtin_ctz(slots);
+        char ctx[160];
+        if (!vka_grid_paint_context(ctx, sizeof ctx, !emitted)) return;
+        const vka_img *im = R.target[i];
+        const vka_img *root = im->par ? im->par : im;
+        VLOG("%s op=%s pass=%llu c=%u id=%llu prog=%p shader=%016llx channels=%x out=%x mask=%x blend=%d prepass=%d "
+             "count=%d instances=%d indirect=%d discard=%d depth=%d stencil=%d sc=%d,%d+%ux%u",
+             ctx, op, (unsigned long long)vka_n_rp, i, (unsigned long long)root->serial, (void *)d->bst[1],
+             (unsigned long long)(sh[1] ? sh[1]->key : 0), (unsigned)(d->chmask.mask >> (4 * i)) & 15u,
+             (unsigned)(sh[1] ? sh[1]->fcomp[i] : 0), (unsigned)k->att[i].mask, (int)k->att[i].en, !!g_fs_sub,
+             dw ? dw->count : di->count, dw ? dw->instances : di->instances, !!(dw ? dw->ind : di->ind),
+             emitted ? (int)DY.rd : -1, emitted ? (int)DY.dt : -1, emitted ? (int)DY.stt : -1,
+             emitted ? DY.sc.offset.x : 0, emitted ? DY.sc.offset.y : 0,
+             emitted ? DY.sc.extent.width : 0u, emitted ? DY.sc.extent.height : 0u);
+    }
+}
+
 // A patch draw (DM_VK_TESS, default on) needs the device's tessellation, both translated tessellation stages (Vulkan has no tessellation without a control stage), a recorded
 // control-point count the device takes and no primitive restart (a patch list restarts only with primitiveTopologyPatchListRestart, not enabled). A Switch 1 domain shader
 // from an older shader library (taken by its ABI while its update runs, or one made before the header's ABI field) may still carry the translator's default triangle domain
@@ -3286,6 +3339,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     }
     VkPipeline p = vka_gfx_pipeline(sh, &lay, &k);
     if (vka_hung()) return;   // another thread can report loss during a frame-path compile
+    if (!p && R.grid_slots) grid_draw_note(d, sh, &k, dw, di, 0, vka_pso_wait ? "async_skip" : "pipeline_refused");
     if (!p) { g_skipped++; if (vks_pipeline_counts(vka_pso_wait)) g_skip_dev[VKS_PIPELINE]++; return; }   // the driver refused it (logged when it was made); one still being made in the background is not the driver's (vka_skipwarn.h)
     // DM_VK_INSTANCE: a direct indexed draw of one instance with only vertex and pixel shaders, their base modules and no retyped inputs may join the open run (its
     // instanced pipeline stays bound) or start one (decided at the sets, below)
@@ -3355,7 +3409,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
         int64_t x0 = sc->x < 0 ? 0 : sc->x, y0 = sc->y < 0 ? 0 : sc->y, x1 = (int64_t)sc->x + sc->w, y1 = (int64_t)sc->y + sc->h;
         if (R.half) { x0 /= 2; y0 /= 2; x1 = (x1 + 1) / 2; y1 = (y1 + 1) / 2; }
         if (x1 > R.area.extent.width) x1 = R.area.extent.width; if (y1 > R.area.extent.height) y1 = R.area.extent.height;
-        if (x1 <= x0 || y1 <= y0) { if (g_rtl_pass && rtl_room()) VLOG("rt log draw %u: fragment %016llx not drawn: empty scissor %d,%d %dx%d", g_rtl_d++, (unsigned long long)(sh[1] ? sh[1]->key : 0), sc->x, sc->y, sc->w, sc->h); return; }   // an empty scissor: nothing drawn
+        if (x1 <= x0 || y1 <= y0) { if (R.grid_slots) grid_draw_note(d, sh, &k, dw, di, 0, "empty_scissor"); if (g_rtl_pass && rtl_room()) VLOG("rt log draw %u: fragment %016llx not drawn: empty scissor %d,%d %dx%d", g_rtl_d++, (unsigned long long)(sh[1] ? sh[1]->key : 0), sc->x, sc->y, sc->w, sc->h); return; }   // an empty scissor: nothing drawn
         scr = (VkRect2D){{(int32_t)x0, (int32_t)y0}, {(uint32_t)(x1 - x0), (uint32_t)(y1 - y0)}};
     }
     { int xs = VKA_ENV("DM_VK_XP_SCISSOR", 0);   // experiment (wrong picture): every draw's scissor cut to xs x xs pixels, to split a pass's GPU time into per-pixel and per-draw work
@@ -3581,6 +3635,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
             vk.vkCmdDrawIndexedIndirectCount(g_cb, rc_args.buf, rc_args.off, rc.buf, rc.off, 1, sizeof args);
         } else vk.vkCmdDrawIndexed(g_cb, (uint32_t)di->count, inst, 0, di->base_vertex, binst);
     }
+    if (R.grid_slots) grid_draw_note(d, sh, &k, dw, di, !!emitted, emitted ? "recorded" : "empty_indirect");
     if (emitted) outputs_written();
     if (emitted && !DY.rd && (R.undrawn || vka_sup_diag())) {   // pass setup alone only bound the targets. A draw can still miss every texel
         unsigned mask = 0;

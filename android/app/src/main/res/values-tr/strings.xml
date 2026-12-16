@@ -316,6 +316,9 @@
     <string name="game_cover_crop_hint">Taşımak için sürükleyin, yakınlaştırmak için çimdikleyin. Kol: yön tuşları veya sol çubuk taşır, L1 / R1 yakınlaştırır, A onaylar, B iptal eder.</string>
     <string name="game_cover_could_not_be_read">Bu resim okunamadı.</string>
     <string name="game_gpu_driver_takes_effect_at">GPU sürücüsü (bir sonraki oyun başlangıcında etkili olur)</string>
+    <string name="game_gpu_diagnostics">GPU tanılama</string>
+    <string name="game_gpu_diagnostics_off">GPU kilitlenmeleri veya görüntü hataları için açın. Ayrıntılı günlük kaydı oyunu yavaşlatabilir.</string>
+    <string name="game_gpu_diagnostics_on">Ayrıntılı kayıt bir sonraki başlatmada başlar ve oyunu yavaşlatabilir. Sorunu yeniden oluşturup %1$s › %2$s yolunu izleyin.</string>
     <string name="game_gpu_timing">GPU zamanlaması</string>
     <string name="game_hidden_layers_off">Gizli katmanları atla</string>
     <string name="game_hide_advanced">Gelişmiş\'i gizle</string>

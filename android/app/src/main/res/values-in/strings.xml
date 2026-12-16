@@ -315,6 +315,9 @@
     <string name="game_cover_crop_hint">Seret untuk memindahkan, cubit untuk memperbesar atau memperkecil. Pengontrol: D-pad atau stik kiri untuk memindahkan, L1 / R1 untuk zoom, A untuk mengonfirmasi, B untuk membatalkan.</string>
     <string name="game_cover_could_not_be_read">Gambar tidak dapat dibaca.</string>
     <string name="game_gpu_driver_takes_effect_at">Driver GPU (berlaku saat game dimulai lagi)</string>
+    <string name="game_gpu_diagnostics">Diagnostik GPU</string>
+    <string name="game_gpu_diagnostics_off">Aktifkan jika GPU macet atau tampilan bermasalah. Pencatatan tambahan bisa memperlambat permainan.</string>
+    <string name="game_gpu_diagnostics_on">Pencatatan tambahan dimulai saat gim dibuka lagi dan bisa memperlambat permainan. Ulangi langkah hingga masalah muncul, lalu pilih %1$s › %2$s.</string>
     <string name="game_gpu_timing">Pengukuran waktu GPU</string>
     <string name="game_hidden_layers_off">Lewati lapisan tersembunyi</string>
     <string name="game_hide_advanced">Sembunyikan Lanjutan</string>

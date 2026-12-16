@@ -451,6 +451,14 @@ void vka_sup_report(void);
 void vka_mip_target(vka_img *im, const tex_t *t, VkCommandBuffer cb);
 void vka_img_written_at(vka_img *im, const char *file, int line, int kind);
 void vka_img_drawn(vka_img *im);   // a write recorded after a bind
+extern int vka_grid_enabled;
+int vka_grid_paint_context(char *buf, size_t size, int skip);
+int vka_grid_desc(unsigned w,unsigned h,unsigned fmt,unsigned levels);
+int vka_grid_match(const vka_img *im);
+struct grid_tag { uint64_t key; int tid; unsigned binding; int stage; };
+extern _Thread_local struct grid_tag vka_grid_tag;
+void vka_grid_flush(VkCommandBuffer cb);
+void vka_grid_commit(uint64_t fence);
 void vka_img_read(vka_img *im);    // copy source
 extern int vka_pso_redrawn;   // the open pass's targets were all drawn in the two frames before (vka_draw.c pass_redrawn): its draws may be skipped for a pipeline made in the background (vka_pso.c)
 #include "vka_lateblend.h"

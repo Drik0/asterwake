@@ -333,6 +333,9 @@
     <string name="game_cover_crop_hint">Drag to move, pinch to zoom. Controller: D-pad or left stick moves, L1 / R1 zooms, A confirms, B cancels.</string>
     <string name="game_cover_could_not_be_read">That picture could not be read.</string>
     <string name="game_gpu_driver_takes_effect_at">GPU driver (takes effect at the next game start)</string>
+    <string name="game_gpu_diagnostics">GPU diagnostics</string>
+    <string name="game_gpu_diagnostics_off">Enable for GPU hangs or visual glitches. Extra logging may slow play.</string>
+    <string name="game_gpu_diagnostics_on">Extra logging starts next launch and may slow play. Reproduce the issue, then choose %1$s › %2$s.</string>
     <string name="game_gpu_timing">GPU timing</string>
     <string name="game_hidden_layers_off">Skip hidden layers</string>
     <string name="game_hide_advanced">Hide Advanced</string>

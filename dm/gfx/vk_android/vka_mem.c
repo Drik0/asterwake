@@ -2537,7 +2537,69 @@ static void *fresh_memcpy(void *d, const void *s, size_t n) {
     }
     return memcpy(d, s, n);
 }
-void *dm_gfx_guest_memcpy(void) { const char *e = getenv("DM_MEM_FILEBACK_FRESH"); return e && *e && !atoi(e) ? NULL : (void *)fresh_memcpy; }   // NULL: the SDK's
+// Trace of whole-tile guest memcpy relocations. Size is a candidate filter,
+// not a texture ID. Join on addresses, timestamps and the raw upload source hash.
+enum { GRID_CPU_BYTES = 0x34600, GRID_CPU_LIMIT = 4096 };
+typedef struct { uint64_t hash; int nz; } grid_cpu_digest;
+
+static grid_cpu_digest grid_cpu_sample(const void *p) {
+    // Don't dereference guest pointers, hold pool locks, or wait on another copier.
+    // An inaccessible/short read (-1) or busy scratch (-2) is never a zero tile.
+    static struct { _Atomic int busy; uint64_t words[GRID_CPU_BYTES / 8]; } slots[2];
+    for (unsigned i = 0; i < 2; ++i) {
+        if (atomic_exchange_explicit(&slots[i].busy, 1, memory_order_acquire)) continue;
+        grid_cpu_digest out = {0, -1};
+        if (!plat_mem_read((uintptr_t)p, slots[i].words, GRID_CPU_BYTES)) {
+            uint64_t any = 0, h = 0x43b0d7e5u;
+            for (size_t j = 0; j < GRID_CPU_BYTES / 8; ++j) {
+                uint64_t x = slots[i].words[j];
+                any |= x;
+                h = (h ^ x) * 0x100000001b3ull;
+            }
+            out = (grid_cpu_digest){h, !!any};
+        }
+        atomic_store_explicit(&slots[i].busy, 0, memory_order_release);
+        return out;
+    }
+    return (grid_cpu_digest){0, -2};
+}
+
+static __attribute__((noinline)) void *grid_cpu_copy(void *d, const void *s, size_t n, void *pc) {
+    static _Atomic uint64_t issued;
+    uint64_t seq = atomic_fetch_add_explicit(&issued, 1, memory_order_relaxed) + 1;
+    if (seq > GRID_CPU_LIMIT) return fresh_memcpy(d, s, n);
+    int saved = errno;
+    uint64_t start = mono_ns();
+    grid_cpu_digest src = grid_cpu_sample(s);
+    errno = saved;
+    void *ret = fresh_memcpy(d, s, n);
+    saved = errno;
+    grid_cpu_digest dst = grid_cpu_sample(d);
+    VLOG("gridcpu seq=%llu ns=%llu end=%llu pc=%p src=%p dst=%p n=%#zx snz=%d dnz=%d srcHash=%016llx dstHash=%016llx",
+         (unsigned long long)seq, (unsigned long long)start, (unsigned long long)mono_ns(), pc, (void *)s, d, n,
+         src.nz, dst.nz, (unsigned long long)src.hash, (unsigned long long)dst.hash);
+    if (seq == GRID_CPU_LIMIT) VLOG("gridcpu limit reached (%d)", GRID_CPU_LIMIT);
+    errno = saved;
+    return ret;
+}
+
+static void *grid_cpu_memcpy(void *d, const void *s, size_t n) {
+    if (__builtin_expect(n == GRID_CPU_BYTES || n == 0x35000, 0))
+        return grid_cpu_copy(d, s, n, __builtin_return_address(0));
+    return fresh_memcpy(d, s, n);
+}
+
+void *dm_gfx_guest_memcpy(void) {
+    const char *e = getenv("DM_MEM_FILEBACK_FRESH");
+    if (e && *e && !atoi(e)) return NULL;   // the SDK's
+    const char *mode = getenv("DM_VK_GRID_TRACE");
+    if (mode && atoi(mode) == 2) {
+        static _Atomic int announced;
+        if (!atomic_exchange(&announced, 1)) VLOG("gridcpu armed bytes=%#x rounded=0x35000 limit=%d", GRID_CPU_BYTES, GRID_CPU_LIMIT);
+        return (void *)grid_cpu_memcpy;
+    }
+    return (void *)fresh_memcpy;
+}
 
 // ---------- Resident keeper (DM_MEM_KEEP; vka_reskeep.h) ----------
 // A page of a file-backed pool the kernel dropped while it was cold, or a page of the guest's anonymous memory it swapped to zram, comes back synchronously on the thread
