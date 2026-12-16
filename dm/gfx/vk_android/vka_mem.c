@@ -2116,8 +2116,8 @@ static vkfb_tab g_fb; static _Atomic int g_fb_n;            // pieces still mapp
 // release replaces the VMA normally. Nothing can reclaim or recycle a live file offset.
 // Called under the SVC mapping lock. No storage reservation under the renderer lock.
 static int fresh_alias_fd(void) {
-    const char *e = getenv("DM_MEM_ALIAS_TRIAL"), *rs = getenv("DM_VK_RAM_SAVER"), *dir = getenv("TMPDIR");
-    if (!e || strcmp(e, "1") || !rs || strcmp(rs, "2") || !dir || !*dir || getpagesize() != 4096) return -1;
+    const char *dir = getenv("TMPDIR");
+    if (!dir || !*dir) return -1;
     char tmp[512];
     int len = snprintf(tmp, sizeof tmp, "%s/aw-alias-XXXXXX", dir);
     if (len <= 0 || (size_t)len >= sizeof tmp) return -1;

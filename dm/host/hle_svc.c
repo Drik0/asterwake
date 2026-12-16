@@ -46,6 +46,10 @@ int dm_guest_as_contains(uintptr_t a) { uintptr_t b = (uintptr_t)g_as; return g_
 __attribute__((weak)) void dm_gfx_guest_region(void *base, size_t size, const char *name) { (void)base; (void)size; (void)name; }
 #if PLAT_ANDROID
 static int g_alias_trial;
+static int fresh_alias_enabled(size_t pg) {
+    const char *saver = getenv("DM_VK_RAM_SAVER"), *trial = getenv("DM_MEM_ALIAS_TRIAL");
+    return pg == 4096 && saver && !strcmp(saver, "2") && (!trial || !strcmp(trial, "1"));
+}
 extern int dm_gfx_fresh_alias(uintptr_t lo, size_t n) __attribute__((weak));
 #endif
 __attribute__((weak)) int dm_gfx_guest_open(void *lo, size_t n) { return mprotect(lo, n, PROT_READ | PROT_WRITE); }
@@ -143,8 +147,7 @@ static void mem_init_once(void) {
     LOG("guest AS %p +%#llx  heap %p alias %p stack %p", g_as, (unsigned long long)g_reserve, g_heap, g_alias, g_stack);
     dm_gfx_guest_region(g_heap, g_heap_cap, "heap"); dm_gfx_guest_region(g_alias, g_alias_cap, "alias");
 #if PLAT_ANDROID
-    const char *trial = getenv("DM_MEM_ALIAS_TRIAL"), *saver = getenv("DM_VK_RAM_SAVER");
-    g_alias_trial = trial && !strcmp(trial, "1") && saver && !strcmp(saver, "2") && pg == 4096;
+    g_alias_trial = fresh_alias_enabled(pg);
 #endif
     const char *aw = getenv("DM_ALIAS_WINDOWS");
     if (aw && atoi(aw) > 0) { pthread_t th; if (!pthread_create(&th, NULL, alias_windows_thread, (void *)(uintptr_t)atoi(aw))) pthread_detach(th); }

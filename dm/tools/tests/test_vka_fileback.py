@@ -77,7 +77,9 @@ int main(void) {
 
     def test_new_alias_mapping(self):
         src = (VKA / "vka_mem.c").read_text()
-        s = src[src.index("static int fresh_alias_fd("):src.index("static vkfb_pages g_fb_pages;")]
+        host = (VKA.parents[1] / "host/hle_svc.c").read_text()
+        s = host[host.index("static int fresh_alias_enabled("):host.index("extern int dm_gfx_fresh_alias(")]
+        s += src[src.index("static int fresh_alias_fd("):src.index("static vkfb_pages g_fb_pages;")]
         code = r"""
 #include <stdint.h>
 #include <stdio.h>
@@ -113,9 +115,8 @@ static int64_t vkfb_alloc(int fd,uint64_t *size,uint64_t n){
  assert(n>0 && !ftruncate(fd,*size+n)); *size+=n;return *size-n;
 }
 static int host_open(char *tmp,int fl){return mkstemp(tmp);}
-static int host_space(int fd,struct statvfs *st){st->f_bavail=10000000;st->f_frsize=4096;return 0;}
+static int host_space(int fd,struct statvfs *st){st->f_bavail=(1u<<21)-(fault==7);st->f_frsize=4096;return 0;}
 #define mkostemp host_open
-#define getpagesize() 4096
 #define fstatvfs(fd,st) host_space(fd,st)
 #define mmap wrap_mmap
 """ + s + r"""
@@ -123,8 +124,14 @@ static int host_space(int fd,struct statvfs *st){st->f_bavail=10000000;st->f_frs
 int main(int argc,char **argv) {
  fault=atoi(argv[1]); size_t n=65536;
  setenv("TMPDIR",argv[2],1);
- setenv("DM_MEM_ALIAS_TRIAL",fault==3?"0":"1",1);
- setenv("DM_VK_RAM_SAVER",fault==4?"1":"2",1);
+ if(fault==3)setenv("DM_MEM_ALIAS_TRIAL","0",1);
+ else if(fault==1)setenv("DM_MEM_ALIAS_TRIAL","1",1);
+ else unsetenv("DM_MEM_ALIAS_TRIAL");
+ if(fault==5)unsetenv("DM_VK_RAM_SAVER");
+ else setenv("DM_VK_RAM_SAVER",fault==4?"1":"2",1);
+ int enabled=fresh_alias_enabled(fault==6?16384:4096);
+ assert(enabled==(fault<3 || fault==7));
+ if(!enabled)return 0;
  unsigned char *p=mmap(NULL,4*n,PROT_NONE,PLAT_GUEST_MAP,-1,0);
  assert(p!=MAP_FAILED); uintptr_t a=(uintptr_t)p;g_give_region[1].lo=a;g_give_region[1].hi=a+4*n;
  assert(!dm_gfx_fresh_alias(a,4096)&&!dm_gfx_fresh_alias(a+1,n)&&!dm_gfx_fresh_alias(a+4*n,n));
@@ -147,7 +154,7 @@ int main(int argc,char **argv) {
             source = out.with_suffix(".c")
             source.write_text(code)
             subprocess.run(["cc", "-std=gnu11", "-fsanitize=address,undefined", str(source), "-o", str(out)], check=True)
-            for fault in range(5):
+            for fault in range(8):
                 subprocess.run([str(out), str(fault), tmp], check=True)
 
     def test_failed_move_preserves_original_bytes(self):

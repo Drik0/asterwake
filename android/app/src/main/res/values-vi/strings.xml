@@ -392,7 +392,7 @@
     <string name="game_ram_saver_off">Tắt</string>
     <string name="game_ram_saver_on">Bật</string>
     <string name="game_ram_saver_strong">Mạnh</string>
-    <string name="game_ram_saver_note">Bật để giữ mức dùng RAM của trò chơi dưới khoảng 70 % RAM điện thoại, đổi lại phải tải kết cấu thường xuyên hơn. Mức Mạnh dành cho điện thoại 8 GB, còn giảm độ nét kết cấu xuống thấp nhất và giảm số pipeline chuẩn bị trước</string>
+    <string name="game_ram_saver_note">Bật để giữ mức dùng RAM của trò chơi dưới khoảng 70 % RAM điện thoại, đổi lại phải tải kết cấu thường xuyên hơn. Mức Mạnh dành cho điện thoại 8 GB, còn giảm độ nét kết cấu xuống thấp nhất và giảm số pipeline chuẩn bị trước. Mức Mạnh cũng có thể dùng tối đa 1.280 MiB dung lượng lưu trữ tạm thời (thử nghiệm). Điều này có thể làm tăng số lần ghi dữ liệu và khiến trò chơi bị giật.</string>
     <string name="game_recommended_for_this_phone">Đề xuất cho điện thoại này</string>
     <string name="game_remove_count">Xóa (%1$d)</string>
     <string name="game_remove_ticked">Xóa mục đã đánh dấu</string>

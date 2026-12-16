@@ -410,7 +410,7 @@
     <string name="game_ram_saver_off">Off</string>
     <string name="game_ram_saver_on">On</string>
     <string name="game_ram_saver_strong">Strong</string>
-    <string name="game_ram_saver_note">On keeps the game under about 70 % of the phone\'s RAM, at the cost of more texture loading. Strong is for phones with 8 GB: also the softest textures and fewer pipelines prepared ahead</string>
+    <string name="game_ram_saver_note">On targets 70 % of RAM and may reload textures more often. Strong is for 8 GB devices. It uses the softest textures and prepares fewer pipelines ahead of time. Strong can also use up to 1,280 MiB of temporary storage (experimental). This can increase writes and cause stutters.</string>
     <string name="game_recommended_for_this_phone">Recommended for this phone</string>
     <string name="game_remove_count">Remove (%1$d)</string>
     <string name="game_remove_ticked">Remove ticked</string>

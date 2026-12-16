@@ -394,7 +394,7 @@
     <string name="game_ram_saver_off">Desativada</string>
     <string name="game_ram_saver_on">Ativada</string>
     <string name="game_ram_saver_strong">Intensa</string>
-    <string name="game_ram_saver_note">Ativada limita o jogo a cerca de 70 % da RAM do celular, mas exige carregar texturas com mais frequência. Intensa é para celulares com 8 GB e também usa as texturas menos nítidas e prepara menos pipelines com antecedência</string>
+    <string name="game_ram_saver_note">Ativada limita o jogo a cerca de 70 % da RAM do celular, mas exige carregar texturas com mais frequência. Intensa é para celulares com 8 GB e também usa as texturas menos nítidas e prepara menos pipelines com antecedência. A opção Intensa também pode usar até 1.280 MiB de armazenamento temporário (experimental). Isso pode aumentar o número de gravações e causar engasgos.</string>
     <string name="game_recommended_for_this_phone">Recomendado para este celular</string>
     <string name="game_remove_count">Remover (%1$d)</string>
     <string name="game_remove_ticked">Remover marcados</string>

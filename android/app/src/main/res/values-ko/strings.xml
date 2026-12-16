@@ -392,7 +392,7 @@
     <string name="game_ram_saver_off">끔</string>
     <string name="game_ram_saver_on">켬</string>
     <string name="game_ram_saver_strong">강하게</string>
-    <string name="game_ram_saver_note">켬은 게임을 휴대전화 RAM의 약 70 % 아래로 유지하며, 대신 텍스처를 더 자주 불러옵니다. 강하게는 8GB 휴대전화용입니다. 가장 부드러운 텍스처, 미리 준비하는 파이프라인 감소가 더해집니다</string>
+    <string name="game_ram_saver_note">켬은 게임을 휴대전화 RAM의 약 70 % 아래로 유지하며, 대신 텍스처를 더 자주 불러옵니다. 강하게는 8GB 휴대전화용입니다. 가장 부드러운 텍스처, 미리 준비하는 파이프라인 감소가 더해집니다. ‘강하게’ 모드에서는 임시 저장 공간을 최대 1,280 MiB까지 사용할 수 있습니다(실험 기능). 쓰기 작업이 늘고 게임이 끊길 수 있습니다.</string>
     <string name="game_recommended_for_this_phone">이 휴대폰 권장 설정</string>
     <string name="game_remove_count">삭제 (%1$d)</string>
     <string name="game_remove_ticked">체크한 항목 삭제</string>

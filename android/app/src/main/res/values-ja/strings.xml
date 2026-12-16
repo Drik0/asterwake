@@ -392,7 +392,7 @@
     <string name="game_ram_saver_off">オフ</string>
     <string name="game_ram_saver_on">オン</string>
     <string name="game_ram_saver_strong">強</string>
-    <string name="game_ram_saver_note">オンにするとテクスチャの読み込みが増える代わりに、ゲームのRAM使用量を端末の約70 %以下に抑えます。「強」は8 GB端末向けで、さらにテクスチャを最も粗くし、事前に準備するパイプラインを減らします</string>
+    <string name="game_ram_saver_note">オンにするとテクスチャの読み込みが増える代わりに、ゲームのRAM使用量を端末の約70 %以下に抑えます。「強」は8 GB端末向けで、さらにテクスチャを最も粗くし、事前に準備するパイプラインを減らします。「強」では試験的にストレージを一時的に最大1,280 MiB使用することがあります。書き込みが増え、動作がカクつく場合があります。</string>
     <string name="game_recommended_for_this_phone">この端末の推奨設定</string>
     <string name="game_remove_count">削除（%1$d）</string>
     <string name="game_remove_ticked">チェックした項目を削除</string>

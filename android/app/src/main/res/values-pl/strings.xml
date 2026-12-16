@@ -395,7 +395,7 @@
     <string name="game_ram_saver_off">Wyłączone</string>
     <string name="game_ram_saver_on">Włączone</string>
     <string name="game_ram_saver_strong">Mocne</string>
-    <string name="game_ram_saver_note">Włączone utrzymuje grę poniżej około 70 % pamięci RAM telefonu kosztem częstszego wczytywania tekstur. Mocne jest dla telefonów z 8 GB: dodatkowo najbardziej miękkie tekstury i mniej potoków przygotowanych z wyprzedzeniem</string>
+    <string name="game_ram_saver_note">Włączone utrzymuje grę poniżej około 70 % pamięci RAM telefonu kosztem częstszego wczytywania tekstur. Mocne jest dla telefonów z 8 GB: dodatkowo najbardziej miękkie tekstury i mniej potoków przygotowanych z wyprzedzeniem. Tryb Mocne może też tymczasowo zająć do 1280 MiB miejsca na dysku (funkcja eksperymentalna). Może to zwiększyć liczbę zapisów i powodować przycięcia.</string>
     <string name="game_recommended_for_this_phone">Zalecane dla tego telefonu</string>
     <string name="game_remove_count">Usuń (%1$d)</string>
     <string name="game_remove_ticked">Usuń zaznaczone</string>
