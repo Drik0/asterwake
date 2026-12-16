@@ -1653,7 +1653,12 @@ static int64_t cpu_us(const struct rusage *r) {
     return (r->ru_utime.tv_sec + r->ru_stime.tv_sec) * 1000000LL + r->ru_utime.tv_usec + r->ru_stime.tv_usec;
 }
 static void late_hash(vka_img *im, int direct) {
-    if (VKA_ENV("DM_VK_EDGE_LATE_SKIP", 1) && img_pressed() && direct && probe_cpu(im)) {
+    // On Strong with block tracking, a second read after the first direct
+    // upload can fault the texture back in before pressure is sampled.
+    // Only CPU textures qualify. A later dirty write still forces an upload.
+    if (VKA_ENV("DM_VK_EDGE_LATE_SKIP", 1) && direct &&
+        (img_pressed() || (vklr_strong(VKA_ENV("DM_VK_RAM_SAVER", 0)) && nvn_dirty_block_bytes())) &&
+        probe_cpu(im)) {
         im->edged = 0; im->edge_skipped = 1; g_edge.skip++;
         return;   // no clean-edge shortcut until a real upload takes the baseline
     }

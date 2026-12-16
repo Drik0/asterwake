@@ -248,6 +248,47 @@ static void check(uintptr_t pg) {
 int main(void) { check(4096); check(16384); check(65536); check(262144); }
 """)
 
+    def test_late_hash_skip_invalidates_baseline(self):
+        # late_hash is called only for first uploads of compressed textures.
+        code = r"""
+#include <assert.h>
+#include <stdatomic.h>
+#include <string.h>
+#include <sys/resource.h>
+#include "vka_lowram.h"
+#ifndef RUSAGE_THREAD
+#define RUSAGE_THREAD RUSAGE_SELF
+#endif
+typedef struct { int edged, edge_skipped; } vka_img;
+static int enabled, saver, cpu, block, pressure, hashes, probes;
+static _Atomic uint64_t g_first_edge_ns;
+#define img_pressed() pressure
+#define VKA_ENV(k,d) (!strcmp(k,"DM_VK_RAM_SAVER") ? saver : enabled)
+#define nvn_dirty_block_bytes() block
+#define probe_cpu(im) (probes++, cpu)
+#define now_ns() 0
+#define img_edges_take(im) (hashes++)
+"""
+        code += section("static _Atomic uint64_t g_late_edge_n,", "static void upload_tracked(")
+        run_fixture(code + r"""
+int main(void) {
+    for (int mode = 0; mode <= 2; mode++) {
+        saver = mode;
+        for (int i = 0; i < 32; i++) {
+            enabled = i & 1; pressure = i & 2; cpu = i & 4; block = i & 8;
+            int direct = i & 16;
+            hashes = probes = g_edge.skip = 0;
+            vka_img im = {1, 0};
+            late_hash(&im, direct);
+            int eligible = enabled && direct && (pressure || (mode == 2 && block));
+            int skip = eligible && cpu;
+            assert(probes == eligible && hashes == !skip);
+            assert(im.edged == !skip && im.edge_skipped == skip && g_edge.skip == skip);
+        }
+    }
+}
+""")
+
     def test_mip_copy_after_shared_block_fault(self):
         source = (DM / "gfx/vk_android/vka_mip_back.inc").read_text()
         code = r"""
