@@ -373,6 +373,7 @@ typedef struct vka_img {
     // Content from guest storage (vka_tex.c storage_mode): track = re-uploaded when the CPU writes its pages (write-protected after each upload, nvn_dirty.c),
     // stamp = the dirty-page generation taken before the last upload, span = the tracked pool range that holds the storage
     int track, wb_pending; uint64_t stamp; const void *span;
+    uint64_t mip_serial;     // newest texture bound over the chain as a color target
     uint64_t mip_pgen;       // generation at the first upload of a minimally tiled mip chain
     uint64_t wb_fence;       // the fence of the submission that holds the last copy of its GPU content back into its storage (vka_tex_writeback; 0: none): vka_wbfollow.h
     int wbf_waiting;         // the prepare's last scan found it waiting for that copy-back; a scan that only runs for waiting images visits just these (wbf_visit)
@@ -447,6 +448,7 @@ enum { VKA_SUP_UNKNOWN, VKA_SUP_BIND, VKA_SUP_CLEAR, VKA_SUP_DRAW, VKA_SUP_COPY,
 static inline int vka_sup_diag(void) { return VKA_ENV("DM_VK_SUP_DIAG", 0); }
 void vka_sup_drawn(const p_set_rt *rt, unsigned mask);
 void vka_sup_report(void);
+void vka_mip_target(vka_img *im, const tex_t *t, VkCommandBuffer cb);
 void vka_img_written_at(vka_img *im, const char *file, int line, int kind);
 void vka_img_drawn(vka_img *im);   // a write recorded after a bind
 void vka_img_read(vka_img *im);    // copy source

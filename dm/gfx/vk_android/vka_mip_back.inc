@@ -106,7 +106,20 @@ static int mip_store(VkCommandBuffer cb, vka_img *im, uint64_t target, mip_snaps
     }
     for (int i = 0; i < g_nlive; i++) {
         const vka_img *other = g_live[i];
-        if (other != im && other->mem && vktl_ranges_overlap(a, n, (uintptr_t)other->mem, other->L.size)) return 0;
+        if (other == im || !other->mem || !vktl_ranges_overlap(a, n, (uintptr_t)other->mem, other->L.size)) continue;
+        // A tracked reader of the previous contents has no writes to preserve.
+        // Only producer writeback schedules its refresh via mip_published.
+        // The first upload dates the reader. Reading it again in this frame
+        // cannot make it a writer. Equal or unknown fences prove no order.
+        int earlier = other->last_frame < im->wr_frame ||
+            (other->last_frame == im->wr_frame && other->first_fence && other->first_fence < im->gpu_first);
+        int reader = !save && other->pool == im->pool && other->pgen == im->pgen && other->span == im->span &&
+            other->track && other->from_mem && other->inited && other->levels == 1 &&
+            earlier && !other->gpu_owned && !other->gpu_last && !other->wr_frame &&
+            !other->wt && !other->cpu_dirty && !other->wb_pending && !other->holds && !other->par && !other->nkids &&
+            !other->vpool && !other->is_video && !other->block_source && !other->block_writer && !other->block_wrote;
+        if (reader) continue;
+        return 0;
     }
     if (save && !mip_cpu_clean(im)) return 0;
     VkBuffer dst; VkDeviceSize dest;

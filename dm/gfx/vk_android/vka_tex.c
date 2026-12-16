@@ -4303,6 +4303,34 @@ void vka_img_written_at(vka_img *im, const char *file, int line, int kind) {
     img_written_locked(im, file, line, kind);
     pthread_mutex_unlock(&g_tmu);
 }
+// A new texture can take over a still-live image after the CPU reused its
+// published storage. LOAD and partial draws need the new bytes at every level.
+// Check once before the first pass, never rebase a later CPU edit at commit.
+void vka_mip_target(vka_img *im, const tex_t *t, VkCommandBuffer cb) {
+    pthread_mutex_lock(&g_tmu);
+    im->mip_serial = t->serial;
+    if (!im->wb_fence || im->gpu_last != im->wb_fence || im->wb_fence > vka_done() ||
+        !im->gpu_owned || !im->inited || im->cpu_dirty || im->mip_pgen != im->pgen || !mip_candidate(im) ||
+        im->pool != t->pool || im->mem != t->mem || im->L.size != t->L.size || t->has_layout || img_pool_dead(im) ||
+        !nvn_dirty_since_span(im->span, im->mem, im->L.size, im->stamp)) goto out;
+    uintptr_t a = (uintptr_t)im->mem;
+    uint64_t n = im->L.size;
+    if (g_gml_none || gml_may_write(a, n, 0)) goto out;
+    for (int i = 0; i < g_ngw; i++) {
+        const gw_t *w = &g_gw[i];
+        if (w->seq > im->gw_seen && w->lo < a + n && w->hi > a) goto out;
+    }
+    if (!nvn_pool_try_use()) goto out;
+    if (nvn_pool_live(t->pool, NULL, NULL) == im->pgen && nvn_dirty_span(im->mem, n) == im->span &&
+        !dm_guest_unmapped(a, n)) {
+        vka_barrier(cb);
+        upload_tracked(im, t, cb, 0);
+        vka_barrier(cb);
+    }
+    nvn_pool_use(0);
+out:
+    pthread_mutex_unlock(&g_tmu);
+}
 // g_tmu held. A new view can start uploading before the submission
 // completes. Schedule a refresh for it, but not for the producer itself.
 static void mip_published(vka_img *im) {

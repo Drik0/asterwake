@@ -393,8 +393,12 @@ typedef struct {
     const void *span;
     uint64_t stamp, edge_h[2], gw_seen, mip_pgen;
     int vpool, edged, edge_skipped;
+    const void *pool;
+    uint64_t pgen, last_frame, wr_frame, gpu_last, block_source, first_fence, gpu_first;
+    int track, from_mem, inited, levels, gpu_owned, wt, cpu_dirty, wb_pending, par, nkids;
+    int holds, is_video, block_writer, block_wrote;
 } vka_img;
-static vka_img *g_live[1];
+static vka_img *g_live[2];
 typedef struct { uint64_t lo, hi, seq; } gw_t;
 static gw_t g_gw[1];
 static int g_ngw, g_nlive, raw_writer, unmapped, race, protections, candidate = 1;
@@ -470,7 +474,59 @@ static void shared_block(uint64_t granularity) {
     img_edges_take(&im);  // a write since the upload stamp invalidates the baseline
     assert(!eligible(&im));
 }
+static void old_reader(size_t tile, size_t offset, size_t bytes, uint64_t last, uint64_t frame,
+                       uint64_t read_fence, uint64_t write_fence) {
+    static uint8_t pool[0x66000];
+    vka_img im = {.mem = pool + tile, .L = {0x34600}, .pool = pool, .pgen = 7, .span = span,
+                  .stamp = generation, .wr_frame = frame, .gpu_first = write_fence};
+    vka_img reader = {.mem = pool + offset, .L = {bytes}, .pool = pool, .pgen = 7, .span = span,
+                      .track = 1, .from_mem = 1, .inited = 1, .levels = 1, .last_frame = last, .first_fence = read_fence};
+    g_live[0] = &reader;
+    g_nlive = 1;
+    assert(!eligible(&im));  // an independent copy still requires an exclusive source
+    save = 0;
+    assert(eligible(&im));
+    g_gw[g_ngw++] = (gw_t){(uintptr_t)im.mem, (uintptr_t)im.mem + 1, 1};
+    assert(!eligible(&im));
+    g_ngw = 0;
+    vka_img other;
+    g_live[g_nlive++] = &other;  // a second overlap must still be checked
+#define BLOCKED(field, value) do { other = reader; other.field = value; assert(!eligible(&im)); } while (0)
+    BLOCKED(last_frame, frame + 1);
+    if (last == frame) {
+        BLOCKED(first_fence, 0);
+        BLOCKED(first_fence, write_fence);
+        BLOCKED(first_fence, write_fence + 1);
+        im.gpu_first = 0;
+        BLOCKED(first_fence, read_fence);
+        im.gpu_first = write_fence;
+    }
+    BLOCKED(gpu_owned, 1);
+    BLOCKED(gpu_last, 1);
+    BLOCKED(wr_frame, 1);
+    BLOCKED(wb_pending, 1);
+    BLOCKED(cpu_dirty, 1);
+    BLOCKED(wt, 1);
+    BLOCKED(track, 0);
+    BLOCKED(from_mem, 0);
+    BLOCKED(pgen, 8);
+    BLOCKED(pool, pool + 1);
+    BLOCKED(span, NULL);
+    BLOCKED(levels, 2);
+    BLOCKED(nkids, 1);
+    BLOCKED(block_source, 1);
+    BLOCKED(holds, 1);
+#undef BLOCKED
+    g_nlive = 0;
+    save = 1;
+}
 int main(void) {
+    // An older single-level texture contains the new chain or lies inside it.
+    old_reader(0x2d000, 0, 0x66000, 1855, 1876, 0, 0);
+    old_reader(0, 0xf000, 0x22000, 2076, 2077, 0, 0);
+    // The two ranges straddle opposite ends, uploaded in earlier submissions.
+    old_reader(0, 0x2a000, 0x22000, 18775, 18775, 112680, 112685);
+    old_reader(0xb000, 0, 0x22000, 18923, 18923, 113569, 113579);
     shared_block(65536);
     shared_block(262144);
     static uint8_t storage[0x34600];
@@ -733,6 +789,126 @@ int main(void) {
     assert(!g_gw[0].value && g_gw[1].value);
     assert(g_gw[1].lo==(uintptr_t)&im && g_gw[1].hi-g_gw[1].lo==256 && !g_gw[1].fence);
     assert(g_ub_write_epoch==2);
+    free(g_gw);
+}
+""")
+
+    def test_dirty_published_chain_taken_over_before_paint(self):
+        draw = (DM / "gfx/vk_android/vka_draw.c").read_text()
+        code = r"""
+#include <assert.h>
+#include <stdatomic.h>
+#include <stdlib.h>
+#include <string.h>
+#include "vka_texlimit.h"
+typedef int VkCommandBuffer;
+typedef struct { uint64_t size; } layout;
+typedef struct { uint64_t serial; uint8_t *mem; const void *pool; layout L; int has_layout; } tex_t;
+typedef struct {
+    uint8_t *mem;
+    const void *pool, *span;
+    layout L;
+    uint64_t serial, mip_serial, mip_pgen, pgen, stamp, gw_seen, gpu_first, gpu_last, wb_fence, last_fence;
+    int refs, edged, gpu_owned, gpu_again, gpu_until, gpu_pfb, sup_again, inited, cpu_dirty, wb_pending;
+} vka_img;
+static uint8_t storage[0x34600], gpu[sizeof storage], moved[sizeof storage];
+static vka_img *g_live[1];
+static int g_nlive=1, g_wb_mips, g_gml_none, busy, raw, unmapped, pinned, uploads, barriers, race, stores;
+static uint64_t generation, done, current, live;
+static struct { int ub_join, ub_shadows; } V;
+enum { MIP_CONDITIONAL = 2 };
+#define vka_tbuf_wrote(...) ((void)0)
+#define vka_rp_fence() current
+#define vka_done() done
+#define img_pool_dead(im) 0
+#define mip_candidate(im) 1
+#define nvn_dirty_since_span(s,p,n,stamp) (generation > (stamp))
+#define nvn_dirty_span(p,n) storage
+#define nvn_pool_live(...) live
+#define nvn_pool_try_use() (!busy && ++pinned)
+#define nvn_pool_use(on) do { assert(!(on) && pinned==1); pinned--; } while (0)
+#define dm_guest_unmapped(...) unmapped
+#define gml_may_write(...) raw
+#define pthread_mutex_lock(...) ((void)0)
+#define pthread_mutex_unlock(...) ((void)0)
+#define vka_barrier(cb) (barriers++)
+#define vka_img_written(im,kind) (g_wb_mips=1)
+static void upload_tracked(vka_img *im, const tex_t *t, int cb, int first) {
+    assert(cb && !first && pinned && im->mem==t->mem && im->L.size==sizeof gpu);
+    uploads++;
+    im->stamp=generation;
+    memcpy(gpu,t->mem,sizeof gpu);
+    if (race) { t->mem[1]=0xdd; generation++; }
+}
+static int mip_store(int cb,vka_img *im,uintptr_t target,void *save) {
+    assert(cb && target==(uintptr_t)im->mem && !save);
+    memcpy(im->mem,gpu,sizeof gpu); stores++;
+    return 1;
+}
+"""
+        code += section("static void gpu_written(", "void vka_img_drawn(")
+        code += section("enum { GW_COPY,", "uint64_t vka_ub_write_epoch(")
+        code += section("static void gw_grow(", "\n") + "\n"
+        code += section("void vka_img_written_at(", "// g_tmu held. A new view").split("\n}\n", 1)[1]
+        code += section("static void mip_published(", "void vka_tex_writeback(")
+        code += "static void commit(int cb, uint64_t fence) {\n"
+        code += section("    // CPU copies bypass", "    pthread_mutex_unlock(&g_tmu);")
+        code += "}\nstatic void bind(vka_img *im, const tex_t *t, int g_cb) {\n"
+        start = draw.index("\n", draw.index("if (nl < layers) layers = nl;", draw.index('rt_peek("colour"')))
+        code += draw[start:draw.index("        if (!im->gpu_first", start)]
+        run_fixture(code + r"""
+}
+static void takeover(uint64_t original,uint64_t next,uint64_t published,uint64_t redraw) {
+    memset(storage,0,sizeof storage); memset(gpu,0x55,sizeof gpu);
+    live=2075; done=published; current=redraw; generation=2;
+    vka_img im={.mem=storage,.L={sizeof storage},.pool=storage,.span=storage,.refs=1,.inited=1,
+        .serial=original,.mip_pgen=live,.pgen=live,.stamp=1,.gpu_owned=1,.gpu_last=published,.wb_fence=published};
+    tex_t t={.serial=next,.pool=storage,.mem=storage,.L=im.L};
+    g_live[0]=&im; g_ngw=uploads=barriers=stores=0;
+    bind(&im,&t,1);
+    gpu[0]=0x7e; gpu_written(&im);
+    commit(1,redraw);
+    memcpy(moved,storage,sizeof moved);
+    assert(moved[0]==0x7e && !moved[1] && !moved[sizeof moved-1]);
+    assert(uploads==1 && stores==1 && !pinned && im.wb_fence==redraw);
+    // Partial redraw keeps new CPU bytes. Binding alone never publishes.
+    done=current++; t.serial++; storage[1]=0xa4; generation++;
+    bind(&im,&t,1); commit(1,current);
+    assert(uploads==2 && stores==1 && gpu[1]==0xa4);
+    bind(&im,&t,1); gpu[0]=0x28; gpu_written(&im); commit(1,current);
+    assert(uploads==2 && stores==2 && storage[0]==0x28 && storage[1]==0xa4);
+    done=current++;
+    storage[0]=0xba; generation++;
+    bind(&im,&t,1);  // no refresh on a second bind of the same serial
+    assert(uploads==2);
+#define SKIP(change) do { vka_img copy=im; tex_t other=t; other.serial++; change; \
+    bind(&copy,&other,1); assert(uploads==2 && !pinned && copy.stamp==im.stamp); } while (0)
+    generation--;
+    SKIP((void)0);
+    generation++;
+    SKIP(other.mem++);
+    SKIP(other.L.size--);
+    SKIP(copy.gpu_last++);
+    SKIP(copy.wb_fence=0);
+    SKIP(copy.mip_pgen++);
+    SKIP(other.pool=storage+1);
+    SKIP(other.serial=original);
+    SKIP(other.has_layout=1);
+    SKIP(done--); done++;
+    SKIP(live++); live--;
+    SKIP(busy=1); busy=0;
+    SKIP(unmapped=1); unmapped=0;
+    SKIP(raw=1); raw=0;
+    SKIP(g_gw[0].seq=im.gw_seen+1); g_ngw=0;
+#undef SKIP
+    t.serial++; race=1;
+    bind(&im,&t,1); race=0;
+    bind(&im,&t,1); gpu[1]=0xff; gpu_written(&im); commit(1,current);
+    assert(uploads==3 && !pinned && stores==2 && storage[1]==0xdd);
+}
+int main(void) {
+    takeover(546572,559763,97823,99467);
+    takeover(661886,689696,111953,115547);
     free(g_gw);
 }
 """)
