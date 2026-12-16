@@ -394,7 +394,7 @@
     <string name="game_ram_saver_strong">Mạnh</string>
     <string name="game_ram_saver_note">Bật để giữ mức dùng RAM của trò chơi dưới khoảng 70 % RAM điện thoại, đổi lại phải tải kết cấu thường xuyên hơn. Mức Mạnh dành cho điện thoại 8 GB, còn giảm độ nét kết cấu xuống thấp nhất và giảm số pipeline chuẩn bị trước</string>
     <string name="game_recommended_for_this_phone">Đề xuất cho điện thoại này</string>
-    <string name="game_remove_picked">Xóa mục đã chọn…</string>
+    <string name="game_remove_count">Xóa (%1$d)</string>
     <string name="game_remove_ticked">Xóa mục đã đánh dấu</string>
     <string name="game_removing">Đang xóa…</string>
     <string name="game_repeated_meshes_drawn_as_one">Gộp các lưới lặp lại vào một lần vẽ</string>
@@ -506,6 +506,12 @@
     <string name="nx_big_file">Một tệp nén có kích thước %1$d MiB sau khi giải nén. NX có thể tải từng phần nhỏ nhanh hơn.</string>
     <string name="nx_small">Chỉ các tệp nhỏ được nén. Khả năng tăng tốc là thấp.</string>
     <string name="nx_unavailable">Không kiểm tra được tệp trò chơi. Nguồn dữ liệu vẫn giữ nguyên.</string>
+    <string name="nx_only">Chỉ giữ NX</string>
+    <string name="nx_restore">Chuyển lại sang NUP</string>
+    <string name="nx_only_delete">Thay tệp %1$s gốc trong ứng dụng bằng %2$s? Để tiết kiệm dung lượng, ứng dụng sẽ xoá tệp %1$s sau khi xác minh. Tệp NUP tạo lại có thể khác bản gốc. Hãy chừa chỗ cho tệp tạm. Gói và dữ liệu lưu vẫn được giữ.</string>
+    <string name="nx_only_move">Sau khi xác minh, bạn có thể tự chuyển NUP gốc sang thiết bị khác.</string>
+    <string name="nx_only_warning">Trò chơi có thể bị giật khi dùng NX.</string>
+    <string name="nx_only_unavailable">Cần bản chuyển đổi đã xác minh, gói đầy đủ và một NUP không có nội dung bổ sung.</string>
     <string name="nx_manage">Quản lý tệp lưu trữ NX…</string>
     <string name="nx_pick">Chọn tệp lưu trữ NX…</string>
     <string name="nx_convert_action">Chuyển sang NX trên thiết bị này</string>
@@ -549,7 +555,7 @@
     <string name="common_pick_the_pack_folder_the">Chọn thư mục gói (chứa pack.tsv và shaders/)</string>
     <string name="prepare_a_copy_is_already_running">Đang có một tác vụ sao chép.</string>
     <string name="prepare_copy_into_the_app">Sao chép vào ứng dụng</string>
-    <string name="game_remove_driver">Gỡ trình điều khiển</string>
+    <string name="game_remove_drivers">Xóa trình điều khiển</string>
     <string name="settings_settings">Cài đặt</string>
     <string name="settings_turn_adb_control_on">Bật điều khiển qua ADB?</string>
     <string name="settings_turn_on">Bật</string>
@@ -736,9 +742,9 @@
     <string name="game_gpu_driver_installed_picked">Đã cài và chọn trình điều khiển GPU: %1$s</string>
     <string name="game_gpu_driver_colon">Trình điều khiển GPU: %1$s</string>
     <string name="game_system_driver">hệ thống</string>
-    <string name="game_remove_driver_question">Gỡ %1$s?</string>
-    <string name="game_remove_driver_message">Xóa bản sao trình điều khiển này trong ứng dụng (%1$s).\n\nGiữ lại tệp zip dùng để cài đặt, trò chơi, gói và dữ liệu lưu. Trò chơi sẽ dùng trình điều khiển của điện thoại cho đến khi bạn chọn trình điều khiển khác.</string>
-    <string name="game_driver_removed">Đã gỡ %1$s, đang dùng trình điều khiển hệ thống</string>
+    <string name="game_remove_drivers_question">Xóa các trình điều khiển đã chọn?</string>
+    <string name="game_remove_driver_message">Chỉ các bản đã cài đặt bị xóa. Tệp ZIP, trò chơi và dữ liệu lưu vẫn được giữ lại. Các trình điều khiển đi kèm sẽ được khôi phục khi khởi động lại ứng dụng.</string>
+    <string name="game_driver_reset">Trình điều khiển hệ thống sẽ trở thành mặc định.</string>
     <string name="game_no_zip_assets">%1$s: không có tệp .zip trong các bản phát hành</string>
     <string name="game_not_installed_reason">Chưa cài đặt: %1$s</string>
     <string name="game_installed_and_picked">Đã cài và chọn %1$s</string>
@@ -1504,6 +1510,9 @@
     <string name="game_mods_remove_note">Các tệp của mod sẽ bị xóa khỏi điện thoại này. Các tệp gốc của trò chơi vẫn còn.</string>
     <string name="game_mods_imported">Đã nhập %1$s (%2$d tệp). Áp dụng từ lần khởi động tiếp theo.</string>
     <string name="game_mods_refused">Không nhập được: %1$s</string>
+    <string name="game_skip_query_waits">Bỏ qua thời gian chờ truy vấn</string>
+    <string name="game_skip_query_waits_note">Vẫn đếm che khuất. GPU có thể bị treo.</string>
+    <string name="game_query_waits_need_counts">Tắt “%1$s” để dùng tùy chọn này.</string>
     <string name="game_fast_fp16_shader_math">Tính toán shader FP16 nhanh</string>
     <string name="game_fp16_on_turnip_faster">Dùng độ chính xác một nửa 16 bit trên Turnip để tính toán shader nhanh hơn và giảm nhiệt</string>
     <string name="game_fp16_default_precision">Độ chính xác mặc định</string>

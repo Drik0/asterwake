@@ -173,6 +173,9 @@ __attribute__((visibility("default"))) int nxhost_vk_readiness(char *buf, int n)
         VkPhysicalDeviceProperties2 p2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &pdr};
         vkGetPhysicalDeviceProperties2(pd, &p2);
         put(&o, "driver.id=%d\n", (int)pdr.driverID);
+        // This token reports the query path on this physical device, independent of the current wait mode.
+        if (pdr.driverID == VK_DRIVER_ID_MESA_TURNIP && strstr(pdr.driverInfo, "[tu-oq-wfi]"))
+            put(&o, "feature.tu_query_wait_skip=1\n");
         put_str(&o, "driver.name", pdr.driverName); put_str(&o, "driver.info", pdr.driverInfo);
         put(&o, "driver.conformance=%u.%u.%u.%u\n", pdr.conformanceVersion.major, pdr.conformanceVersion.minor, pdr.conformanceVersion.subminor, pdr.conformanceVersion.patch);
         put(&o, "limit.subgroupSize=%u\nlimit.subgroupStages=%#x\n", p11.subgroupSize, p11.subgroupSupportedStages);

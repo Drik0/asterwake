@@ -399,7 +399,7 @@
     <string name="game_ram_saver_strong">قوي</string>
     <string name="game_ram_saver_note">«تشغيل» يُبقي اللعبة تحت نحو 70 % من ذاكرة الهاتف مقابل تحميل الخامات مرات أكثر. «قوي» للهواتف ذات 8 غيغابايت: يضيف أنعم الخامات وعددًا أقل من خطوط الرسم المجهزة مسبقًا</string>
     <string name="game_recommended_for_this_phone">موصى به لهذا الهاتف</string>
-    <string name="game_remove_picked">إزالة المحدد…</string>
+    <string name="game_remove_count">إزالة (%1$d)</string>
     <string name="game_remove_ticked">إزالة المعلَّم</string>
     <string name="game_removing">جارٍ الإزالة…</string>
     <string name="game_repeated_meshes_drawn_as_one">الشبكات المتكررة تُرسم دفعة واحدة</string>
@@ -526,7 +526,7 @@
     <string name="common_pick_the_pack_folder_the">اختر مجلد الحزمة (الذي يحتوي على pack.tsv وshaders/)</string>
     <string name="prepare_a_copy_is_already_running">هناك عملية نسخ قيد التشغيل بالفعل.</string>
     <string name="prepare_copy_into_the_app">نسخ إلى التطبيق</string>
-    <string name="game_remove_driver">إزالة التعريف</string>
+    <string name="game_remove_drivers">إزالة التعريفات</string>
     <string name="settings_settings">الإعدادات</string>
     <string name="settings_turn_adb_control_on">تفعيل التحكم عبر ADB؟</string>
     <string name="settings_turn_on">تفعيل</string>
@@ -728,9 +728,9 @@
     <string name="game_gpu_driver_installed_picked">تم تثبيت تعريف GPU واختياره: %1$s</string>
     <string name="game_gpu_driver_colon">تعريف GPU: %1$s</string>
     <string name="game_system_driver">النظام</string>
-    <string name="game_remove_driver_question">إزالة %1$s؟</string>
-    <string name="game_remove_driver_message">ما يُحذف: نسخة هذا التعريف داخل التطبيق (%1$s).\n\nما يبقى: ملف zip الذي ثبّتّه منه، وألعابك وحزمك وملفات الحفظ. تستخدم اللعبة تعريف الهاتف نفسه إلى أن تختار تعريفًا آخر.</string>
-    <string name="game_driver_removed">تمت إزالة %1$s؛ يُستخدم تعريف النظام</string>
+    <string name="game_remove_drivers_question">هل تريد إزالة التعريفات المحددة؟</string>
+    <string name="game_remove_driver_message">ستُحذف النسخ المثبتة فقط. ستبقى ملفات ZIP والألعاب وملفات الحفظ. تعود التعريفات المرفقة عند إعادة تشغيل التطبيق.</string>
+    <string name="game_driver_reset">سيصبح تعريف النظام هو الافتراضي.</string>
     <string name="game_no_zip_assets">%1$s: لا توجد ملفات .zip في إصداراته</string>
     <string name="game_not_installed_reason">لم يُثبَّت: %1$s</string>
     <string name="game_installed_and_picked">تم تثبيت %1$s واختياره</string>
@@ -1516,6 +1516,9 @@
     <string name="game_mods_remove_note">تُحذف ملفات التعديل من هذا الهاتف. تبقى ملفات اللعبة.</string>
     <string name="game_mods_imported">تم استيراد %1$s (%2$d ملفات). يسري عند التشغيل التالي.</string>
     <string name="game_mods_refused">لم يتم الاستيراد: %1$s</string>
+    <string name="game_skip_query_waits">تخطي انتظار الاستعلامات</string>
+    <string name="game_skip_query_waits_note">يُبقي عدادات الحجب. قد يتجمّد معالج الرسومات.</string>
+    <string name="game_query_waits_need_counts">أوقف «%1$s» لاستخدام هذا الإعداد.</string>
     <string name="game_fast_fp16_shader_math">حسابات تظليل FP16 سريعة</string>
     <string name="game_fp16_on_turnip_faster">نصف دقة 16 بت على Turnip: تظليل أسرع وحرارة أقل</string>
     <string name="game_fp16_default_precision">الدقة الافتراضية</string>
@@ -1671,6 +1674,12 @@
     <string name="nx_big_file">يبلغ حجم أحد الملفات بعد فك الضغط %1$d ميبيبايت. قد يحمّل NX الأجزاء الصغيرة بشكل أسرع.</string>
     <string name="nx_small">الملفات المضغوطة صغيرة فقط. من غير المرجح أن تزيد السرعة.</string>
     <string name="nx_unavailable">تعذر فحص ملفات اللعبة. لم يتغير المصدر.</string>
+    <string name="nx_only">الاحتفاظ بملف NX فقط</string>
+    <string name="nx_restore">التحويل مجددًا إلى NUP</string>
+    <string name="nx_only_delete">هل تريد استبدال ملف %1$s الأصلي في مساحة التطبيق بملف %2$s؟ سيحذف التطبيق ملف %1$s بعد التحقق لتوفير المساحة. قد يختلف ملف NUP المُعاد إنشاؤه عن الأصل. اترك مساحة للملفات المؤقتة. ستبقى الحزمة وملفات الحفظ.</string>
+    <string name="nx_only_move">بعد التحقق يمكنك نقل ملف NUP الأصلي خارج الجهاز بنفسك.</string>
+    <string name="nx_only_warning">قد يتقطع اللعب بصيغة NX.</string>
+    <string name="nx_only_unavailable">يلزم تحويل موثّق وحزمة كاملة وملف NUP واحد بلا إضافات.</string>
     <string name="nx_manage">إدارة أرشيف NX…</string>
     <string name="nx_pick">اختيار أرشيف NX…</string>
     <string name="nx_convert_action">التحويل إلى NX على هذا الجهاز</string>

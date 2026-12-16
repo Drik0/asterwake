@@ -35,6 +35,48 @@ public final class ReadinessJvmTest {
     }
 
     static void run(String[] a) throws Exception {
+        // Per-game query waits require support from the selected driver and the GPU.
+        String query = "driver.id=18\ngpu.device=0x43050a01\nfeature.tu_query_wait_skip=1";
+        check(Readiness.queryWaitSupported(true, Readiness.facts(query), false, 0), "supported Turnip and device");
+        check(!Readiness.queryWaitSupported(false, Readiness.facts(query), false, 0), "older driver in a reused folder");
+        check(!Readiness.queryWaitSupported(true, Map.of(), false, 0), "unchecked driver");
+        check(!Readiness.queryWaitSupported(true, Readiness.facts(query + "\nfeature.tu_query_wait_skip=0"), false, 0), "missing query path");
+        check(!Readiness.queryWaitSupported(true, Readiness.facts(query + "\ndriver.id=8"), false, 0), "system driver");
+        check(!Readiness.queryWaitSupported(true, Readiness.facts(query + "\ngpu.device=0x06060000"), false, 0), "6xx");
+        Map<String, String> gen8 = Readiness.facts(query + "\ngpu.device=0x44050001");
+        check(Readiness.turnip8xx(gen8, 0) && Readiness.queryWaitSupported(true, gen8, false, 0), "8xx keeps counts and can batch waits");
+        Map<String, String> old = Readiness.facts("driver.id=18\ngpu.device=0x43050a01");
+        check(Readiness.queryWaitSupported(true, old, true, 0), "cached 740 on upgrade without a kernel model");
+        check(Readiness.queryWaitSupported(true, old, true, 740), "upgraded package before first launch");
+        check(!Readiness.queryWaitSupported(false, old, true, 740), "previous package");
+        check(!Readiness.queryWaitSupported(true, old, false, 0), "unprobed third-party build");
+        for (int gpu : new int[]{735, 740, 750, 753, 810, 830, 840})
+            check(Readiness.queryWaitSupported(true, Map.of(), true, gpu), "bundled before first launch " + gpu);
+        for (int gpu : new int[]{0, 650, 710, 720, 725, 730, 799, 900})
+            check(!Readiness.queryWaitSupported(true, Map.of(), true, gpu), "unsupported model " + gpu);
+        check(Readiness.queryWaitSupported(true, Readiness.facts(query + "\ngpu.device=0x08030000"), false, 0), "8xx raw chip ID");
+        check(!Readiness.queryWaitSupported(false, gen8, true, 830), "8xx needs driver support");
+        check(!Readiness.queryWaitSupported(true, Readiness.facts(query + "\ngpu.device=0x44050001\nfeature.tu_query_wait_skip=0"), true, 830), "negative 8xx probe wins");
+        check(!Readiness.queryWaitSupported(true, Readiness.facts(query + "\nfeature.tu_query_wait_skip=0"), true, 740), "negative probe wins");
+        check(Readiness.turnip8xx(Map.of(), 830) && !Readiness.turnip8xx(Map.of(), 740), "protect bundled 8xx before probe");
+        check(Readiness.turnip8xx(Readiness.facts(query + "\ngpu.device=0x08030000"), 0), "raw 8xx protects counts");
+        check(Readiness.queryWaitSupported(true, Readiness.facts("driver.id=18\ngpu.device=0x44050001"), true, 0), "upgrade with cached 8xx family");
+        List<String> saved = new java.util.ArrayList<>(List.of("DM_VK_DRIVER=/driver", "DM_VK_OCCLUSION=0", "KEEP=1"));
+        Readiness.keepOcclusionCounts(saved);
+        Readiness.addQueryWaitSkip(saved, "/driver");
+        check(saved.equals(List.of("DM_VK_DRIVER=/driver", "KEEP=1", "TU_OQ_WFI=2")), "hidden saved option cannot cancel query wait skipping");
+        List<String> launch = new java.util.ArrayList<>(List.of("DM_VK_DRIVER=/driver"));
+        Readiness.addQueryWaitSkip(launch, "/driver");
+        check(launch.equals(List.of("DM_VK_DRIVER=/driver", "TU_OQ_WFI=2")), "skip the wait only");
+        for (String override : List.of("DM_VK_DRIVER=system", "TU_OQ_WFI=1", "TU_OQ_NO_WFI=0", "DM_VK_OCCLUSION=0")) {
+            launch = new java.util.ArrayList<>(List.of("DM_VK_DRIVER=/driver", override));
+            Readiness.addQueryWaitSkip(launch, "/driver");
+            check(launch.size() == 2, "respect " + override);
+        }
+        launch = new java.util.ArrayList<>(List.of("DM_VK_DRIVER=/driver", "DM_VK_OCCLUSION=0", "DM_VK_OCCLUSION=1"));
+        Readiness.addQueryWaitSkip(launch, "/driver");
+        check(launch.get(launch.size() - 1).equals("TU_OQ_WFI=2"), "the last counts setting wins");
+
         // Version and number compare
         check(Readiness.compare("1.4.295", "1.3") > 0 && Readiness.compare("1.3", "1.3.0") == 0 && Readiness.compare("1.2.199", "1.3") < 0, "dotted versions");
         check(Readiness.compare("49152", "49152") == 0 && Readiness.compare("32768", "49152") < 0 && Readiness.compare("0x10", "15") > 0, "numbers and hex");

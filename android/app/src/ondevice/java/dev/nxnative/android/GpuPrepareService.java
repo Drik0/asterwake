@@ -23,6 +23,7 @@ import java.util.function.BooleanSupplier;
 /** One import's GPU compiler or shader capture boot. Unbinding ends all its native threads. */
 public final class GpuPrepareService extends Service {
     private boolean started;
+    private static volatile boolean importing;
     private IBinder captureOwner;
     private SaveStore.Lock cacheLock;
     private final Messenger endpoint = new Messenger(new Handler(Looper.getMainLooper(), message -> {
@@ -76,7 +77,9 @@ public final class GpuPrepareService extends Service {
                 env.add("DM_VK_LAYER=0");
                 if (Prefs.fp16(this, title)) { env.add("TU_DEBUG=fp16"); env.add("FD_MESA_DEBUG=fp16"); }
                 Native.selftestEnv(env.toArray(new String[0]));
-                int rc = Native.prepareCompute();
+                int requested = Prefs.shaderWorkers(this);
+                importing = true;
+                int rc = Native.prepareCompute(() -> Prefs.shaderWorkerLimit(this, requested));
                 outcome = rc == 0 ? "complete" : rc == 1 ? "again" : "failed";   // (1: over the memory or map limit)
                 result = "GPU import preparation returned " + rc + "; graphics pipelines require recorded draw state; log: " + log;
             } catch (Exception | LinkageError e) {
@@ -91,7 +94,10 @@ public final class GpuPrepareService extends Service {
         return true;
     }));
 
-    private static void exit() { android.os.Process.killProcess(android.os.Process.myPid()); }
+    private static void exit() {
+        if (importing) Native.stopImport();
+        android.os.Process.killProcess(android.os.Process.myPid());
+    }
 
     private void startCapture(Bundle request, String title) throws IOException {
         Native.load(title);

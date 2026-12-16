@@ -279,7 +279,7 @@ static void pc_open_once(void) {
     else if (e && *e) snprintf(g_pc_path, sizeof g_pc_path, "%s", e);
     else if ((t && *t) || (home && *home)) {   // a custom driver (DM_VK_DRIVER) keeps its own file, so switching drivers leaves the system driver's cache alone
         const char *dt = vka_driver_tag(), *dir = t && *t ? t : home;
-        vka_pcache_name(g_pc_path, sizeof g_pc_path, dir, dt, VKA_PCACHE_GEN);
+        vka_pcache_name(g_pc_path, sizeof g_pc_path, dir, dt, vka_pcache_gen(V.sysmem_cache));
         char old[1024], olds[1100]; vka_pcache_name(old, sizeof old, dir, dt, "");   // the generation before: never read again
         snprintf(olds, sizeof olds, "%s.lib", old);
         if (!unlink(old)) VLOGQ(pso, "pipeline cache %s of the generation before " VKA_PCACHE_GEN " (compiled with the game's FPCR) removed", old);
@@ -770,9 +770,45 @@ static void spec_begin(uint64_t k) {   // a speculative build of shader k starts
     pthread_mutex_lock(&g_unf_mu); if (!g_spec_exiting && vkpg_busy_begin(&g_busy, g_busy_owners, k)) unf_write(g_busy_path, &g_busy); pthread_mutex_unlock(&g_unf_mu);
 }
 static void spec_end(uint64_t k);
-// The import's GPU preparation (vka_shader.c nxhost_vk_prepare_compute), around each compile: 0 = this shader's compile ended the process before, leave it out
-int vka_pso_prep_begin(uint64_t k) { if (unf_has(k)) return 0; spec_begin(k); return 1; }
-void vka_pso_prep_end(uint64_t k) { spec_end(k); }
+// The headless import owns this cache. A group left on disk cannot tell us
+// which compiler died. Retry those keys alone, using the usual .busy record
+// only for a single key. A deliberate stop clears both kinds of record.
+static char g_batch_path[1100]; static int g_batch_active;   // published under g_unf_mu
+static vkpb_set g_retry;
+static void import_history(void) {
+    heavy_load();   // normally loaded by prewarm, disabled in the import process
+    if (!g_pc_path[0]) return;
+    snprintf(g_batch_path, sizeof g_batch_path, "%s.batch", g_pc_path);
+    if (unf_read(g_batch_path, &g_retry)) {
+        for (int i = 0; i < g_retry.n; i++) heavy_add(g_retry.k[i], 1);
+        unlink(g_batch_path);
+    }
+}
+int vka_pso_prep_heavy(uint64_t k) {
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    pthread_once(&once, import_history);
+    return heavy_has(k) || vkpb_has(&g_retry, k);
+}
+int vka_pso_prep_skip(uint64_t k) { return unf_has(k); }
+void vka_pso_prep_begin(const uint64_t *keys, int n) {
+    if (n == 1) { spec_begin(keys[0]); return; }
+    if (!n || !g_batch_path[0]) return;
+    vkpb_set batch = {0};
+    for (int i = 0; i < n; i++) vkpb_add(&batch, keys[i]);
+    pthread_mutex_lock(&g_unf_mu);
+    if (!g_spec_exiting) { g_batch_active = 1; unf_write(g_batch_path, &batch); }
+    pthread_mutex_unlock(&g_unf_mu);
+}
+void vka_pso_prep_end(const uint64_t *keys, int n) {
+    if (n == 1) spec_end(keys[0]);
+    else if (n && g_batch_path[0]) unlink(g_batch_path);
+}
+__attribute__((visibility("default"))) void nxhost_vk_stop_import(void) {
+    vka_pso_clean_exit();
+    pthread_mutex_lock(&g_unf_mu);
+    if (g_batch_active) unlink(g_batch_path);
+    pthread_mutex_unlock(&g_unf_mu);
+}
 static void spec_end(uint64_t k) {
     if (!k || !g_busy_path[0]) return;
     pthread_mutex_lock(&g_unf_mu);
@@ -1945,6 +1981,11 @@ static uint64_t mem_avail_mb(void) {
     while (f && fgets(line, sizeof line, f)) if (!strncmp(line, "MemAvailable:", 13)) { kb = strtoull(line + 13, NULL, 10); break; }
     if (f) fclose(f);
     return kb >> 10;
+}
+int vka_pso_prep_slots(int limit) {
+    int max = 0, maps = plat_maps_count(&max);
+    int serial = V.driver_id == VK_DRIVER_ID_MESA_TURNIP || V.driver_id == VK_DRIVER_ID_QUALCOMM_PROPRIETARY;
+    return vkpg_import_slots(limit, mem_avail_mb(), VKA_ENV("DM_VK_PREWARM_MEM_MB", 2048), maps, max, serial);
 }
 static _Atomic uint64_t g_pw_memwait_ns, g_pw_heavywait_ns;
 // A record of a run that drew mesh draws through compute (vka_memu.c): a compute form or a vertex shader of a task / mesh shader, whose keys are no library keys

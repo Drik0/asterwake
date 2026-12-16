@@ -26,7 +26,7 @@ Back to the [guides](README.md).
 ## Super Mario Bros. Wonder - Nintendo Switch 2 Edition (`040015100B514001`)
 
 - **State:** new. It reached a first course at 30 fps on one phone with a Turnip driver (about 9.5 minutes of play). The system driver and other phones are not tested.
-- **Your dump:** the Switch 2 Edition is program 1 of the game. Prepare needs a dump folder that holds it (`updates/<version>/program/1/`); a `.nup` holds the original program 0 only, so it cannot give you the edition yet. The game's page switches between the two editions; both share one save.
+- The Switch 2 Edition is program 1. Use a dump folder containing `updates/<version>/program/1/` or an [experimental paired NUP](../../android/NUP.md#choosing-an-edition). Each edition needs its own pack. When both are available, choose one on first Play or change it on the game page. Both share a save.
 - Details for contributors: [its game note](../../dm/games/040015100B514001/README.md).
 
 ## Splatoon Raiders (`0400380020056000`)

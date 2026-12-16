@@ -77,6 +77,7 @@ public final class MainActivity extends Activity {
         super.onCreate(saved);
         Logs.init(this);   // DM_LOG in env.txt: the launcher's info lines in logcat (default none)
         if (saved == null && ThorLowerScreen.moveToTop(this)) return;   // the Thor: opened on the lower screen, Home starts again on the top one
+        NxConvertService.cleanInterrupted(this);
         if (!bundledCompanions && ThorLowerScreen.presentationDisplay(this) != null) {   // once per process, two screens only: the APK's companion packages
             bundledCompanions = true;
             android.content.Context app = getApplicationContext();
@@ -86,7 +87,11 @@ public final class MainActivity extends Activity {
             bundledDrivers = true;
             android.content.Context app = getApplicationContext();
             new Thread(() -> {
-                try { ThorProfile.ensureBundled(app); }
+                try {
+                    ThorProfile.ensureBundled(app);
+                    // The settings page can open while an updated driver is still unpacking.
+                    runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) gameSettingsAgain(); });
+                }
                 catch (IOException e) { android.util.Log.e("nxnative", "Bundled drivers: " + e); }
             }, "thor-drivers").start();
         }
@@ -1851,7 +1856,7 @@ public final class MainActivity extends Activity {
             return s;
         }
         if (PackCheck.rewriting(this, pd, gd, p.titleId) != null) { Problem w = new Problem(Tx.s(R.string.home_preparing), false); w.working = true; return w; }
-        BuildCheck.Result b = BuildCheck.build(p, gd);
+        BuildCheck.Result b = NxPlayback.build(this, p, gd);
         if (!b.ok()) {
             android.util.Log.w("nxnative", g.titleId + " " + g.gameDir + " with pack " + g.packDir + ": " + b.label() + ": " + b.detail);
             Problem s = new Problem(b.label(), dump && (b.kind == BuildCheck.Kind.OTHER_BUILD || b.kind == BuildCheck.Kind.MISSING));   // Prepare makes a pack of the dump's build; it cannot fix unreadable files, an unsupported build or another version's data
@@ -1888,6 +1893,7 @@ public final class MainActivity extends Activity {
     /** Why a game's file or folder is gone, for Details; null when it is there (or cannot be told: no All files access for a game read by its path) */
     String gone(Game g) {
         File gd = new File(g.gameDir);
+        if (NxPlayback.only(this, g.titleId, gd)) return null;
         if (PickedNup.is(this, g.gameDir)) return PickedNup.problem(this, gd);
         boolean readable = Environment.isExternalStorageManager() || CopyPlan.inApp(AppStorage.root(this), g.gameDir);
         return GameFile.gone(gd.exists(), readable) ? Tx.s(R.string.err_path_is_not_there, gd.getPath()) : null;
@@ -2039,7 +2045,9 @@ public final class MainActivity extends Activity {
         reading.setPadding(dp(10), dp(10), dp(10), dp(10));
         files.addView(reading);
         new Thread(() -> {
-            List<DumpLayout.Item> items = DumpLayout.contents(new File(g.gameDir), Profile.of(g.titleId));
+            List<DumpLayout.Item> items = NxPlayback.only(this, g.titleId, new File(g.gameDir))
+                    ? List.of(new DumpLayout.Item("base", "NX", Tx.s(R.string.nx_using_archive)))
+                    : DumpLayout.contents(new File(g.gameDir), Profile.of(g.titleId));
             runOnUiThread(() -> {
                 if (isFinishing()) return;
                 files.removeAllViews();
@@ -2071,7 +2079,7 @@ public final class MainActivity extends Activity {
         String lp = Pack.libraryProblem(new File(g.packDir), g.titleId);
         File save = Folders.save(this, g);
         Ui.Details info = Ui.details(this, Tx.s(R.string.home_game_details, g.titleId,
-                PickedNup.is(this, g.gameDir) ? Tx.s(R.string.home_nup_in_place, new File(g.gameDir).getName()) : g.gameDir + (Nup.isNup(new File(g.gameDir)) ? Tx.s(R.string.home_nup) : ""),
+                NxPlayback.only(this, g.titleId, new File(g.gameDir)) ? "NX" : PickedNup.is(this, g.gameDir) ? Tx.s(R.string.home_nup_in_place, new File(g.gameDir).getName()) : g.gameDir + (Nup.isNup(new File(g.gameDir)) ? Tx.s(R.string.home_nup) : ""),
                 g.packDir, lp == null ? Tx.s(R.string.home_shaders_present, BuildConfig.NX_DMSH_VK_CHAIN) : lp, save != null ? save.getPath() : Tx.s(R.string.home_not_set)));
         Profile selected = Pack.profileFor(new File(g.packDir), g.titleId);
         if (selected != null) {
@@ -2081,7 +2089,7 @@ public final class MainActivity extends Activity {
         info.text.setTextSize(12);
         Ui.add(content, info, 8);
         Ui.add(content, Ui.divider(this), 12, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
-        Ui.add(content, Ui.button(this, Tx.s(R.string.home_remove_from_list), Ui.Kind.DANGER, v -> { page(false); confirmRemove(g); }), 12, Ui.wrap());
+        if (!NxPlayback.only(this, g.titleId, new File(g.gameDir))) Ui.add(content, Ui.button(this, Tx.s(R.string.home_remove_from_list), Ui.Kind.DANGER, v -> { page(false); confirmRemove(g); }), 12, Ui.wrap());
         Ui.add(content, Ui.button(this, Tx.s(R.string.home_delete_game), Ui.Kind.DANGER, v -> GameDelete.ask(this, g)), 10, Ui.wrap());
         Ui.add(content, Ui.small(this, Tx.s(R.string.home_delete_game_hint)), 6);   // under the button it explains: between the two it read as Remove from list's words
     }
@@ -2101,7 +2109,7 @@ public final class MainActivity extends Activity {
     private boolean listNeedsAccess() {
         List<Game> l = Game.load(this);
         if (l.isEmpty()) return true;
-        for (Game g : l) if (!CopyPlan.inApp(AppStorage.root(this), g.gameDir)) return true;
+        for (Game g : l) if (!NxPlayback.appLocal(this, g)) return true;
         return false;
     }
 
@@ -2179,6 +2187,7 @@ public final class MainActivity extends Activity {
      * dump folder with the folder picker (All files access). The picked file takes the card's place when it holds the same game (relinkTo)
      */
     void relink(Game g) {
+        if (g.nxOnly(this)) { error(Tx.s(R.string.nx_only_unavailable)); return; }
         boolean nup = Nup.extOf(g.gameDir) != null;
         if (!nup && needAccess()) return;
         relinkFor = g;
@@ -2204,7 +2213,7 @@ public final class MainActivity extends Activity {
                 synchronized (Game.class) {
                     List<Game> list = Game.load(this);
                     int i = GameFile.index(list, g.gameDir);
-                    if (i >= 0) list.set(i, new Game(g.titleId, g.name, game.getPath(), pack, list.get(i).used));
+                    if (i >= 0 && !list.get(i).nxOnly(this)) list.set(i, new Game(g.titleId, g.name, game.getPath(), pack, list.get(i).used));
                     else list.add(new Game(g.titleId, g.name, game.getPath(), pack, g.used));
                     Game.save(this, list);
                 }
@@ -2370,6 +2379,18 @@ public final class MainActivity extends Activity {
         String original = Tx.s(R.string.nx_original);
         Ui.add(content, Ui.section(this, Tx.s(R.string.nx_playback)), 10);
         LinearLayout card = Ui.add(content, Ui.card(this), 6);
+        if (nx && NxPlayback.only(this, g.titleId, new File(g.gameDir))) {
+            String size = StorageScan.bytes(NxPlayback.localBytes(this, g));
+            Ui.add(card, Ui.text(this, Tx.s(R.string.nx_using_archive) + " · " + size, 15, R.color.bn_text, 700), 0);
+            if (CopyPlan.isCopy(AppStorage.root(this), g.gameDir))
+                Ui.add(card, Ui.action(this, R.drawable.ic_build, Tx.s(R.string.nx_restore),
+                        Ui.Kind.PRIMARY, v -> confirmNxConversion(g, NxPlayback.Conversion.RESTORE)), 12);
+            else if (convertible)
+                Ui.add(card, Ui.button(this, Tx.s(R.string.nx_remove_action), Ui.Kind.TONAL,
+                        v -> confirmNxConversion(g, NxPlayback.Conversion.USE_ORIGINAL)), 12);
+            Ui.add(card, Ui.small(this, Tx.s(R.string.nx_only_warning)), 8);
+            return;
+        }
         if (convertible) nxAdvice(card, g, null);
         if (saved) {
             // Switching only changes the source for the next launch. Neither copy is removed.
@@ -2383,6 +2404,10 @@ public final class MainActivity extends Activity {
         Ui.add(card, Ui.text(this, "✓  " + status, 15, R.color.bn_text, 700), saved || convertible ? 10 : 0);
         if (saved) {
             Ui.add(card, Ui.button(this, Tx.s(R.string.nx_manage), Ui.Kind.TONAL, v -> manageNx(g)), 10);
+            if (nx && convertible && NxPlayback.converted(this, g))
+                Ui.add(card, Ui.button(this, Tx.s(R.string.nx_only), Ui.Kind.TONAL, v -> confirmNxConversion(g,
+                        CopyPlan.isCopy(AppStorage.root(this), g.gameDir)
+                                ? NxPlayback.Conversion.KEEP : NxPlayback.Conversion.VERIFY_EXTERNAL)), 8);
         } else {
             if (convertible) Ui.add(card, Ui.action(this, R.drawable.ic_build, Tx.s(R.string.nx_convert_action),
                     Ui.Kind.PRIMARY, v -> confirmNxConversion(g)), 12);
@@ -2408,21 +2433,44 @@ public final class MainActivity extends Activity {
         new PadFocus.Builder(this).setTitle(R.string.nx_manage).setItems(labels, (d, i) -> {
             if (i == 0) pickNx(g);
             else Ui.confirmDanger(this, Tx.s(R.string.nx_remove_action), Tx.s(R.string.nx_remove_confirm),
-                    Tx.s(R.string.common_remove), () -> { NxPlayback.forget(this, g); gameSettingsAgain(); });
+                    Tx.s(R.string.common_remove), () -> { if (!NxPlayback.forget(this, g)) error(Tx.s(R.string.nx_only_unavailable)); gameSettingsAgain(); });
         }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
     private void confirmNxConversion(Game g) {
+        confirmNxConversion(g, CopyPlan.isCopy(AppStorage.root(this), g.gameDir)
+                ? NxPlayback.Conversion.REPLACE : NxPlayback.Conversion.EXTERNAL);
+    }
+
+    private void confirmNxConversion(Game g, NxPlayback.Conversion mode) {
         if (NxPlayback.checking()) {
             Toast.makeText(this, Tx.s(R.string.nx_checking), Toast.LENGTH_SHORT).show();
             return;
         }
-        new PadFocus.Builder(this).setTitle(R.string.nx_convert_action).setMessage(R.string.nx_convert_confirm)
-                .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.nx_convert_action,
-                        (d, w) -> nxConversion = NxConvertService.start(this, g, () -> {
-                            nxConversion = null;
-                            if (settingsGame != null) gameSettingsAgain();
-                        })).show();
+        boolean restore = mode == NxPlayback.Conversion.RESTORE;
+        String action = Tx.s(restore ? R.string.nx_restore : mode == NxPlayback.Conversion.USE_ORIGINAL
+                ? R.string.nx_remove_action : mode.reuse() ? R.string.nx_only : R.string.nx_convert_action);
+        String message;
+        if (mode == NxPlayback.Conversion.EXTERNAL) message = Tx.s(R.string.nx_convert_confirm);
+        else if (mode == NxPlayback.Conversion.VERIFY_EXTERNAL) message = Tx.s(R.string.nx_only_move);
+        else if (mode == NxPlayback.Conversion.USE_ORIGINAL) message = Tx.s(R.string.nx_remove_confirm);
+        else {
+            File nup = new File(g.gameDir);
+            String change = restore ? "NX → " + nup.getName()
+                    : nup.getName() + " (" + StorageScan.bytes(nup.length()) + ") → NX";
+            message = g.name + "\n" + change + "\n\n"
+                    + Tx.s(R.string.nx_only_delete, restore ? "NX" : "NUP", restore ? "NUP" : "NX");
+        }
+        if (!mode.toOriginal()) message += "\n\n" + Tx.s(R.string.nx_only_warning);
+        Ui.confirmDanger(this, action, message, action, () -> {
+            String why = StorageUi.busy(this, Game.load(this));
+            if (why != null) { error(why); return; }
+            nxConversion = NxConvertService.start(this, g, mode, () -> {
+                nxConversion = null;
+                refresh();
+                if (settingsGame != null) gameSettingsAgain();
+            });
+        });
     }
 
     private void nxPicked(int result, Intent data) {
@@ -2607,7 +2655,8 @@ public final class MainActivity extends Activity {
                     Logs.i("nxnative", "Add game: " + g.getName() + " keeps the pack's build (version " + k.pack.pack.version + ") as version " + k.pack.pack.gameVersion(g) + ": same build IDs, same code");
                 k.key = Game.key(g.getPath(), k.id);   // read here, off the main thread: the add takes the keys from the cache
                 List<Game> list = Game.load(this);
-                for (int i : GameList.others(list, k.id, g.getPath(), k.key, Game::key)) k.others.add(list.get(i));
+                for (int i : GameList.others(list, k.id, g.getPath(), k.key, Game::key))
+                    if (!list.get(i).nxOnly(this)) k.others.add(list.get(i));
                 Logs.i("nxnative", "Add game: " + g + " (" + k.id + ", " + k.key + "): " + (k.pack == null ? "no usable pack" : "pack " + k.pack.dir + (k.pack.tier == PackFind.READY ? " (ready)" : k.pack.tier == PackFind.ON_DEMAND ? " (shaders on demand)" : " (shader update)"))
                         + (k.others.isEmpty() ? "" : "; " + k.others.size() + " other dump(s) of it on the list"));
             }
@@ -2728,7 +2777,7 @@ public final class MainActivity extends Activity {
     private void removeEntries(List<String> gameDirs) {
         synchronized (Game.class) {
             List<Game> list = Game.load(this);
-            list.removeIf(x -> gameDirs.contains(x.gameDir));
+            list.removeIf(x -> gameDirs.contains(x.gameDir) && !x.nxOnly(this));
             Game.save(this, list);
         }
         refresh();
@@ -2787,7 +2836,10 @@ public final class MainActivity extends Activity {
             String mismatch = PackCheck.blocking(this, pack, game);
             if (mismatch != null) return mismatch;
         }
-        if (Nup.isNup(game)) {
+        if (NxPlayback.only(this, id, game)) {
+            String mismatch = PackCheck.blocking(this, pack, game);
+            if (mismatch != null) return mismatch;
+        } else if (Nup.isNup(game)) {
             String romfs;
             try { romfs = pack.romfsPath(game); } catch (IOException e) { return Tx.s(R.string.err_game_cannot_be_used, game.getName(), e.getMessage()); }
             if (romfs == null) return Tx.s(R.string.err_game_has_no_romfs, game.getName(), pack.romfsSelector(), pack.version);
@@ -2798,15 +2850,16 @@ public final class MainActivity extends Activity {
 
     /** Remove from the list (the Manage sheet): says exactly what goes (the list entry) and what stays (the folders and the saves) */
     private void confirmRemove(Game g) {
+        if (NxPlayback.only(this, g.titleId, new File(g.gameDir))) { GameDelete.ask(this, g); return; }
         File save = Folders.save(this, g);
         if (CopyPlan.isCopy(AppStorage.root(this), g.gameDir)) { confirmRemoveCopy(g, save); return; }
         Ui.confirmDanger(this, Tx.s(R.string.home_remove_name, g.name),
                 save != null ? Tx.s(R.string.home_remove_entry_message_save, save.getPath()) : Tx.s(R.string.home_remove_entry_message),
                 Tx.s(R.string.common_remove), () -> {
+                    if (!NxPlayback.forget(this, g)) { error(Tx.s(R.string.nx_only_unavailable)); return; }
                     List<Game> list = Game.load(this);
                     list.removeIf(x -> x.gameDir.equals(g.gameDir));
                     Game.save(this, list);
-                    NxPlayback.forget(this, g);
                     PickedNup.forget(this, new File(g.gameDir));   // a .nup used where it is: its read permission goes back (another entry of it keeps it)
                     refresh();
                 });
@@ -2814,18 +2867,19 @@ public final class MainActivity extends Activity {
 
     /** A game copied into the app: Remove can take the copy too (it is the app's own, and only Remove can free its space short of uninstalling) */
     private void confirmRemoveCopy(Game g, File save) {
-        Runnable drop = () -> {
+        java.util.function.BooleanSupplier drop = () -> {
+            if (!NxPlayback.forget(this, g)) { error(Tx.s(R.string.nx_only_unavailable)); return false; }
             List<Game> list = Game.load(this);
             list.removeIf(x -> x.gameDir.equals(g.gameDir));
             Game.save(this, list);
-            NxPlayback.forget(this, g);
             refresh();
+            return true;
         };
         new PadFocus.Builder(this).setTitle(Tx.s(R.string.home_remove_name, g.name))
                 .setMessage(save != null ? Tx.s(R.string.home_remove_copy_message_save, g.gameDir, save.getPath()) : Tx.s(R.string.home_remove_copy_message, g.gameDir))
-                .setPositiveButton(Tx.s(R.string.home_remove_only), (d, w) -> drop.run())
+                .setPositiveButton(Tx.s(R.string.home_remove_only), (d, w) -> drop.getAsBoolean())
                 .setNeutralButton(Tx.s(R.string.home_delete_the_copy), (d, w) -> Ui.confirmDanger(this, Tx.s(R.string.home_delete_the_copy_2), Tx.s(R.string.home_delete_copy_confirm, g.gameDir), Tx.s(R.string.home_delete), () -> {
-                    drop.run();
+                    if (!drop.getAsBoolean()) return;
                     if (!GameCopy.deleteCopy(this, new File(g.gameDir))) error(Tx.s(R.string.err_not_all_deleted, g.gameDir));
                 }))
                 .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
@@ -2836,10 +2890,12 @@ public final class MainActivity extends Activity {
     }
 
     private void launch(Game card, Game artCard) {
-        if (needAccess(new File(card.gameDir))) return;
+        if (!NxPlayback.appLocal(this, card) && needAccess()) return;
         if (Edition.offered(card) && !Edition.chosen(this, card.titleId)) {   // a set with a Switch 2 Edition: which program Play starts, asked once (the game page's switch changes it)
             Game c = card;
-            new PadFocus.Builder(this).setTitle(card.name).setMessage(Tx.s(R.string.home_edition_choose))
+            String message = Tx.s(R.string.home_edition_choose);
+            if (Nup.isNup(new File(card.gameDir))) message = Tx.s(R.string.game_experimental) + "\n\n" + message;
+            new PadFocus.Builder(this).setTitle(card.name).setMessage(message)
                     .setPositiveButton(Tx.s(R.string.home_edition_choose_edition), (d, w) -> { Edition.set(this, c.titleId, true); launch(c, artCard); })
                     .setNegativeButton(Tx.s(R.string.home_edition_choose_switch), (d, w) -> { Edition.set(this, c.titleId, false); launch(c, artCard); }).show();
             return;
@@ -2887,7 +2943,7 @@ public final class MainActivity extends Activity {
         // Play anyway, after a warning
         String bad = PackCheck.blocking(this, p, gd);
         if (bad != null) {
-            BuildCheck.Result b = BuildCheck.build(p, gd);
+            BuildCheck.Result b = NxPlayback.build(this, p, gd);
             boolean untested = p.unfinishedModule() == null && PackCheck.rewriting(this, p.dir, gd, p.titleId) == null
                     && (b.kind == BuildCheck.Kind.UNSUPPORTED || b.kind == BuildCheck.Kind.ROMFS);
             if (!untested) {

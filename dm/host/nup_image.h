@@ -1,7 +1,7 @@
 // A NUP container (github.com/a55uka/nup, SPEC.md 1.0-draft; android/NUP.md) as a RomFS image: one package's RomFS subtree is turned into the
 // in-memory index a DMROMFS1 image has (romfs_image.h), so hle_fs.c's lookups, listings and sizes are the same code for both.
 //
-// Naming: "<file>.nup", "<file>.nup:<selector>" or "<file>.nup:<selector>/romfs", the selector being base, update/<decimal version> or
+// Naming: "<file>.nup", "<file>.nup:<selector>" or "<file>.nup:<selector>/romfs", the selector being base, program/1, update/<decimal version> or
 // addon/<16 hex digits>; with none, the highest-version update's RomFS, else the base's. The host's own add-on mounts use "aoc/<index>": the addon
 // package whose title ID's low 12 bits are the index (pack_android.py's index, tid - application - 0x1000).
 //
@@ -151,22 +151,38 @@ static romfs_img *nup_image_open(const char *spec, char *why, size_t wn) {
     uint64_t nkids = (pool_off - o_kids) / 4;   // the children array runs up to the string pool (SPEC §3: the pool comes after it)
     const uint8_t *pool = toc + pool_off;
 
-    // The package
+    // The launcher checks the executables. Match the same two title IDs here, regardless of record order.
+    uint32_t bases = 0;
+    uint64_t app = 0, edition = 0;
+    for (uint32_t i = 0; i < npk; i++) {
+        const uint8_t *p = toc + o_pk + 0x40ull * i;
+        if (p[0x18] != 0) continue;
+        uint64_t tid = nup_u64(p);
+        bases++;
+        if ((tid >> 48) == 0x0100 && !(tid & 0xfff)) app = tid;
+        if ((tid >> 48) == 0x0400 && (tid & 0xfff) == 1) edition = tid;
+    }
+    if (bases > 1 && (bases != 2 || !app || edition != (0x0400000000000001ull | (app & 0x00ffffffffffffffull))))
+        NUP_BAD("ambiguous base packages");
+    int program1 = !strcmp(sel, "program/1");
+    if (program1 && bases != 2) NUP_BAD("no program 1");
     int64_t pick = -1; uint32_t best_ver = 0; int want_kind = -1; uint64_t want_tid = 0; uint32_t want_ver = 0; int aoc = -1;
     if (!sel[0]) want_kind = -2;   // the highest-version update, else the base
-    else if (!strcmp(sel, "base")) want_kind = 0;
+    else if (!strcmp(sel, "base") || program1) want_kind = 0;
     else if (!strncmp(sel, "update/", 7) && sel[7] && strspn(sel + 7, "0123456789") == strlen(sel + 7)) { want_kind = 1; want_ver = (uint32_t)strtoul(sel + 7, NULL, 10); }
     else if (!strncmp(sel, "addon/", 6) && strlen(sel + 6) == 16 && strspn(sel + 6, "0123456789abcdefABCDEF") == 16) { want_kind = 2; want_tid = strtoull(sel + 6, NULL, 16); }
     else if (!strncmp(sel, "aoc/", 4) && sel[4] && strspn(sel + 4, "0123456789") == strlen(sel + 4)) { want_kind = 2; aoc = atoi(sel + 4); }
-    else NUP_BAD("unknown selector \"%s\" (base, update/<version> or addon/<title ID>)", sel);
+    else NUP_BAD("unknown selector \"%s\" (base, program/1, update/<version> or addon/<title ID>)", sel);
     for (uint32_t i = 0; i < npk; i++) {
         const uint8_t *p = toc + o_pk + 0x40ull * i; uint8_t kind = p[0x18];
         if (kind >= 5) NUP_BAD("package %u: unknown kind %u", i, kind);
-        if (nup_u32(p + 0x10) == NUP_NONE) continue;   // no RomFS
         uint64_t tid = nup_u64(p); uint32_t ver = nup_u32(p + 0x14);
+        if (bases == 2 && kind == 0 && tid != (program1 ? edition : app)) continue;
+        if (bases == 2 && kind == 1 && tid != app && tid != (app | 0x800)) NUP_BAD("update does not belong to the Switch base");
+        if (nup_u32(p + 0x10) == NUP_NONE || (pick >= 0 && want_kind != -2)) continue;
         if (want_kind == -2) { if (kind == 1 && (pick < 0 || toc[o_pk + 0x40 * pick + 0x18] != 1 || ver > best_ver)) { pick = i; best_ver = ver; }
                                else if (kind == 0 && pick < 0) pick = i; }
-        else if (kind == want_kind && (want_kind == 0 || (want_kind == 1 && ver == want_ver) || (want_kind == 2 && (aoc >= 0 ? (int)(tid & 0xfff) == aoc : tid == want_tid)))) { pick = i; break; }
+        else if (kind == want_kind && (want_kind == 0 || (want_kind == 1 && ver == want_ver) || (want_kind == 2 && (aoc >= 0 ? (int)(tid & 0xfff) == aoc : tid == want_tid)))) { pick = i; if (bases != 2) break; }
     }
     if (pick < 0) NUP_BAD("no package %s with a RomFS", sel[0] ? sel : "(update or base)");
     uint32_t root = nup_u32(toc + o_pk + 0x40 * pick + 0x10);

@@ -143,7 +143,12 @@ class Test {
         static Profile of(String id) { return new Profile(); }
         static String buildKey(long n, Map<String,String> m) {return "key";}
     }
-    static class Nup { static final String EXT = ".nup"; }
+    static class Nup {
+        static final String EXT = ".nup";
+        static boolean paired;
+        static Nup open(File file) { return new Nup(); }
+        Object find(String selector) { return paired && selector.equals("program/1") ? this : null; }
+    }
     static class ParcelFileDescriptor {
         static int MODE_READ_ONLY;
         static ParcelFileDescriptor open(File f,int mode) {throw new AssertionError("opened the placeholder");}
@@ -166,6 +171,9 @@ class Test {
         Context c = new Context();
         Game g = new Game();
         if (!canConvert(c, g) || conversionInput(c,g)==null) throw new AssertionError();
+        Nup.paired = true;
+        if (canConvert(c, g)) throw new AssertionError("a program 0 pack cannot replace a paired NUP");
+        Nup.paired = false;
         g.gameDir = "other.nsp";
         if (canConvert(c, g)) throw new AssertionError("NSP is not a converter input");
         g.gameDir = "placeholder.nup";
@@ -185,3 +193,169 @@ class Test {
 ''')
             subprocess.run(['javac', 'Test.java'], cwd=tmp, check=True)
             subprocess.run(['java', 'Test'], cwd=tmp, check=True)
+
+
+class Replacement(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JVM')
+    def test_only_delete_after_publication(self):
+        """Exercise the actual two-way file handoff with a stand-in for Android settings."""
+        source = (JAVA / 'NxPlayback.java').read_text()
+
+        def methods(start, end):
+            return source[source.index(start):source.index(end, source.index(start))]
+
+        text = r'''
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+class NxPlayback {
+    record Context(File root) {}
+    static class AppStorage { static File root(Context c) { return c.root(); } }
+    static class CopyPlan { static File games(File root) { return new File(root, "games"); } }
+    static class Game { String titleId = "id", gameDir; }
+    static class R { static class string { static int nx_only_unavailable; } }
+    static class Tx { static String s(int id) { return "unavailable"; } }
+    static class JSONException extends RuntimeException {}
+    static class JSONObject {
+        Map<String,Object> fields = new HashMap<>();
+        JSONObject put(String key, Object v) { fields.put(key,v); return this; }
+        void remove(String k) { fields.remove(k); }
+        String optString(String k) { return String.valueOf(fields.getOrDefault(k,"")); }
+        boolean optBoolean(String k) { return Boolean.TRUE.equals(fields.get(k)); }
+        long optLong(String k) { return (long)fields.get(k); }
+        boolean has(String k) { return fields.containsKey(k); }
+    }
+    static class SaveStore { static String sha256(File f) throws IOException { return Files.readString(f.toPath()); } }
+    static class Nup {
+        static String EXT = ".nup";
+        static Nup open(File f) throws IOException { if (!f.isFile()) throw new IOException(); return new Nup(); }
+        Object base() { return this; }
+    }
+    static JSONObject data;
+    static boolean failedWrite, busy;
+    static JSONObject stored(Context c, String id, File f) {
+        if (data == null) return null;
+        JSONObject copy = new JSONObject();
+        copy.fields.putAll(data.fields);
+        return copy;
+    }
+    static void write(Context c, String id, File f, JSONObject value) throws IOException {
+        if (failedWrite) throw new IOException();
+        data = value;
+    }
+    static class Settings { void delete() { data = null; } }
+    static Settings settings(Context c, String id, File f) { return new Settings(); }
+    static JSONObject checkConverted(Game g, File f) {
+        return new JSONObject().put("enabled", true).put("identity", "snapshot");
+    }
+    enum Source { ORIGINAL, NX, SAVED_NX }
+    static Source source(Context c, Game g) { return data == null ? Source.ORIGINAL :
+        data.optBoolean("enabled") ? Source.NX : Source.SAVED_NX; }
+    static String standaloneRules(Context c, Game g, JSONObject j) { return "verified"; }
+    static void idle(Context c, Game g) throws IOException { if (busy) throw unavailable(); }
+    static File local(Context c, String name) { return new File(c.root(),name); }
+    static void discardLocal(Context c, JSONObject j) throws IOException {
+        File nx = local(c, j.optString("local"));
+        Files.deleteIfExists(nx.toPath());
+        Files.deleteIfExists(index(nx).toPath());
+    }
+''' + methods('    private static JSONObject read(', '    private static JSONObject stored(') + methods(
+            '    private static boolean only(', '    static boolean only(') + methods(
+            '    static File index(', '    private static void idle(') + methods(
+            '    static boolean ownCopy(', '    private static boolean matches(') + r'''
+    interface Action { void run() throws IOException; }
+    static void refuse(Action action) throws IOException {
+        try { action.run(); throw new AssertionError("accepted unsafe operation"); }
+        catch (IOException expected) {}
+    }
+    public static void main(String[] args) throws IOException {
+        File root = new File(args[0]);
+        Context c = new Context(root);
+        Game g = new Game();
+        CopyPlan.games(root).mkdir();
+        File nup = new File(CopyPlan.games(root), "title.nup");
+        g.gameDir = nup.getPath();
+        Files.writeString(nup.toPath(), "original");
+        File scratch = new File(root,"work");
+        scratch.mkdir();
+        File nx = new File(scratch,"game.nx");
+        File rebuilt = new File(scratch,"game.nup");
+        File outside = new File(root,"outside.nup");
+        Files.writeString(outside.toPath(), "original");
+        assert !ownCopy(root, outside);
+        Path link = Files.createSymbolicLink(new File(nup.getParentFile(),"link.nup").toPath(), outside.toPath());
+        assert !ownCopy(root, link.toFile());
+        Action replace = () -> publish(c,g,Conversion.REPLACE,scratch,"original","");
+        Files.writeString(nx.toPath(),"archive");
+        refuse(replace); // no restore index
+        Files.writeString(index(nx).toPath(),"manifest");
+        refuse(() -> publish(c,g,Conversion.REPLACE,scratch,"other",""));
+        busy = true;
+        refuse(replace);
+        busy = false;
+        failedWrite = true;
+        refuse(replace);
+        assert nup.isFile() && data == null;
+        assert root.listFiles(f -> f.getName().endsWith(".nx")).length == 0;
+        failedWrite = false;
+        Files.writeString(nx.toPath(),"archive");
+        Files.writeString(index(nx).toPath(),"manifest");
+        replace.run();
+        File kept = currentArchive(c,g,Conversion.RESTORE);
+        assert !nup.exists() && kept.isFile() && index(kept).isFile();
+        Action restore = () -> publish(c,g,Conversion.RESTORE,scratch,null,kept.getName());
+        refuse(restore); // cancelled or incomplete output
+        Files.writeString(rebuilt.toPath(),"restored");
+        Files.writeString(index(kept).toPath(),"corrupt");
+        refuse(restore);
+        Files.writeString(index(kept).toPath(),"manifest");
+        Files.writeString(nup.toPath(),"new");
+        refuse(restore);
+        assert Files.readString(nup.toPath()).equals("new") && kept.isFile();
+        assert only(read(c,g.titleId,nup)); // never enable Forget for a different NUP
+        Files.delete(nup.toPath());
+        assert restoreBytes(c,g) == "original".length();
+        failedWrite = true;
+        refuse(restore);
+        assert !nup.exists() && rebuilt.isFile() && kept.isFile();
+        assert data.optString("nupSha256").equals("original");
+        failedWrite = false;
+        restore.run();
+        assert Files.readString(nup.toPath()).equals("restored");
+        assert !kept.exists() && !index(kept).exists() && data == null;
+        assert Files.readString(outside.toPath()).equals("original");
+
+        // An older installation with both formats must reuse the archive.
+        data = new JSONObject().put("local", kept.getName()).put("enabled", true);
+        assert read(c,g.titleId,nup) == null; // unavailable archive after an interrupted rename
+        Files.writeString(kept.toPath(),"archive");
+        Files.writeString(index(nx).toPath(),"manifest");
+        long saved = publish(c,g,Conversion.KEEP,scratch,"restored",kept.getName());
+        assert saved == "restored".length() - index(kept).length();
+        assert !nup.exists() && kept.isFile() && !nx.exists();
+        // Process killed between publishing the verified NUP and deleting NX.
+        data.put("nupSha256","verified");
+        Files.writeString(nup.toPath(),"unrelated");
+        refuse(restore);
+        assert kept.isFile() && only(data);
+        Files.writeString(nup.toPath(),"verified");
+        restore.run();
+        assert data == null && nup.isFile() && !kept.exists() && !index(kept).exists();
+
+        // A verified external selection leaves the user's file alone in both directions.
+        g.gameDir = outside.getPath();
+        Files.writeString(kept.toPath(),"archive");
+        data = new JSONObject().put("local", kept.getName()).put("enabled",true);
+        publish(c,g,Conversion.VERIFY_EXTERNAL,scratch,null,kept.getName());
+        assert only(data) && kept.exists() && outside.isFile();
+        refuse(() -> publish(c,g,Conversion.RESTORE,scratch,null,kept.getName()));
+        assert publish(c,g,Conversion.USE_ORIGINAL,scratch,null,kept.getName()) == "archive".length();
+        assert !kept.exists() && data == null && Files.readString(outside.toPath()).equals("original");
+    }
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            test = Path(tmp) / 'NxPlayback.java'
+            test.write_text(text)
+            subprocess.run(['javac', str(test)], check=True)
+            subprocess.run(['java', '-ea', '-cp', tmp, 'NxPlayback', tmp], check=True)

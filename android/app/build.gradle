@@ -239,10 +239,10 @@ def recommendOf = { String game ->
             else if (k == 'fps_cap') take(limited ? ['60', '45', '40', '30', '20'] : ['own', '60', '30', '20', '15'], true)
             else if (k == 'drs') take(['off', '80', '70', '60', '50', '40', '30'], drsOf(game) == '1')
             else if (k == 'vegetation') take(['on', 'off'], !tsvRows(game, 'mesh_vegetation_cut').isEmpty())
-            else if (k in ['keep_gpu_up', 'pso_async', 'predict_pipelines']) take(['on', 'off'], true)
+            else if (k in ['keep_gpu_up', 'pso_async', 'predict_pipelines', 'skip_query_waits']) take(['on', 'off'], true)
             else if (k == 'skip_layers') take(['on', 'off'], skipLayersOf(game) != '')
             else if (k.startsWith('option.')) take(['on', 'off'], k.substring(7) in opts)
-            else fail("unknown setting $k (res_preset, driver, upscaler, hold60, fps_cap, drs, vegetation, keep_gpu_up, pso_async, predict_pipelines, skip_layers, option.<ENV>)")
+            else fail("unknown setting $k (res_preset, driver, upscaler, hold60, fps_cap, drs, vegetation, keep_gpu_up, pso_async, predict_pipelines, skip_query_waits, skip_layers, option.<ENV>)")
         }
         match + '|' + set.join(' ')
     }.join(';') }
@@ -429,7 +429,7 @@ tasks.register('apk', Copy) {
 // Use the same driver that was tested with the Thor renderer settings.
 if (thorDriverPath) {
     def archive = file(thorDriverPath)
-    def expected = '3b614dfdb77e101799398171472f90c9272d0082ee04614b8481f0d6d93caa79'   // android/tools/thor-turnip/universal/build-universal.sh's zip (Mesa c5ef4bd)
+    def expected = 'c047b0465455714063a20e5d541e7d03e76839931e38ed3e3b67f92e4b6b105b'   // android/tools/thor-turnip/universal/build-universal.sh's zip (Mesa c5ef4bd)
     def driverAssets = layout.buildDirectory.dir('generated/thorDriver/assets')
     def driverTask = tasks.register('thorDriverAssets', Sync) {
         inputs.property('expectedSha256', expected)

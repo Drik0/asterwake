@@ -397,7 +397,7 @@
     <string name="game_ram_saver_strong">Сильний</string>
     <string name="game_ram_saver_note">Увімкнено тримає гру в межах приблизно 70 % оперативної пам\'яті телефона, але текстури завантажуються частіше. Сильний — для телефонів із 8 ГБ: також найм\'якші текстури і менше конвеєрів, підготовлених заздалегідь</string>
     <string name="game_recommended_for_this_phone">Рекомендовано для цього телефона</string>
-    <string name="game_remove_picked">Видалити обране…</string>
+    <string name="game_remove_count">Вилучити (%1$d)</string>
     <string name="game_remove_ticked">Видалити позначене</string>
     <string name="game_removing">Видалення…</string>
     <string name="game_repeated_meshes_drawn_as_one">Повторювані 3D-сітки малюються за один виклик</string>
@@ -524,7 +524,7 @@
     <string name="common_pick_the_pack_folder_the">Оберіть папку паку (ту, що містить pack.tsv і shaders/)</string>
     <string name="prepare_a_copy_is_already_running">Копіювання вже триває.</string>
     <string name="prepare_copy_into_the_app">Скопіювати в додаток</string>
-    <string name="game_remove_driver">Видалити драйвер</string>
+    <string name="game_remove_drivers">Вилучити драйвери</string>
     <string name="settings_settings">Налаштування</string>
     <string name="settings_turn_adb_control_on">Увімкнути керування через ADB?</string>
     <string name="settings_turn_on">Увімкнути</string>
@@ -720,9 +720,9 @@
     <string name="game_gpu_driver_installed_picked">Драйвер GPU встановлено та обрано: %1$s</string>
     <string name="game_gpu_driver_colon">Драйвер GPU: %1$s</string>
     <string name="game_system_driver">системний</string>
-    <string name="game_remove_driver_question">Видалити %1$s?</string>
-    <string name="game_remove_driver_message">Видалено: копію цього драйвера всередині додатка (%1$s).\n\nЗбережено: zip-архів, з якого ви його встановлювали, ваші ігри, паки та збереження. Гра використовуватиме власний драйвер телефона, доки ви не оберете інший.</string>
-    <string name="game_driver_removed">Видалено %1$s; використовується системний драйвер</string>
+    <string name="game_remove_drivers_question">Вилучити вибрані драйвери?</string>
+    <string name="game_remove_driver_message">Буде видалено лише встановлені копії. ZIP-файли, ігри та збереження залишаться. Вбудовані драйвери повернуться після перезапуску застосунку.</string>
+    <string name="game_driver_reset">Системний драйвер стане типовим.</string>
     <string name="game_no_zip_assets">%1$s: у релізах немає .zip-файлів</string>
     <string name="game_not_installed_reason">Не встановлено: %1$s</string>
     <string name="game_installed_and_picked">Встановлено та обрано %1$s</string>
@@ -1500,6 +1500,9 @@
     <string name="game_mods_remove_note">Файли мода буде видалено з цього телефона. Власні файли гри залишаться.</string>
     <string name="game_mods_imported">Імпортовано %1$s (%2$d файлів). Застосується під час наступного запуску.</string>
     <string name="game_mods_refused">Не імпортовано: %1$s</string>
+    <string name="game_skip_query_waits">Пропускати очікування після запитів</string>
+    <string name="game_skip_query_waits_note">Зберігає підрахунок оклюзії. Графічний процесор може зависнути.</string>
+    <string name="game_query_waits_need_counts">Щоб скористатися цим налаштуванням, вимкніть «%1$s».</string>
     <string name="game_fast_fp16_shader_math">Швидка математика шейдерів FP16</string>
     <string name="game_fp16_on_turnip_faster">16-бітна половинна точність на Turnip: швидші шейдери, менше тепла</string>
     <string name="thor_preparing_driver">Підготовка графічного драйвера…</string>
@@ -1655,6 +1658,12 @@
     <string name="nx_big_file">Після розпакування файл займає %1$d МіБ. NX може швидше завантажувати невеликі частини.</string>
     <string name="nx_small">Стиснені лише малі файли. Прискорення малоймовірне.</string>
     <string name="nx_unavailable">Не вдалося перевірити файли. Джерело не змінено.</string>
+    <string name="nx_only">Залишити лише NX</string>
+    <string name="nx_restore">Перетворити назад у NUP</string>
+    <string name="nx_only_delete">Замінити початковий файл %1$s у сховищі застосунку на %2$s? Щоб заощадити місце, застосунок видалить файл %1$s після перевірки. Відновлений NUP може відрізнятися від початкового. Залиште місце для тимчасових файлів. Пакет і збереження залишаться.</string>
+    <string name="nx_only_move">Після перевірки ви можете самостійно перенести оригінал NUP на інший пристрій.</string>
+    <string name="nx_only_warning">Під час гри з NX можливі затримки.</string>
+    <string name="nx_only_unavailable">Потрібні перевірена конвертація, повний пакет і один файл NUP без доповнень.</string>
     <string name="nx_manage">Керувати архівом NX…</string>
     <string name="nx_pick">Вибрати архів NX…</string>
     <string name="nx_convert_action">Перетворити на NX на цьому пристрої</string>

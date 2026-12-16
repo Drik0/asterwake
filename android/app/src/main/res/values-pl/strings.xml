@@ -397,7 +397,7 @@
     <string name="game_ram_saver_strong">Mocne</string>
     <string name="game_ram_saver_note">Włączone utrzymuje grę poniżej około 70 % pamięci RAM telefonu kosztem częstszego wczytywania tekstur. Mocne jest dla telefonów z 8 GB: dodatkowo najbardziej miękkie tekstury i mniej potoków przygotowanych z wyprzedzeniem</string>
     <string name="game_recommended_for_this_phone">Zalecane dla tego telefonu</string>
-    <string name="game_remove_picked">Usuń wybrane…</string>
+    <string name="game_remove_count">Usuń (%1$d)</string>
     <string name="game_remove_ticked">Usuń zaznaczone</string>
     <string name="game_removing">Usuwanie…</string>
     <string name="game_repeated_meshes_drawn_as_one">Powtarzane siatki rysowane jako jedna</string>
@@ -524,7 +524,7 @@
     <string name="common_pick_the_pack_folder_the">Wybierz folder pakietu (ten z pack.tsv i shaders/)</string>
     <string name="prepare_a_copy_is_already_running">Kopiowanie już trwa.</string>
     <string name="prepare_copy_into_the_app">Kopiuj do aplikacji</string>
-    <string name="game_remove_driver">Usuń sterownik</string>
+    <string name="game_remove_drivers">Usuń sterowniki</string>
     <string name="settings_settings">Ustawienia</string>
     <string name="settings_turn_adb_control_on">Włączyć sterowanie ADB?</string>
     <string name="settings_turn_on">Włącz</string>
@@ -720,9 +720,9 @@
     <string name="game_gpu_driver_installed_picked">Sterownik GPU zainstalowany i wybrany: %1$s</string>
     <string name="game_gpu_driver_colon">Sterownik GPU: %1$s</string>
     <string name="game_system_driver">systemowy</string>
-    <string name="game_remove_driver_question">Usunąć: %1$s?</string>
-    <string name="game_remove_driver_message">Usunięte: kopia tego sterownika w aplikacji (%1$s).\n\nZachowane: zip, z którego go zainstalowano, twoje gry, pakiety i zapisy. Gra używa sterownika telefonu, dopóki nie wybierzesz innego.</string>
-    <string name="game_driver_removed">Usunięto: %1$s; używany jest sterownik systemowy</string>
+    <string name="game_remove_drivers_question">Usunąć wybrane sterowniki?</string>
+    <string name="game_remove_driver_message">Usunięte zostaną tylko zainstalowane kopie. Pliki ZIP, gry i zapisy gier pozostaną bez zmian. Dołączone sterowniki wrócą po ponownym uruchomieniu aplikacji.</string>
+    <string name="game_driver_reset">Sterownik systemowy stanie się domyślny.</string>
     <string name="game_no_zip_assets">%1$s: brak plików .zip w jego wydaniach</string>
     <string name="game_not_installed_reason">Nie zainstalowano: %1$s</string>
     <string name="game_installed_and_picked">Zainstalowano i wybrano: %1$s</string>
@@ -1500,6 +1500,9 @@
     <string name="game_mods_remove_note">Pliki moda zostaną usunięte z tego telefonu. Pliki gry zostają.</string>
     <string name="game_mods_imported">Zaimportowano %1$s (pliki: %2$d). Działa od następnego uruchomienia.</string>
     <string name="game_mods_refused">Nie zaimportowano: %1$s</string>
+    <string name="game_skip_query_waits">Pomiń oczekiwanie po zapytaniach</string>
+    <string name="game_skip_query_waits_note">Zachowuje liczniki okluzji. GPU może się zawiesić.</string>
+    <string name="game_query_waits_need_counts">Wyłącz „%1$s”, aby użyć tego ustawienia.</string>
     <string name="game_fast_fp16_shader_math">Szybkie obliczenia shaderów FP16</string>
     <string name="game_fp16_on_turnip_faster">16-bitowa połowiczna precyzja na Turnip: szybsze shadery, mniej ciepła</string>
     <string name="game_fp16_default_precision">Domyślna precyzja</string>
@@ -1655,6 +1658,12 @@
     <string name="nx_big_file">Plik po rozpakowaniu zajmuje %1$d MiB. NX może szybciej wczytywać małe fragmenty.</string>
     <string name="nx_small">Skompresowane są tylko małe pliki. Przyspieszenie jest mało prawdopodobne.</string>
     <string name="nx_unavailable">Nie udało się sprawdzić plików. Źródło nie uległo zmianie.</string>
+    <string name="nx_only">Zachowaj tylko NX</string>
+    <string name="nx_restore">Przywróć format NUP</string>
+    <string name="nx_only_delete">Zastąpić oryginalny plik %1$s w pamięci aplikacji plikiem %2$s? Aby zwolnić miejsce, aplikacja usunie plik %1$s po weryfikacji. Odtworzony NUP może się różnić od oryginału. Zostaw miejsce na pliki tymczasowe. Pakiet i zapisy gry pozostaną.</string>
+    <string name="nx_only_move">Po weryfikacji możesz samodzielnie przenieść oryginalny NUP na inne urządzenie.</string>
+    <string name="nx_only_warning">Gra w formacie NX może się zacinać.</string>
+    <string name="nx_only_unavailable">Wymagana jest zweryfikowana konwersja, kompletny pakiet i pojedynczy plik NUP bez dodatków.</string>
     <string name="nx_manage">Zarządzaj archiwum NX…</string>
     <string name="nx_pick">Wybierz archiwum NX…</string>
     <string name="nx_convert_action">Konwertuj do NX na tym urządzeniu</string>

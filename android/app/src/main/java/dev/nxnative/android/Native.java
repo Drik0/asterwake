@@ -219,7 +219,8 @@ final class Native {
     static native int sourceProgress();
     static native long[] computeCacheReport();
     /** Headless import pass: compute pipelines only, graphics need actual draw state. */
-    static native int prepareCompute();
+    static native int prepareCompute(java.util.function.IntSupplier workerLimit);
+    static native void stopImport();
     /** The FSR 4.1 Lite mode's state for the overlay (vka_ndsr_fsr4.inc nxhost_fsr4_status): whether the NPU or the GPU runs it, or why not; empty when the mode is not in use */
     static native String fsr4Status(boolean mode, boolean time, boolean size);
     static native int npuProbe(String dspDir);

@@ -7,6 +7,9 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
 import android.widget.Toast;
 
 import org.json.JSONException;
@@ -40,8 +43,11 @@ final class GpuDriver {
     }
 
     static final class Info {
-        final File dir; final String name, version, vendor, library;
+        final File dir; final String name, version, vendor, library, packageVersion;
+        final boolean queryWaitSkip;
         Info(File dir, JSONObject m) {
+            packageVersion = m.optString("packageVersion", "");
+            queryWaitSkip = m.optBoolean("supportsQueryWaitSkip");
             this.dir = dir;
             name = m.optString("name", dir.getName()); version = m.optString("driverVersion", ""); vendor = m.optString("vendor", ""); library = m.optString("libraryName", "");
         }
@@ -66,9 +72,13 @@ final class GpuDriver {
         return out;
     }
 
+    private static String selectedName(Context c) {
+        return Prefs.of(c).getString("gpu_driver", ThorProfile.mainDefault());   // "" once the player picks the system's
+    }
+
     /** The picked driver, null = the system's (also when the picked one was removed) */
     static Info selected(Context c) {
-        String s = Prefs.of(c).getString("gpu_driver", ThorProfile.mainDefault());   // "" once the player picks the system's
+        String s = selectedName(c);
         if (s.isEmpty()) return null;
         for (Info i : installed(c)) if (i.dir.getName().equals(s)) return i;
         return null;
@@ -96,6 +106,28 @@ final class GpuDriver {
         if (s.equals(SYSTEM)) return null;
         for (Info i : installed(c)) if (i.dir.getName().equals(s)) return i;
         return null;
+    }
+
+    static boolean turnip8xx(Context c, Info driver) {
+        String folder = driver == null ? SYSTEM : driver.dir.getName();
+        java.util.Map<String, String> facts = Prefs.facts(c, folder);
+        int model = ThorProfile.DRIVER.equals(folder) && !facts.containsKey("gpu.device") ? ThorProfile.adrenoModel() : 0;
+        return Readiness.turnip8xx(facts, model);
+    }
+
+    static boolean queryWaitSupported(Context c, Info driver) {
+        if (driver == null || !driver.queryWaitSkip) return false;
+        String folder = driver.dir.getName();
+        java.util.Map<String, String> facts = Prefs.facts(c, folder);
+        int model = ThorProfile.DRIVER.equals(folder) && !facts.containsKey("feature.tu_query_wait_skip")
+                ? ThorProfile.adrenoModel() : 0;
+        return Readiness.queryWaitSupported(driver.queryWaitSkip, facts, ThorProfile.DRIVER.equals(folder), model);
+    }
+
+    static void queryWaitEnv(Context c, String titleId, List<String> env) {
+        if (!Prefs.skipQueryWaits(c, titleId)) return;
+        Info driver = selected(c, titleId);
+        if (queryWaitSupported(c, driver)) Readiness.addQueryWaitSkip(env, driver.dir.getPath());
     }
 
     /** The host's switch for a run of a game (before env.txt, whose lines win) and a line for the log */
@@ -202,28 +234,99 @@ final class GpuDriver {
 
     /** The main screen's "GPU driver…" dialog: System or an installed driver; install from a zip in the app's own folder, picked or downloaded (request = the picker's request code) */
     static void dialog(Activity a, int request) {
-        List<Info> inst = installed(a);
-        Info sel = selected(a);
-        List<String> labels = new ArrayList<>();
-        labels.add(Tx.s(R.string.game_system_the_phone_s_own));
+        List<Info> inst = new ArrayList<>();
+        PadFocus.Builder builder = new PadFocus.Builder(a);
+        ArrayAdapter<String> rows = new ArrayAdapter<>(builder.getContext(), android.R.layout.select_dialog_singlechoice);
+        int checked = loadRows(a, inst, rows);
+        AlertDialog picker = builder.setTitle(Tx.s(R.string.game_gpu_driver_takes_effect_at))
+                .setSingleChoiceItems(rows, checked, (d, w) -> { select(a, w == 0 ? null : inst.get(w - 1)); d.dismiss(); })
+                .setPositiveButton(Tx.s(R.string.game_install), (d, w) -> installDialog(a, request))
+                .setNeutralButton(inst.isEmpty() ? null : Tx.s(R.string.common_remove) + "…", null)
+                .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
+        if (!inst.isEmpty()) picker.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(Ui.clickFeedback(v -> {
+            int active = picker.getListView().getCheckedItemPosition() - 1;
+            removeDialog(a, inst, active, () -> {
+                int now = loadRows(a, inst, rows);
+                picker.getListView().clearChoices();
+                picker.getListView().setItemChecked(now, true);
+                if (inst.isEmpty()) v.setVisibility(View.GONE);
+            });
+        }));
+    }
+
+    /** Row zero is always System. The remaining rows and the removal checklist share the same snapshot of installed drivers. */
+    private static int loadRows(Activity a, List<Info> inst, ArrayAdapter<String> rows) {
+        inst.clear();
+        inst.addAll(installed(a));
+        String selected = selectedName(a);
+        rows.setNotifyOnChange(false);
+        rows.clear();
+        rows.add(Tx.s(R.string.game_system_the_phone_s_own));
         int checked = 0;
         String recommended = ThorProfile.mainDefault();
         for (int k = 0; k < inst.size(); k++) {
             Info driver = inst.get(k);
-            labels.add(driver.dir.getName().equals(recommended) ? Tx.s(R.string.game_recommended_value, driver.label()) : driver.label());
-            if (sel != null && driver.dir.equals(sel.dir)) checked = k + 1;
+            rows.add(driver.dir.getName().equals(recommended) ? Tx.s(R.string.game_recommended_value, driver.label()) : driver.label());
+            if (driver.dir.getName().equals(selected)) checked = k + 1;
         }
-        new PadFocus.Builder(a).setTitle(Tx.s(R.string.game_gpu_driver_takes_effect_at))
-                .setSingleChoiceItems(labels.toArray(new String[0]), checked, (d, w) -> { select(a, w == 0 ? null : inst.get(w - 1)); d.dismiss(); })
-                .setPositiveButton(Tx.s(R.string.game_install), (d, w) -> installDialog(a, request))
-                .setNeutralButton(sel != null ? Tx.s(R.string.game_remove_picked) : Tx.s(R.string.common_close), (d, w) -> {
-                    if (sel == null) return;
-                    Ui.confirmDanger(a, Tx.s(R.string.game_remove_driver_question, sel.label()), Tx.s(R.string.game_remove_driver_message, sel.dir.toString()), Tx.s(R.string.game_remove_driver), () -> {
-                        DriverZip.deleteTree(sel.dir); select(a, null);
-                        Toast.makeText(a, Tx.s(R.string.game_driver_removed, sel.label()), Toast.LENGTH_LONG).show();
-                    });
+        rows.notifyDataSetChanged();
+        return checked;
+    }
+
+    /** Keep the picker underneath. Checking a driver never picks it, and cancelling confirmation keeps the checks. */
+    private static void removeDialog(Activity a, List<Info> inst, int active, Runnable refresh) {
+        String[] labels = new String[inst.size()];
+        for (int k = 0; k < labels.length; k++) {
+            Info i = inst.get(k);
+            labels[k] = k == active ? Tx.s(R.string.game_default_value, i.label()) : i.label();
+        }
+        AlertDialog list = new PadFocus.Builder(a).setTitle(Tx.s(R.string.game_remove_drivers))
+                .setMultiChoiceItems(labels, null, (d, w, on) -> {
+                    AlertDialog dialog = (AlertDialog) d;
+                    int count = dialog.getListView().getCheckedItemCount();
+                    Button remove = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+                    remove.setEnabled(count > 0);
+                    remove.setText(Tx.s(R.string.game_remove_count, count));
                 })
+                .setPositiveButton(Tx.s(R.string.game_remove_count, 0), null)
                 .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
+        Button remove = list.getButton(AlertDialog.BUTTON_POSITIVE);
+        remove.setEnabled(false);
+        remove.setOnClickListener(Ui.clickFeedback(v -> {
+            List<Info> checked = new ArrayList<>();
+            List<String> names = new ArrayList<>();
+            for (int k = 0; k < labels.length; k++) if (list.getListView().isItemChecked(k)) {
+                checked.add(inst.get(k));
+                names.add(labels[k]);
+            }
+            String message = String.join("\n", names) + "\n\n" + Tx.s(R.string.game_remove_driver_message);
+            if (active >= 0 && list.getListView().isItemChecked(active)) message += "\n\n" + Tx.s(R.string.game_driver_reset);
+            Ui.confirmDanger(a, Tx.s(R.string.game_remove_drivers_question), message, Tx.s(R.string.common_remove), () -> {
+                list.dismiss();
+                removeDrivers(a, checked, refresh);
+            });
+        }));
+    }
+
+    private static void removeDrivers(Activity a, List<Info> checked, Runnable refresh) {
+        Context app = a.getApplicationContext();
+        AlertDialog wait = new PadFocus.Builder(a).setMessage(Tx.s(R.string.game_removing)).setCancelable(false).show();
+        new Thread(() -> {
+            File root = root(app);
+            List<File> dirs = new ArrayList<>();
+            for (Info i : checked) dirs.add(i.dir);
+            List<File> removed = DriverZip.remove(root, dirs);
+            if (removed.contains(new File(root, selectedName(app)))) select(app, null);
+            List<String> failed = new ArrayList<>();
+            for (Info i : checked) if (!removed.contains(i.dir)) failed.add(i.label());
+            UI.post(() -> {
+                if (a.isFinishing() || a.isDestroyed()) return;
+                wait.dismiss();
+                refresh.run();
+                if (!failed.isEmpty()) new PadFocus.Builder(a).setTitle(Tx.s(R.string.game_not_everything_was_removed))
+                        .setMessage(String.join("\n", failed)).setPositiveButton(android.R.string.ok, null).show();
+            });
+        }, "driver-remove").start();
     }
 
     private static void installDialog(Activity a, int request) {

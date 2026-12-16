@@ -137,6 +137,8 @@ final class Game implements GameList.View {
             for (int i = 0; i < list.size(); i++) {
                 Game x = list.get(i);
                 boolean drop = same.contains(i) || replace != null && replace.contains(x.gameDir);
+                // Replacing another dump must not orphan an app-owned archive.
+                if (drop && !x.gameDir.equals(g.gameDir) && x.nxOnly(c)) drop = false;
                 if (drop && at < 0) at = out.size();   // the card keeps its place
                 if (!drop) out.add(x);
             }
@@ -146,6 +148,10 @@ final class Game implements GameList.View {
             save(c, out);
             return n;
         }
+    }
+
+    boolean nxOnly(Context c) {
+        return NxPlayback.only(c, titleId, new File(gameDir));
     }
 
     static Game put(Context c, Game g) { return put(c, g, null); }
@@ -179,6 +185,7 @@ final class Game implements GameList.View {
         synchronized (Game.class) {
             List<Game> now = load(c);
             if (!sameList(now, before)) return false;
+            for (Game g : before) if (!after.contains(g) && g.nxOnly(c)) return false;
             save(c, after);
         }
         for (Game g : before)

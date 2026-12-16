@@ -380,6 +380,15 @@ static int init_once(void) {
     VLOGQ(dev, "driver: %s (%s), driver ID %d, conformance %u.%u.%u.%u, driver version %#x; %s", pdr.driverName, pdr.driverInfo, pdr.driverID, pdr.conformanceVersion.major,
          pdr.conformanceVersion.minor, pdr.conformanceVersion.subminor, pdr.conformanceVersion.patch, V.props.driverVersion, vka_driver_tag() ? "custom (DM_VK_DRIVER)" : "the system's");
     V.driver_id = (int)pdr.driverID;
+    // A sample count may use all 32 bits even though the draw reads at most one record.
+    const char *oq_mode = getenv("TU_OQ_WFI");
+    unsigned wait_mode = !oq_mode ? 0 : !strcmp(oq_mode, "2") ? 2 : !strcmp(oq_mode, "1") ? 1 : 0;
+    V.query_draw_count = wait_mode &&
+        pdr.driverID == VK_DRIVER_ID_MESA_TURNIP && strstr(pdr.driverInfo, "[tu-oq-wfi]") &&
+        V.draw_count && f2.features.drawIndirectFirstInstance && V.props.limits.maxDrawIndirectCount == UINT32_MAX;
+    vka_visibility_setup(wait_mode);
+    if (oq_mode) VLOG("query waits TU_OQ_WFI=%u, single-draw counts %s", wait_mode, V.query_draw_count ? "supported" : "off");
+    V.sysmem_cache = pdr.driverID == VK_DRIVER_ID_MESA_TURNIP && strstr(pdr.driverInfo, "[tu-sysmem-v1]");
     V.scoped_map = VKA_ENV("DM_VK_TEX_SCOPED", 0);
     V.descriptor_join = VKA_ENV("DM_VK_IMG_SAMP_MEMO", 0);
     V.ub_join = VKA_ENV("DM_VK_UB_JOIN", 0);
@@ -494,6 +503,7 @@ static int init_once(void) {
     void vka_driver_notes(void); vka_driver_notes();   // what driver_open did before the log was open (the Turnip UBWC hint)
     if (!V.placed && !V.fd_alias) VRED("no placed maps or exported guest memory alias: guest memory stays anonymous and the GPU sees no memory pool");
     if (!swap) VRED("no VK_KHR_swapchain: nothing is presented");
+    vka_mip_prepare();
     vka_present_init();
     return 1;
 }
@@ -797,6 +807,10 @@ static VkSemaphore g_gate_sem; static int g_gate_up;   // (g_gate_up: -1 no sema
 static const volatile uint32_t *g_gban[NGBAN]; static int g_ngban;
 static pthread_mutex_t g_gmu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_gcv = PTHREAD_COND_INITIALIZER;
 static pthread_cond_t g_gidle = PTHREAD_COND_INITIALIZER; static _Atomic int g_gate_pend;   // signaled at each opening; gates added and not yet opened (vka_gate_drain)
+// Last non-event release, protected by g_gmu. The submission fence identifies the work it held back.
+typedef struct { uint64_t gate, fence, idle, start, end; const char *reason; } gate_release;
+static gate_release g_gate_release;
+static uint64_t g_gate_cleanup;
 static _Atomic uint64_t g_gate_nw, g_gate_nc, g_gate_nt, g_gate_ns, g_gate_idle_ns;   // g_gate_ns: from each gate's making to its opening; g_gate_idle_ns: the part of that after the GPU had done the work before it (to the gate thread's millisecond)
 static _Atomic int g_gate_hold;   // the host's own stalls of the present path under way (vka_gate_host_stall, below)
 static _Atomic uint64_t g_gate_call_t, g_gate_last_g, g_gate_last_t; static _Atomic int g_gate_last_why;   // an opening inside the driver's calls since (0: none); the last opened
@@ -821,6 +835,11 @@ static void gate_open_locked(int why) {   // the oldest gate opens (why: 0 its w
     // The GPU-wait trace (vka_worker.c): which rule opened it, how long it held, since when the GPU had done the work before it, the driver calls' time
     vka_qtrace(QT_GATE_OPEN, (uint64_t)why, x->fence, x->g, (uint32_t)((tc - x->t0) / 1000), x->t_idle ? (uint32_t)((tc - x->t_idle) / 1000) : UINT32_MAX, (uint32_t)((t - tc) / 1000), *x->w, x->w);
     atomic_store(&g_gate_last_g, x->g); atomic_store(&g_gate_last_t, t); atomic_store(&g_gate_last_why, why);
+    if (why) {
+        int cleanup = why == 1 && vka_hung();
+        if (cleanup) g_gate_cleanup++;
+        g_gate_release = (gate_release){x->g, x->fence, x->t_idle, tc, t, cleanup ? "cleanup" : why == 1 ? "cpu" : "timeout"};
+    }
     if (why == 0) g_gate_nw++; else if (why == 1) g_gate_nc++; else g_gate_nt++;
     if (why == 2) gate_ban_locked(x->w);   // (a CPU wait opens it for that frame only)
     g_gate_out++;
@@ -940,6 +959,20 @@ void vka_gate_poll(void) {
 void vka_gate_cpu_wait(uint64_t fence) {   // (the gate thread looks: gate_poll_locked)
     (void)fence; if (g_gate_up <= 0) return;
     pthread_mutex_lock(&g_gmu); pthread_cond_broadcast(&g_gcv); pthread_mutex_unlock(&g_gmu);
+}
+// Never wait behind a driver call. Omit a snapshot that raced an opening after the measured interval.
+void vka_gate_extra(char *out, size_t n, uint64_t end_ns) {
+    if (pthread_mutex_trylock(&g_gmu)) { snprintf(out, n, "; gate snapshot busy"); return; }
+    gate_release r = g_gate_release;
+    uint64_t events = g_gate_nw, cpu = g_gate_nc - g_gate_cleanup, timeout = g_gate_nt, cleanup = g_gate_cleanup;
+    uint64_t latest = g_gate_last_t;
+    pthread_mutex_unlock(&g_gmu);
+    if (latest > end_ns) { snprintf(out, n, "; gate snapshot late"); return; }
+    size_t used = (size_t)snprintf(out, n, "; gate totals event=%llu cpu=%llu timeout=%llu cleanup=%llu",
+        (unsigned long long)events, (unsigned long long)cpu, (unsigned long long)timeout, (unsigned long long)cleanup);
+    if (r.reason && used < n) snprintf(out + used, n - used, " last=%s gate=%llu fence=%llu idle_ns=%llu signal_ns=%llu done_ns=%llu",
+        r.reason, (unsigned long long)r.gate, (unsigned long long)r.fence, (unsigned long long)r.idle,
+        (unsigned long long)r.start, (unsigned long long)r.end);
 }
 void vka_gate_stats(uint64_t *n_word, uint64_t *n_cpu, uint64_t *n_time, uint64_t *wait_ns, uint64_t *idle_ns) { *n_word = g_gate_nw; *n_cpu = g_gate_nc; *n_time = g_gate_nt; *wait_ns = g_gate_ns; *idle_ns = g_gate_idle_ns; }
 // A present while a gate is pending, on a driver that emulates timeline semaphores (Turnip on KGSL): its queue holds back a submission that waits for a value the host has

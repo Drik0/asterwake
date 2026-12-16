@@ -1,0 +1,110 @@
+diff --git a/src/freedreno/ir3/ir3_shader.h b/src/freedreno/ir3/ir3_shader.h
+--- a/src/freedreno/ir3/ir3_shader.h
++++ b/src/freedreno/ir3/ir3_shader.h
+@@ -425,6 +425,13 @@
+           * SYSTEM_VALUE_VIEW_INDEX sysval.
+           */
+          unsigned sw_multiview : 1;
++
++         /* No separate binning-pass vertex shader: the driver never runs a
++          * binning pass (Turnip with TU_DEBUG=sysmem), so it is not compiled,
++          * and a binning pass that does run uses the full vertex shader, as
++          * with streamout.
++          */
++         unsigned no_binning_vs : 1;
+       };
+       uint32_t global;
+    };
+@@ -1024,7 +1031,7 @@
+ static inline bool
+ ir3_has_binning_vs(const struct ir3_shader_key *key)
+ {
+-   if (key->tessellation || key->has_gs)
++   if (key->tessellation || key->has_gs || key->no_binning_vs)
+       return false;
+    return true;
+ }
+diff --git a/src/freedreno/vulkan/tu_pipeline.cc b/src/freedreno/vulkan/tu_pipeline.cc
+--- a/src/freedreno/vulkan/tu_pipeline.cc
++++ b/src/freedreno/vulkan/tu_pipeline.cc
+@@ -1846,6 +1846,14 @@
+       }
+    }
+
++   /* With TU_DEBUG=sysmem from the start every render pass is drawn in
++    * sysmem, so no binning pass runs and the vertex shader's binning variant
++    * is never used: skip compiling it. It is part of the key, so cached
++    * shaders with and without it stay apart, and if a binning pass does run
++    * (the flag changed at runtime) it uses the full vertex shader.
++    */
++   keys[MESA_SHADER_VERTEX].no_binning_vs = TU_DEBUG_START(SYSMEM);
++
+    if ((builder->state &
+         VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_SHADER_BIT_EXT) &&
+        builder->graphics_state.ial &&
+diff --git a/src/freedreno/vulkan/tu_shader.cc b/src/freedreno/vulkan/tu_shader.cc
+--- a/src/freedreno/vulkan/tu_shader.cc
++++ b/src/freedreno/vulkan/tu_shader.cc
+@@ -3299,7 +3299,12 @@
+    const struct ir3_shader_variant *safe_const_binning =
+       safe_const && v->type == MESA_SHADER_VERTEX ? safe_const->binning : NULL;
+
+-   if (v->type == MESA_SHADER_VERTEX && v->stream_output.num_outputs != 0) {
++   /* No binning variant: the binning pass runs the full vertex shader, as
++    * with streamout (no_binning_vs, or streamout itself).
++    */
++   if (v->type == MESA_SHADER_VERTEX &&
++       (v->stream_output.num_outputs != 0 ||
++        (v->key.no_binning_vs && !v->key.tessellation && !v->key.has_gs))) {
+       binning = v;
+       safe_const_binning = safe_const;
+    }
+@@ -4070,6 +4075,9 @@
+
+    if (nir[MESA_SHADER_GEOMETRY])
+       ir3_key.has_gs = true;
++
++   if (nir[MESA_SHADER_VERTEX] && keys[MESA_SHADER_VERTEX].no_binning_vs)
++      ir3_key.no_binning_vs = true;
+
+    /* On devices without HW multiview support, multiview is emulated by
+     * duplicating draws on the CPU and passing the view index as a VS driver
+diff --git a/src/freedreno/vulkan/tu_shader.h b/src/freedreno/vulkan/tu_shader.h
+--- a/src/freedreno/vulkan/tu_shader.h
++++ b/src/freedreno/vulkan/tu_shader.h
+@@ -148,7 +148,9 @@
+    bool lower_view_index_to_device_index : 1;
+    bool custom_resolve : 1;
+    bool emulate_alpha_to_coverage : 1;
+-   uint32_t padding : 23;
++   /* Vertex stage: no binning-pass variant (ir3_shader_key::no_binning_vs) */
++   bool no_binning_vs : 1;
++   uint32_t padding : 22;
+
+    enum ir3_wavesize_option api_wavesize, real_wavesize;
+
+diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
+--- a/src/freedreno/vulkan/tu_device.cc
++++ b/src/freedreno/vulkan/tu_device.cc
+@@ -123,6 +123,11 @@
+    _mesa_blake3_update(&ctx, &device->uche_trap_base, sizeof(device->uche_trap_base));
+    _mesa_blake3_update(&ctx, &device->compiler_options,
+                        sizeof(device->compiler_options));
++   /* Only forced sysmem changes the set of serialized shader variants. */
++   if (TU_DEBUG_START(SYSMEM)) {
++      const uint64_t key = TU_SYSMEM_KEY;
++      _mesa_blake3_update(&ctx, &key, sizeof(key));
++   }
+    _mesa_blake3_final(&ctx, blake3);
+
+    memcpy(uuid, blake3, VK_UUID_SIZE);
+@@ -1054,7 +1059,8 @@
+             "turnip Mesa driver");
+    memset(p->driverInfo, 0, sizeof(p->driverInfo));
+    snprintf(p->driverInfo, VK_MAX_DRIVER_INFO_SIZE,
+-            "Mesa " PACKAGE_VERSION MESA_GIT_SHA1);
++            "Mesa " PACKAGE_VERSION MESA_GIT_SHA1 "%s",
++            TU_DEBUG_START(SYSMEM) ? " [tu-sysmem-v1]" : "");
+    p->conformanceVersion = (VkConformanceVersion) {
+       .major = 1,
+       .minor = 4,

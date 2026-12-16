@@ -312,7 +312,7 @@ final class Prefs {
     /** The recommended frame rate cap as the launcher stores it (Recommend.cap), null for none */
     static Integer recCap(Context c, String titleId) { return Recommend.cap(rec(c, titleId, Recommend.FPS_CAP), limited(titleId)); }
     /** Game settings › Reset to defaults: every choice of the game's own back to the main screen's default (Extra environment's lines stay) */
-    static final String[] GAME_SETTINGS = {"npu_enabled", "npu_flow", "npu_fsr", "npu_mlfg", "window", "op_mode", "render_pct", "gfx_quality", "fps_cap", "fps_locker", "gpu_driver", "gpu_ts", "pause_return", "ndsr_choice2", "ndsr_sharp", "drs2", "ram_saver", "ram_saver_strong", "ram_saver2", "ram_saver_level", "decouple", "hold60", "vk_adpf_span_any", "full_vegetation", "gsr2_clarity", "dlss_sharp", "dlss_mode", "scene_res", "res_preset", "aspect", "cheats", "screen_scale", "quiet_lower_screen", "custom_card"};
+    static final String[] GAME_SETTINGS = {"npu_enabled", "npu_flow", "npu_fsr", "npu_mlfg", "window", "op_mode", "render_pct", "gfx_quality", "fps_cap", "fps_locker", "gpu_driver", "skip_query_waits", "gpu_ts", "pause_return", "ndsr_choice2", "ndsr_sharp", "drs2", "ram_saver", "ram_saver_strong", "ram_saver2", "ram_saver_level", "decouple", "hold60", "vk_adpf_span_any", "full_vegetation", "gsr2_clarity", "dlss_sharp", "dlss_mode", "scene_res", "res_preset", "aspect", "cheats", "screen_scale", "quiet_lower_screen", "custom_card"};
     static void resetGame(Context c, String titleId) {
         SharedPreferences.Editor e = of(c).edit();
         for (String k : GAME_SETTINGS) e.remove(gameKey(k, titleId));
@@ -347,16 +347,17 @@ final class Prefs {
     private static String pinnedFor, pinnedDriver;
     static void pinDriver(Context c, String titleId) { pinnedDriver = recommendedDriver(c, titleId); pinnedFor = titleId; }
 
-    /** The recommended driver choice (Recommend.SYSTEM or an installed driver's folder) of the rows matching the phone's own driver, null for none (or none installed) */
+    /** A game-specific pick or matching driver row takes priority over the bundled default. */
     static String recommendedDriver(Context c, String titleId) {
         if (titleId == null) return null;
         if (titleId.equals(pinnedFor)) return pinnedDriver;
         if (ThorProfile.bundledSelected(c, titleId)) return ThorProfile.driverFor(titleId);
         Profile p = Profile.of(titleId);
-        if (p == null || p.recommend.isEmpty()) return null;
+        if (p == null) return null;
+        if (p.recommend.isEmpty()) return ThorProfile.defaultRecommendation(c);
         java.util.Map<String, String> sys = facts(c, Recommend.SYSTEM);
         String want = Recommend.driver(Recommend.parse(p.recommend), sys);
-        if (want == null) return null;
+        if (want == null) return ThorProfile.defaultRecommendation(c);
         java.util.Map<String, java.util.Map<String, String>> inst = new java.util.LinkedHashMap<>();
         java.util.List<GpuDriver.Info> drivers = GpuDriver.installed(c);   // the bundled Turnip first: the stock and test builds beside it sort ahead of it by folder
         drivers.sort(java.util.Comparator.comparing(i -> !i.dir.getName().equals(ThorProfile.driverFor(titleId))));
@@ -370,17 +371,33 @@ final class Prefs {
         return i == null ? Recommend.SYSTEM : i.dir.getName();
     }
 
-    /** The recommended values for a game on this phone, setting → value in a row's words (the driver as a driver choice): the rows on the facts of the driver it starts
-     *  with, and the driver rows on the phone's own driver's. Empty without rows, or before the readiness check has run on that driver (only "any" rows then) */
-    static java.util.Map<String, String> recommended(Context c, String titleId) {
+    /** Resolve game options against the selected driver. Games without rows need no driver lookup for option getters. */
+    private static java.util.Map<String, String> profileSettings(Context c, String titleId) {
         Profile p = titleId == null ? null : Profile.of(titleId);
         if (p == null || p.recommend.isEmpty()) return java.util.Collections.emptyMap();
-        java.util.Map<String, String> out = new java.util.LinkedHashMap<>(Recommend.values(Recommend.parse(p.recommend), facts(c, driverChoice(c, titleId))));
+        GpuDriver.Info driver = GpuDriver.selected(c, titleId);
+        String folder = driver == null ? Recommend.SYSTEM : driver.dir.getName();
+        java.util.Map<String, String> f = facts(c, folder);
+        // A cached probe identifies the GPU, but the package in the same folder can change on update.
+        String v3 = "feature.bundled_query_wait_v3";
+        if (p.recommend.contains(v3)) {
+            boolean supported = driver != null && ThorProfile.bundledV3(c, folder, driver.packageVersion)
+                    && Readiness.queryWaitSupported(driver.queryWaitSkip, f, true, 0);
+            f.put(v3, supported ? "1" : "0");
+        }
+        return Recommend.values(Recommend.parse(p.recommend), f);
+    }
+
+    /** The default driver can be recommended even when a game has no other settings to recommend. */
+    static java.util.Map<String, String> recommended(Context c, String titleId) {
+        java.util.Map<String, String> out = new java.util.LinkedHashMap<>(profileSettings(c, titleId));
         String d = recommendedDriver(c, titleId);
         if (d != null) out.put(Recommend.DRIVER, d);
         return out;
     }
-    static String rec(Context c, String titleId, String setting) { return recommended(c, titleId).get(setting); }
+    static String rec(Context c, String titleId, String setting) {
+        return Recommend.DRIVER.equals(setting) ? recommendedDriver(c, titleId) : profileSettings(c, titleId).get(setting);
+    }
 
     /** Every recommended setting the game offers (Game settings shows each), as it stands: its value, the player's own or not, the recommendation */
     static java.util.List<Recommend.State> recStates(Context c, String titleId) {
@@ -402,6 +419,7 @@ final class Prefs {
         out.add(state(Recommend.KEEP_GPU_UP, Recommend.onOff(keepGpuUp(c, titleId)), own(c, "vk_adpf_span_any", titleId), r));
         out.add(state(Recommend.PSO_ASYNC, Recommend.onOff(psoAsync(c, titleId)), own(c, "vk_pso_async", titleId), r));
         out.add(state(Recommend.PREDICT_PIPELINES, Recommend.onOff(predictPipelines(c, titleId)), AdvancedSettings.own(c, "DM_VK_PREDICT", titleId) != null, r));
+        if (r.containsKey(Recommend.SKIP_QUERY_WAITS)) out.add(state(Recommend.SKIP_QUERY_WAITS, Recommend.onOff(skipQueryWaits(c, titleId)), own(c, "skip_query_waits", titleId), r));
         if (skipLayersGame(titleId)) out.add(state(Recommend.SKIP_LAYERS, Recommend.onOff(skipLayers(c, titleId)), own(c, "vk_skip_layers", titleId), r));
         for (Profile.Option o : p.options) {
             String k = Recommend.OPTION + o.env;
@@ -722,6 +740,9 @@ final class Prefs {
      */
     static boolean keepGpuUp(Context c, String titleId) { return of(c).getBoolean(gameKey("vk_adpf_span_any", titleId), Recommend.bool(rec(c, titleId, Recommend.KEEP_GPU_UP), false)); }
     static void keepGpuUp(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("vk_adpf_span_any", titleId), on).commit(); }
+    static boolean skipQueryWaits(Context c, String titleId) { return of(c).getBoolean(gameKey("skip_query_waits", titleId), Recommend.bool(rec(c, titleId, Recommend.SKIP_QUERY_WAITS), false)); }
+    static void skipQueryWaits(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("skip_query_waits", titleId), on).commit(); }
+
     /** Game settings › Fast FP16 shader math (TU_DEBUG=fp16, FD_MESA_DEBUG=fp16: Mesa reads them, the host reads no DM_ switch): native 16-bit half-precision ALU instructions on Turnip. Off by default */
     static boolean fp16(Context c, String titleId) { return of(c).getBoolean(gameKey("vk_fp16", titleId), false); }
     static void fp16(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("vk_fp16", titleId), on).commit(); }

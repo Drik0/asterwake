@@ -125,6 +125,14 @@
 - **Fix:** `unzs` feeds the command the bytes it read (`input=`). No other tool hands an external command a path inside the image. Test: `test_romfs_read.py` `test_zstd_file_inside_an_image`.
 - **Found on:** [Super Mario Bros. Wonder](../../dm/games/010015100B514000/README.md#shaders): every file of its RomFS is zstd-compressed, 13,744 left out in both versions; the first image-backed build after the folder extraction.
 
+### A NUP reports two base packages before Play
+
+- **Symptom:** Import stops at `has 2 base packages` before the launcher can offer an edition.
+- **Cause:** The readers assumed every file had at most one base. Taking the first record can mount the other edition's data when the records are reversed.
+- **Fix:** The experimental reader can [classify matching bases](../../android/NUP.md#choosing-an-edition) by title ID and verify both executable IDs. Keep the original at `base` and address the Switch 2 Edition as `program/1`. Reject ambiguous pairs.
+- **Check:** `test_nup.py`, `test_android_discovery.py`, `NupJvmTest` and `t_fs` exercise synthetic pairs, both record orders, file descriptors and invalid bases.
+- **Found on:** A screenshot of Metroid Prime 4 Beyond showed the import error. The reported file's contents and playability remain unverified.
+
 ### Texture files read as zeros, or a `.zs` that "cannot decompress", from a `.nup` (Forgejo #291, #342)
 
 - **Symptom:** `[RED] fs content:/Tex/X.bntx.zs is not a zstd stream (begins 00 00 00 00; damaged)` for dozens of files in one name range (a raw file), or `cannot decompress it from <game>.nup package update/<v>: zstd: ... (0 of N bytes)` for a file the package stores as a zstd extent; then a crash on the missing texture. The package mounts and all else reads.
@@ -230,6 +238,13 @@
 
 ## Packing on the phone
 
+### Resume stays paused after the Android background time limit
+
+- **Symptom:** After a long battery pause, tapping **Resume** on a charging phone leaves Prepare at the same checkpoint. The log says `Time limit already exhausted for foreground service type dataSync`.
+- **Cause:** While waiting for power, the worker releases its wake lock but the service keeps using the [six hours of background time per 24 hours that Android 15 and later allow](https://developer.android.com/develop/background-work/services/fgs/timeout). Opening Home brings the launcher to the foreground. Android [checks the foreground history of the service process](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/services/core/java/com/android/server/am/ActiveServices.java#2442), which runs separately in `:pack`.
+- **Fix:** On Android 15 and later, an explicit **Resume** after a timeout or refused start shows a progress dialog in `:pack`. The dialog waits until it is on top, sends the request once and closes when the service responds. The interrupted job keeps its place ahead of waiting jobs. Automatic starts never open the dialog.
+- **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md) on a Pixel 9 Pro running Android 17. After one tap the saved GPU count advanced from 2,300 to 2,500 of 4,125.
+
 ### Prepare is not offered for a game whose supported build is its base game
 
 - **Symptom:** on Android, **Add game** on a dump folder with `base/exefs` and `base/romfs` but no `updates/` (or a `.nup` with a base package only) does not offer Prepare: it asks to "Pick the pack folder", the game card has no Prepare, and ⋯ has no Prepare again. Only a pack made on a Mac works.
@@ -300,6 +315,13 @@
 - **Resolved 2026-11-16:** heat never pauses a job now; from `SEVERE` a step starts with one worker (`PackPolicy.workers`), and only a battery under 20 % that is not charging pauses it. What follows is the earlier fix, kept for the log lines.
 - **Fix:** the decision is `PackPolicy` (pure Java, `PackPolicyJvmTest`). Every pause and every going on is a line in the step's log and logcat (`[pack] <time> pausing: thermal: thermal status severe (…); thermal status 3 (severe), headroom 0.62, battery 80 %`), and the card and the notification show the readings. A heat pause below `CRITICAL` offers **Go on anyway** (the card's button, the notification's action, `PackService.ACTION_GO_ON`, adb `--ez ondevice_go_on true`), which lifts the heat pause until the job stops in that service; `CRITICAL` or worse still pauses. The battery pause has no override. Tests: `dm/tools/tests/test_android_packpolicy.py`.
 - **Found on:** [Pokémon Pokopia](../../dm/games/0400A3A01EE4C000/README.md#found-on-this-game) on an Ayaneo Pocket DS (Snapdragon G3x Gen 2, Android 13; GitHub issue #38). The cause on that device is open (the HAL's readings); the pause rule applies to every game.
+
+### Preparing GPU uses only one core
+
+- **Symptom:** Settings › Shader workers allows seven workers, but Preparing GPU compiles only one pipeline at a time even on a cool phone with enough memory.
+- **Cause:** the setting controlled shader translation. The separate GPU service compiled compute pipelines in a serial loop.
+- **Fix:** the [GPU pass](../../android/SHADERS.md#gpu-preparation-for-generated-imports) now checks the worker limit and resource pressure between groups. Known expensive shaders and drivers with a history of device loss or mapping exhaustion still run one at a time. Each checkpoint covers only work saved in the driver cache.
+- **Found on:** [Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game) on a Pixel 9 Pro.
 
 ### The phone's shaders step translates on about one core
 

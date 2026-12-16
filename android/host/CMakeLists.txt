@@ -156,6 +156,7 @@ add_custom_command(OUTPUT "${nx_converter}"
   # Android gives an app search access to ancestors such as /data. Keep directory reads inside the staged tree.
   COMMAND "${CMAKE_COMMAND}" -E copy_directory "${nx_ffi}" "${nx_stage}/ffi"
   COMMAND "${CMAKE_COMMAND}" -E copy_directory "${nxformat_SOURCE_DIR}/packer" "${nx_stage}/packer"
+  COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_CURRENT_SOURCE_DIR}/nx_restore.rs" "${nx_stage}/packer/src/import/restore.rs"
   COMMAND "${CMAKE_COMMAND}" -E chdir "${nx_stage}" "${GIT_EXECUTABLE}" apply --no-index "${nx_patch}"
   COMMAND "${CMAKE_COMMAND}" -E env
     "CC_aarch64_linux_android=${nx_cc}" "AR_aarch64_linux_android=${CMAKE_AR}"
@@ -163,7 +164,7 @@ add_custom_command(OUTPUT "${nx_converter}"
     "CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384"
     "${NX_CARGO}" build --release --locked --manifest-path "${nx_stage}/ffi/Cargo.toml"
     --target aarch64-linux-android --target-dir "${nx_cargo_dir}"
-  DEPENDS "${nx_patch}" ${nx_rust_src} "${nx_ffi}/Cargo.lock" "${nx_ffi}/Cargo.toml" "${nx_ffi}/build.rs" "${nxformat_SOURCE_DIR}/packer/Cargo.toml"
+  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/nx_restore.rs" "${nx_patch}" ${nx_rust_src} "${nx_ffi}/Cargo.lock" "${nx_ffi}/Cargo.toml" "${nx_ffi}/build.rs" "${nxformat_SOURCE_DIR}/packer/Cargo.toml"
   VERBATIM)
 add_custom_target(nxformat_build DEPENDS "${nx_converter}")
 add_library(nxformat SHARED IMPORTED)

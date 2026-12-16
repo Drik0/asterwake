@@ -74,6 +74,13 @@ static int qnth(const qjob *j, int n, int pct) {   // the tick by which pct % of
 }
 
 int main(void) {
+    CHECK(vkpg_import_slots(7, 6144, 2048, 3000, 65530, 0) == 7, "cool with room for seven");
+    CHECK(vkpg_import_slots(7, 6144, 2048, 3000, 65530, 1) == 1, "serial driver");
+    CHECK(vkpg_import_slots(7, 2560, 2048, 3000, 65530, 0) == 2, "only one extra worker fits");
+    CHECK(vkpg_import_slots(7, 6144, 2048, 30000, 65530, 0) < 7, "map pressure");
+    CHECK(!vkpg_import_slots(7, 6144, 2048, 32765, 65530, 0) &&
+          !vkpg_import_slots(7, 2047, 2048, 0, 65530, 0) &&
+          !vkpg_import_slots(7, 6144, 2048, -1, 0, 0), "yield before exhausting memory or maps");
     // Speculative compiles hold from half the memory maps' limit (the frame's never: the caller does not ask); unknown counts hold nothing
     CHECK(vkpg_spec_ok(11645, 65530, 50) && vkpg_spec_ok(32764, 65530, 50), "speculative compiles start under half of the limit (a compile adds up to 28,000 maps: 43 %%)");
     CHECK(!vkpg_spec_ok(32765, 65530, 50) && !vkpg_spec_ok(57807, 65530, 50) && !vkpg_spec_ok(66276, 65530, 50) && !vkpg_spec_ok(11645, 65530, 10), "and not from half of it on (#338 ran prewarm on at 57,807 and 64,529)");

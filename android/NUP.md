@@ -19,7 +19,8 @@ Everywhere a path to a RomFS (or an ExeFS) is given, a `.nup` package is named a
 
 | selector | package |
 |---|---|
-| `base` | the base package |
+| `base` | the original game in a pair, otherwise the single base |
+| `program/1` | the Switch 2 Edition in a verified pair |
 | `update/<decimal version>` | the update of that NCM version, e.g. `update/458752` |
 | `addon/<16 hex digits>` | the add-on of that title ID (lower case), e.g. `addon/040074a01bf13001` |
 
@@ -28,10 +29,27 @@ base's when there is none. A selector naming no package is an error.
 
 A package stands where a package folder of a folder dump would (`base/`, `updates/<v>/`, `dlc/<tid>/<n>/`), and a path inside
 it may follow the selector, as inside that folder: `game.nup:update/458752/romfs`, `game.nup:update/458752/exefs/main`,
-`game.nup:addon/040074a01bf13001/romfs`. The selector's own form is fixed (`base`, `update/<digits>`, `addon/<16 hex>`), so
+`game.nup:addon/040074a01bf13001/romfs`. The selector's own form is fixed (`base`, `program/1`, `update/<digits>`, `addon/<16 hex>`), so
 the rest after it is unambiguous. Tools take these wherever they take the matching folder path. The host's `DM_ROMFS` takes
 `<file>.nup:<selector>/romfs` (also `<file>.nup:<selector>` and plain `<file>.nup`, both meaning that package's RomFS), and
 `pack.tsv` writes the full `/romfs` form.
+
+## Choosing an edition
+
+**Experimental.** Paired NUP support has been tested with synthetic files on a computer. Both editions still need a
+playback check on Android with a real paired file. NX conversion is unavailable for paired files.
+
+When both editions are supported, the launcher shows one card. **Game files** lists the editions and their title IDs.
+The first **Play** asks which edition to start. Change the choice later with **Switch 2 Edition** on the game page.
+Both editions use the original game's save. Each needs its own pack. For an edition with a bundled profile, make the
+pack from the same file on a computer with `scripts/pack_android.py <file>.nup --program 1`.
+
+This reader extension recognizes exactly two base records when one is a Switch application (`0100…000`) and the
+other is its matching Switch 2 program 1 (`0400…001`). The launcher and packer check both IDs against
+`exefs/main.npdm` and require game code in both packages. Order and filename have no effect. Duplicate or unrelated
+bases are rejected. Updates in a pair must belong to the original application. Program 1 uses its own base code and
+RomFS at version 0, plus the original game's latest RomFS and add-ons. The indexed mounts in `pack.tsv` keep the two
+RomFS paths distinct. A single base keeps its usual meaning, even when that base is a standalone Switch 2 program.
 
 ## Host (dm/host/hle_fs.c, dm/host/nup_image.h)
 
@@ -81,7 +99,7 @@ works (`/proc/self/fd/<n>` reopened by path is not reliable on every provider). 
   `$DM_TEMP` only when a caller needs a descriptor for mmap. CLI: `packages`, `ls`, `cat`, `verify`.
 - `dm/tools/romfs.py` (`Path`, `open`, `os`, `mmap` for paths inside images) is the access layer: a path with `.nup:` goes to
   a NUP view, so `shader_split.py`, `romfs_image.py` and `pack_dump.py` (scan, pack_version, pack_dlc) take `.nup` paths with
-  no code of their own. `<file>.nup:` with an empty selector is the container root (folders `base`, `update/<v>`,
+  no code of their own. `<file>.nup:` with an empty selector is the container root (folders `base`, `program/1` for a pair, `update/<v>`,
   `addon/<tid>`); a path naming a missing package is not found.
 - zstd module: `compression.zstd` (Python 3.14: bananative-env on the Mac, the phone's CPython 3.14.6), else
   `backports.zstd`; imported at the first compressed file, so a raw-only `.nup` needs none.

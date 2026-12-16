@@ -316,6 +316,16 @@ public final class ReadinessActivity extends Activity {
      */
     static Readiness.Check gameFiles(Context c, Game g) {
         File f = new File(g.gameDir);
+        if (NxPlayback.only(c, g.titleId, f)) {
+            try {
+                Pack pack = Pack.read(new File(g.packDir));
+                String problem = PackCheck.blocking(c, pack, f);
+                if (problem != null) throw new IOException(problem);
+                return new Readiness.Check(Tx.s(R.string.home_game_files), Readiness.Status.PASS, "NX · " + pack.version, null);
+            } catch (IOException e) {
+                return new Readiness.Check(Tx.s(R.string.home_game_files), Readiness.Status.FAIL, e.getMessage(), null);
+            }
+        }
         if (PickedNup.is(c, g.gameDir)) {   // a .nup used where it is: read through the picker's permission, no All files access needed
             try {
                 Nup n = Nup.open(f);

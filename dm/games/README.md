@@ -305,6 +305,7 @@ One row per profile; the notes are each profile's `README.md`.
 `recommend` rows in `game.tsv` (Android, read by the launcher: `build.gradle` `recommendOf`, Profile column 24, `Recommend.java`; [the launcher's side](../../android/README.md#recommended-settings)). One row: `recommend <match> <setting>=<value> …`. The rows apply in order and a later matching row wins for the settings it names. A recommended value is computed at each read, never stored: the game's own value (Game settings, the in-game panel) wins, then the recommendation, then the main screen's default, then the built-in one; so a release that changes a row reaches every player who did not set that setting for the game.
 
 - **Match:** `any`, or conditions joined by `,` (all must hold): `<fact>[&<mask>]<op><value>`, `op` one of `=` `!=` `>=` `<=` `>` `<`, values as numbers, `0x` hex or dotted versions. The facts are what the readiness check reads from the driver (`vka_readiness.c`): `gpu.vendor`, `gpu.device` (`VkPhysicalDeviceProperties.vendorID` / `deviceID`), `driver.id` (`VkDriverId`), `driver.version` (`driverVersion`), `vk.api`, `feature.*`, `ext.*`, `limit.*`. A fact the driver does not report (an extension or feature it lacks) reads as 0. Names (`gpu.name`, `driver.name`, `driver.info`, a custom driver's name) are refused: driver differences key on what the driver reports. A mask takes part of a reported number, so a GPU generation is matched from its device ID where its vendor defines the bits, never from the GPU's name.
+- The launcher computes `feature.bundled_query_wait_v3` for the selected driver at each read. It is 1 only for the current APK's stamped v3 bundle with query wait support. This keeps a cached readiness result from granting the recommendation to another driver installed in the same folder.
 - **Which driver's facts:** a row that sets `driver` sets nothing else and matches the phone's own driver (the system driver: every phone has it, so the choice does not depend on itself); every other row matches the driver the game starts with. The launcher keeps each driver's facts from the last readiness check on it (the start-up check, the Readiness check screen); before one has run on a driver, only `any` rows apply there.
 - **Settings and values** (a setting the game does not offer, an unknown name or value, fails the build; `python3 dm/tools/recommend.py` checks every profile):
 
@@ -320,6 +321,7 @@ One row per profile; the notes are each profile's `README.md`.
   | `keep_gpu_up` | `on`, `off` | Keep GPU clock up |
   | `pso_async` | `on`, `off` | Background pipelines |
   | `predict_pipelines` | `on`, `off` | Predict unseen pipelines |
+  | `skip_query_waits` | `on`, `off` (a driver that supports skipping query waits) | Skip query waits |
   | `skip_layers` | `on`, `off` (a game with `skip_layers`) | Speedhack |
   | `option.<ENV>` | `on`, `off` (a profile `option` row) | the option's row |
 

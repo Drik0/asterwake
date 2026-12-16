@@ -58,7 +58,8 @@ final class GameSettings {
      */
     private static void shaderUpdateCard(MainActivity a, LinearLayout content, Game g, Runnable again) {
         // (a .nup picked in place has a stand-in path with nothing at it: PickedNup; a game file that is gone shows as such on its card)
-        if (Profile.of(g.titleId) == null || !PickedNup.is(a, g.gameDir) && !new File(g.gameDir).exists()) return;
+        if (Profile.of(g.titleId) == null || !PickedNup.is(a, g.gameDir) && !new File(g.gameDir).exists()
+                && !NxPlayback.only(a, g.titleId, new File(g.gameDir))) return;
         if (Ondevice.sampling(new File(g.packDir))) { shaderCheckCard(a, content, g, again); return; }   // the quick check runs or waits: its card (progress, Skip) is the page's shader state
         if (Pack.shadersOnDemand(new File(g.packDir), g.titleId, Prefs.layerEnv(a, g.titleId))) { shadersOnDemandRow(a, content, g, again); return; }
         if (shadersNeeded(new File(g.packDir), g.titleId)) { shadersNeededRow(a, content, g, again); return; }
@@ -354,6 +355,7 @@ final class GameSettings {
             Ui.Setting s = new Ui.Setting(a, "🎮", Tx.s(R.string.game_switch_2_edition), null)
                     .value(on ? Tx.s(R.string.game_play_starts_the_switch_2) : Tx.s(R.string.game_play_starts_the_switch_game))
                     .toggle(a, on, (b, x) -> { Edition.set(a, id, x); again.run(); });
+            if (Nup.isNup(new File(g.gameDir))) s.badge(Tx.s(R.string.game_experimental));
             ed.addView(s.view);
         }
         shaderUpdateCard(a, content, g, again);
@@ -485,6 +487,15 @@ final class GameSettings {
                 .says(Tx.s(R.string.game_predict_pipelines_on), Tx.s(R.string.game_predict_pipelines_off))));
         speed.add(track(recRows, Recommend.DRIVER, new Ui.Setting(a, "🎮", Tx.s(R.string.common_gpu_driver), v -> driver(a, g, again)).value(driverShort(a, id)).chevron(a)));
 
+        // Waits affect counted queries only. Keep the two choices visible together.
+        GpuDriver.Info selectedDriver = GpuDriver.selected(a, id);
+        boolean turnip8xx = GpuDriver.turnip8xx(a, selectedDriver);
+        Ui.Setting queryWait = GpuDriver.queryWaitSupported(a, selectedDriver)
+                ? track(recRows, Recommend.SKIP_QUERY_WAITS, new Ui.Setting(a, "⏱", Tx.s(R.string.game_skip_query_waits), null)
+                    .toggle(a, Prefs.skipQueryWaits(a, id), (button, on) -> { Prefs.skipQueryWaits(a, id, on); refresh[0].run(); })
+                    .badge(Tx.s(R.string.game_experimental)).value(Tx.s(R.string.game_skip_query_waits_note)))
+                : null;
+
         // ---- Game options: the profile's own switches ----
         if (prof != null && prof.vegetationDetail) {
             Ui.Setting vegetation = new Ui.Setting(a, "🌿", Tx.s(R.string.game_full_vegetation), null)
@@ -511,6 +522,11 @@ final class GameSettings {
                         if (s == null) continue;
                         Profile.Option source = Profile.findImpliedBy(prof.options, opt, env -> Prefs.gameOption(a, id, env));
                         boolean supported = opt.isSupported(packDir);
+                        if (queryWait != null && opt.env.equals("DM_VK_OCCLUSION") && opt.value.equals("0")) {
+                            boolean skipCounts = source != null || Prefs.gameOption(a, id, opt.env);
+                            queryWait.toggle.setEnabled(!skipCounts);
+                            queryWait.status(skipCounts ? Tx.s(R.string.game_query_waits_need_counts, opt.label) : null);
+                        }
                         s.value(opt.description);   // always what it does; what it needs, or what turned it on, on a line of its own
                         // needs=<marker>: the rewriter's patch of the game's code that Prepare makes (main.fixups.tsv), not the shaders
                         s.status(!supported ? Tx.s(R.string.game_needs_prepare_again_patches_the) : source != null ? Tx.s(R.string.game_turned_on_by, source.label) : null);
@@ -530,6 +546,7 @@ final class GameSettings {
             };
 
             for (Profile.Option opt : prof.options) {
+                if (turnip8xx && opt.env.equals("DM_VK_OCCLUSION") && opt.value.equals("0")) continue;
                 Ui.Setting setting = new Ui.Setting(a, optionIcon(opt.env), opt.label, null)
                         .toggle(a, Prefs.gameOption(a, id, opt.env), (button, checked) -> {
                             if (updating[0]) return;
@@ -539,10 +556,12 @@ final class GameSettings {
                         });
                 rowSettings.put(opt.env, setting);
                 options.add(track(recRows, Recommend.OPTION + opt.env, setting));
+                if (queryWait != null && opt.env.equals("DM_VK_OCCLUSION")) options.add(queryWait);
             }
             updateRows.run();
         }
 
+        if (queryWait != null && queryWait.view.getParent() == null) options.add(queryWait);
         CheatsUi.rows(a, g, options::add, again);   // every game: the switch (off by default) and the cheat files; a profile's own file (game.tsv cheats) is listed when it has one
         ModsUi.row(a, g, options::add, again);   // every game: replacement files over the RomFS, and code mods (exefs/, exefs_patches/) built with Build with mods
         if (LinkPlay.has(id))

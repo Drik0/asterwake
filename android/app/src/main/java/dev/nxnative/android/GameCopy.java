@@ -89,7 +89,9 @@ final class GameCopy {
                 }
                 File dest = new File(games, name), part = CopyPlan.partOf(dest);
                 partF = part;
-                if (dest.exists()) throw new IOException("a copy named " + name + " is already in the app (" + dest + Tx.s(R.string.prepare_remove_that_game_with_its));
+                if (dest.exists() || Game.load(a).stream().anyMatch(g -> GameList.canon(g.gameDir).equals(GameList.canon(dest.getPath()))
+                        && NxPlayback.only(a, g.titleId, dest)))
+                    throw new IOException("a copy named " + name + " is already in the app (" + dest + Tx.s(R.string.prepare_remove_that_game_with_its));
                 long total = 0; for (Item i : items) total += Math.max(0, i.size);
                 if (!games.isDirectory() && !games.mkdirs()) throw new IOException("cannot make " + games);
                 String fit = CopyPlan.fits(total, games.getUsableSpace());

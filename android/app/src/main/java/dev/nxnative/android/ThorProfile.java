@@ -13,10 +13,8 @@ import java.nio.channels.FileLock;
 final class ThorProfile {
     static final String OOT = "0400486024DEC000";
     private static final String KIRBY_AIR_RIDERS = "040077201BE50000";
-    /** The bundled driver and the Thor's default since aw404: our Turnip build of Mesa c5ef4bd with the Adreno 6xx, 7xx and 8xx support of StevenMXZ's Turnip v27.0.0-R3
-     *  (android/tools/thor-turnip/universal). With the wait for idle after each occlusion query end: the GPU hung twice without it (the _oq in the name is the first
-     *  test builds', which left it out; picks and pipeline caches are stored under it). Against OQ on Ocarina's route on the
-     *  Thor (2026-12-10, two runs each): 25.7 fps against 24.7, 6 frames over 100 ms against 40 */
+    /** Keep the bundled driver folder stable for saved picks and pipeline caches.
+     *  Universal v3 groups query waits only when requested and supported. */
     static final String DRIVER = "Turnip_c5ef4bd_universal_oq";
     /** The default before it (aw391 to aw403), kept as the backup in every game's driver picker (NX_THOR_DRIVER_OQ): Mesa 944ddb8, also without the occlusion query wait
      *  (android/tools/thor-turnip/build.sh oq) */
@@ -39,10 +37,15 @@ final class ThorProfile {
      *  supports. Turnip has no Adreno 5xx or older, so those keep the phone's own driver; a model that cannot be read counts as supported. Tested on the Thor's 740 */
     private static boolean startsOnBundled() {
         if (!onAdreno()) return false;
+        int model = adrenoModel();
+        return model == 0 || model >= 600;
+    }
+
+    static int adrenoModel() {
         try {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("Adreno\\D*(\\d{3})").matcher(new String(java.nio.file.Files.readAllBytes(new File(gpuModel).toPath()), java.nio.charset.StandardCharsets.UTF_8));
-            return !m.find() || Integer.parseInt(m.group(1)) >= 600;
-        } catch (IOException | RuntimeException e) { return true; }
+            return m.find() ? Integer.parseInt(m.group(1)) : 0;
+        } catch (IOException | RuntimeException e) { return 0; }
     }
     private static boolean supportsBundledDriver(String title) {
         return (OOT.equals(title) || KIRBY_AIR_RIDERS.equals(title)) && startsOnBundled();
@@ -52,6 +55,12 @@ final class ThorProfile {
     private static boolean present(Context c, String name) {
         File driver = new File(GpuDriver.root(c), name);
         return new File(driver, "meta.json").isFile() && new File(driver, "libvulkan_freedreno.so").isFile();
+    }
+    /** Without a game-specific driver rule, show the current bundled default as recommended.
+     *  A different choice in Settings, including System, still applies to those games. */
+    static String defaultRecommendation(Context c) {
+        if (!DRIVER.equals(Prefs.of(c).getString("gpu_driver", DRIVER)) || !DRIVER.equals(mainDefault())) return null;
+        return present(c, DRIVER) && String.valueOf(BuildConfig.VERSION_CODE).equals(readStamp(stamp(c, DRIVER))) ? DRIVER : null;
     }
     static boolean needsDriver(Context c, String title) {
         return BuildConfig.NX_THOR_DRIVER && supportsBundledDriver(title) && GpuDriver.choice(c, title) == null && !present(c, driverFor(title));
@@ -94,6 +103,10 @@ final class ThorProfile {
         String version = String.valueOf(BuildConfig.VERSION_CODE);
         for (String[] b : bundled()) if (present(c, b[0]) && !version.equals(readStamp(stamp(c, b[0])))) return true;
         return false;
+    }
+    static boolean bundledV3(Context c, String folder, String packageVersion) {
+        return BuildConfig.NX_THOR_DRIVER && DRIVER.equals(folder) && "3".equals(packageVersion)
+                && String.valueOf(BuildConfig.VERSION_CODE).equals(readStamp(stamp(c, folder)));
     }
     private static File stamp(Context c, String name) { return new File(new File(GpuDriver.root(c), name), BUNDLED_STAMP); }
     private static final String BUNDLED_STAMP = ".bundled";   // the version code of the APK that installed a bundled driver (a dot file: no zip entry can write it)

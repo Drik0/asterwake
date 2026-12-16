@@ -9,6 +9,14 @@ public final class PackPolicyJvmTest {
     public static void main(String[] a) {
         for (String line : a) {
             String[] f = line.split(" ");
+            if (f[0].equals("queue")) {
+                System.out.println(PackPolicy.queueManual(f[1].equals("1"), f[2].equals("1"), f[3].equals("-") ? null : f[3], f[4], f[5].equals("-") ? null : f[5]));
+                continue;
+            }
+            if (f[0].equals("resume")) {
+                System.out.println(PackPolicy.resumeInPack(Integer.parseInt(f[1]), f[2].equals("1"), f[3], f[4]));
+                continue;
+            }
             if (f[0].equals("shaders")) {
                 System.out.println(PackPolicy.shaderWorkers(Integer.parseInt(f[1]), Integer.parseInt(f[2]), Long.parseLong(f[3]) << 20,
                         Long.parseLong(f[4]) << 20, f[5].equals("1"), Integer.parseInt(f[6])));

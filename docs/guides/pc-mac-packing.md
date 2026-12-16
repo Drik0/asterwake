@@ -64,13 +64,21 @@ Reopening the game page checks the original archive header, pack version and bui
 games it also checks neighboring archive names, sizes and modification times in case an update changed.
 If those inputs change, Asterwake checks the index again. Playback still validates the selected files independently.
 
-Open the game page and select **Storage · NX → Convert to NX on this device**. This works for a prepared single-program game with a readable NUP, including one added with the Android file picker. Keep the app open during conversion. It needs room for the
-archive and temporary files. Once the new archive passes validation, the card switches to it without rebuilding the pack.
-The Play button shows the selected format on wide screens. On phones, look under the game title.
-Switch between **Original format** and **NX** at the top of **Storage · NX**. The choice is saved for that game.
-The conversion button stays hidden while the game has an NX archive, even when you play from NUP.
-**Manage NX archive…** lets you choose a different archive or remove the selection. Removing the selection deletes
-the app-created copy. An archive you supplied stays on disk.
+For a prepared single-program game copied into the app, open **Storage · NX → Convert to NX on this device**.
+**This replaces the original NUP in app storage.** Asterwake checks the converted game against the source before
+deleting the NUP. It keeps the prepared pack, saves and a small index for rebuilding the NUP. Keep the app open
+and leave room for both files temporarily. The final size depends on the game. NX playback may stutter.
+
+Use **Convert back to NUP** to rebuild and verify the NUP before the app deletes the NX and its index.
+The game files are checked by hash. Compression and layout can change, so keep a separate backup if you need
+the exact original container. Convert back before preparing the game again. Replacement requires a complete
+pack and a single self-contained NUP without add-ons or separate updates.
+
+A file opened in place or chosen with the Android file picker stays under your control. If both formats are
+available, **Original format** and **NX** select the playback source. For older app conversions, **Keep only NX**
+checks the existing archive before removing the app’s NUP copy. For an external original, follow the prompt
+to move it yourself after verification. To return to an external NUP, put the original back in place and
+select **Remove NX selection**. Asterwake checks it before removing its own NX copy.
 
 On a computer, convert the NUP with
 [NXConvert](https://github.com/fab918/nxformat/releases):

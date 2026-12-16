@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// glslangValidator -V --target-env vulkan1.1 -Os -g0 --vn mip_back_spv -o mip.tmp vka_mip_back.comp
+// { echo "// Generated from vka_mip_back.comp"; echo "#pragma once"; sed -n '/^const /,$p' mip.tmp | sed '1s/^/static /'; } > vka_mip_back_spv.h
+#version 450
+// One invocation per four bytes of a minimally tiled mip row. The final word
+// can contain padding, which belongs to the destination and must be preserved.
+layout(local_size_x=64) in;
+layout(std430, binding=0) readonly buffer ImageCopy { uint linear[]; };
+layout(std430, binding=1) buffer Storage { uint tiled[]; };
+layout(push_constant) uniform Params { uint width, height, bpb, levels, order, offset[16]; } p;
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    for (uint level=0; level<p.levels; ++level) {
+        uint bytes = max(1u, p.width >> level) * p.bpb;
+        uint pitch = (bytes + 3u) >> 2;
+        uint count = pitch * max(1u, p.height >> level);
+        if (i >= count) { i -= count; continue; }
+        uint x = (i % pitch) * 4u, y = i / pitch;
+        uint block = (y/8u) * ((bytes+63u)/64u) + x/64u;
+        uint pos = (x%64u/32u)*256u + (y%2u)*16u + x%16u;
+        if (p.order != 0u) pos += (y%8u/4u)*128u + (x%32u/16u)*64u + (y%4u/2u)*32u;
+        else pos += (y%8u/2u)*64u + (x%32u/16u)*32u;
+        uint dst = (p.offset[level] + block*512u + pos) >> 2;
+        uint value = linear[(p.offset[level] >> 2) + i];
+        if (bytes-x < 4u) {
+            uint mask = (1u << ((bytes-x)*8u))-1u;
+            value = (tiled[dst] & ~mask) | (value & mask);
+        }
+        tiled[dst] = value;
+        return;
+    }
+}
