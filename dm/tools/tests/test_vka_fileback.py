@@ -33,7 +33,7 @@ static unsigned char arena[2 * VKFB_PG];
 static int punched, moves, temp, lookup_error, mapped, table_fail, held, g_pl, g_fbmu;
 static int allocations;
 static void *grow(void *p, size_t n) { return table_fail ? NULL : realloc(p, n); }
-static struct { int pools, moved, kept, fails; } g_fbs;
+static struct { int pools, moved, kept, fails, gone, cut, back, back_fails; } g_fbs;
 #define realloc grow
 static int fail_move, fail_anon, fail_file;
 static void *vkfb_mmap(void *a, size_t n, int flags, int fd, uint64_t off) {
@@ -73,7 +73,7 @@ static void *vkfb_mremap_to(void *t, size_t n, uintptr_t lo) {
         start = hdr.index("static inline int vkfb_to_anon(")
         code += hdr[start:hdr.index("\n}", start) + 2]
         start = hdr.index("typedef struct { uintptr_t lo, hi; uint64_t off; } vkfb_piece;")
-        code += hdr[start:hdr.index("\n}", hdr.index("static inline int vkfb_cut(", start)) + 2]
+        code += hdr[start:hdr.index("\n}", hdr.index("static inline int vkfb_take(", start)) + 2]
         code += r"""
 static vkfb_tab g_fb, g_fbk;
 #define vkfb_alloc(...) (allocations++,0)
@@ -112,6 +112,16 @@ static void run(void) {
         code += r"""
     assert(!temp && !held && !g_pl && !g_fbmu);
 }
+static int g_fb_fd = 1, deny_malloc;
+#define atomic_load_explicit(...) g_fb.n
+#define mono_ns() 0
+#define malloc(n) (deny_malloc ? NULL : malloc(n))
+#undef vkfb_mark
+#define vkfb_mark(...) assert(g_fbmu)
+"""
+        a = src.index("static int fb_take(")
+        code += src[a:src.index("\n}", src.index("static void fb_gone(", a)) + 2]
+        code += r"""
 int main(void) {
     memset(arena, 0xac, sizeof arena);
     run();  // staging allocation failed before any data reached the file
@@ -140,7 +150,8 @@ int main(void) {
     g_fb.reserved = 1;
     vkfb_piece cut;
     uintptr_t lo = (uintptr_t)arena;
-    assert(vkfb_cut(&g_fb, lo + 1024, lo + 2048, &cut, 1) == 1);
+    uintptr_t end;
+    assert(vkfb_take(&g_fb, lo + 1024, lo + 2048, 0, &cut, &end) == 1);
     assert(g_fb.n == 2 && g_fb.cap >= 3 && g_fb.p[1].off == 2048);
     free(g_fb.p);
     vkfb_run rr = {lo, lo + sizeof arena};
@@ -159,6 +170,51 @@ int main(void) {
     assert(!vkfb_to_anon(1, 0, lo, sizeof arena, &rr, 1, &copied, &lost));
     assert(moves == 1 && !temp && copied == VKFB_PG);
     for (int i = 0; i < sizeof arena; i++) assert(arena[i] == (i < VKFB_PG ? 0xac : 0));
+
+    // The old file has a hole in page two. A release under pressure must
+    // forget both pages before the guest reuses the same addresses.
+    g_fb = (vkfb_tab){0};
+    assert(vkfb_tab_add(&g_fb, lo, lo + sizeof arena, 0));
+    deny_malloc = table_fail = 1;
+    fb_gone(lo, lo + sizeof arena, 0);
+    deny_malloc = table_fail = 0;
+    memset(arena, 0x73, sizeof arena);
+    fb_gone(lo, lo + sizeof arena, 1);
+    assert(arena[VKFB_PG] == 0x73);
+    assert(g_fb.n == 0 && !g_pl && !g_fbmu);
+
+    // A partial restore needs room for two live ends and the rollback entry.
+    assert(vkfb_tab_add(&g_fb, lo, lo + 3 * VKFB_PG, 0));
+    g_fb.cap = 2;
+    table_fail = 1;
+    fb_gone(lo + VKFB_PG, lo + 2 * VKFB_PG, 1);
+    assert(g_fb.n == 1 && !g_fb.reserved && g_fb.p[0].hi == lo + 3 * VKFB_PG);
+    assert(g_fbs.back_fails == 1);
+    // An irreversible release must remove the middle even during allocation failure.
+    g_fb.reserved = 1;
+    assert(vkfb_take(&g_fb, lo + VKFB_PG, lo + 2 * VKFB_PG, 0, &cut, &end) == 1);
+    assert(g_fb.n == 1 && g_fb.reserved == 1 && g_fb.p[0].hi == lo + VKFB_PG);
+    assert(cut.off == VKFB_PG && cut.hi == lo + 2 * VKFB_PG && end == lo + 3 * VKFB_PG);
+    assert(!vkfb_overlaps(&g_fb, lo + VKFB_PG, lo + 2 * VKFB_PG));
+    assert(vkfb_overlaps(&g_fb, lo + 2 * VKFB_PG, lo + 3 * VKFB_PG));
+    assert(!vkfb_overlaps(&g_fb, lo + 3 * VKFB_PG, lo + 4 * VKFB_PG));
+    g_fb.reserved = 0;
+    // Restore failed after detaching. Leave the file entry for the next release.
+    lookup_error = EIO;
+    fail_move = fail_anon = 1;
+    fb_gone(lo, lo + VKFB_PG, 1);
+    assert(g_fb.n == 1 && !g_fb.reserved && g_fb.p[0].lo == lo && g_fb.p[0].off == 0);
+    assert(g_fbs.back_fails == 2 && !g_pl && !g_fbmu && !temp);
+    fb_gone(lo, lo + VKFB_PG, 0);
+    assert(!g_fb.n && !g_fb.reserved);
+    // A placement can span more than the former fixed list of 16 pieces.
+    table_fail = 0;
+    for (int i = 0; i < 24; i++) assert(vkfb_tab_add(&g_fb, lo+i*VKFB_PG, lo+(i+1)*VKFB_PG, i*VKFB_PG));
+    punched = 0;
+    deny_malloc = table_fail = 1;
+    fb_placed(lo, lo + 24 * VKFB_PG);
+    assert(!g_fb.n && punched == 24 && !g_fbmu);
+    free(g_fb.p);
 }
 """
         with tempfile.TemporaryDirectory() as tmp:
