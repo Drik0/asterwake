@@ -1580,6 +1580,9 @@ static void img_edges_take(vka_img *im) {
     if (!im) return;
     im->edged = 0; im->edge_skipped = 0;
     if (im->vpool || !im->span || !im->mem) return;
+    // Writes while the upload helpers ran already invalidate this baseline.
+    // Still check again after hashing for a write during the read.
+    if (nvn_dirty_now() != im->stamp && nvn_dirty_since_span(im->span, im->mem, im->L.size, im->stamp)) return;
     if (dm_guest_unmapped((uintptr_t)im->mem, im->L.size)) return;   // the edges are read in place: a page the guest has not mapped would fault
     uintptr_t block = nvn_dirty_block_bytes(), pg = block ? block : (uintptr_t)getpagesize();
     uintptr_t r[2][2], ia, ie;
@@ -1617,12 +1620,13 @@ static int img_edges_clean(vka_img *im) {
     else { r[0][0] = a; r[0][1] = ia; r[1][0] = ie; r[1][1] = e; }
     uint64_t st = nvn_dirty_now();
     nvn_dirty_protect(im->mem, im->L.size);
-    int in_dirty = (ie > ia && nvn_dirty_since_span(im->span, (const void *)ia, ie - ia, im->stamp));
-    int h0_bad = (r[0][1] > r[0][0] && ft_hash(r[0][0], r[0][1]) != im->edge_h[0]);
-    int h1_bad = (r[1][1] > r[1][0] && ft_hash(r[1][0], r[1][1]) != im->edge_h[1]);
-    if (in_dirty || h0_bad || h1_bad) return 0;
+    if (ie > ia && nvn_dirty_since_span(im->span, (const void *)ia, ie - ia, im->stamp)) return 0;
+    for (int i = 0; i < 2; i++)
+        if (r[i][1] > r[i][0] && ft_hash(r[i][0], r[i][1]) != im->edge_h[i]) return 0;
+    // The old hashes just matched. Keep them, and only advance the stamp
+    // if the comparison did not race a write.
+    if (nvn_dirty_since_span(im->span, im->mem, im->L.size, st)) return 0;
     im->stamp = st;
-    img_edges_take(im);
     static uint64_t g_edge_skips;
     if (++g_edge_skips <= 8) VLOGQ(tex, "texture serial %llu %ux%u format %#x: only shared pages written beside it, re-upload skipped (%llu so far)",
                                   (unsigned long long)im->serial, im->w, im->h, im->d.format, (unsigned long long)g_edge_skips);

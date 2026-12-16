@@ -168,6 +168,86 @@ int main(void) {
 }
 """)
 
+    def test_edge_reads_under_shared_writes(self):
+        code = r"""
+#include <assert.h>
+#include "vka_texlimit.h"
+typedef struct {
+    uint8_t *mem;
+    struct { uint64_t size; } L;
+    const void *span;
+    uint64_t stamp, edge_h[2], mip_pgen;
+    int vpool, edged, edge_skipped;
+} vka_img;
+static uint64_t generation = 1, granularity, hashed;
+static uintptr_t dirty;
+static int race;
+#define mip_candidate(im) 0
+#define first_read() ((void)0)
+#define VLOGQ(...) ((void)0)
+#define getpagesize() 4096
+#define nvn_dirty_block_bytes() granularity
+#define nvn_dirty_span(p,n) (&generation)
+#define dm_guest_unmapped(a,n) 0
+#define nvn_dirty_now() generation
+#define nvn_dirty_protect(p,n) ((void)0)
+static void wrote(uintptr_t p) { dirty = p & ~(granularity - 1); generation++; }
+static int nvn_dirty_since_span(const void *s, const void *p, size_t n, uint64_t t) {
+    uintptr_t a = (uintptr_t)p;
+    return generation > t && a < dirty + granularity && dirty < a + n;
+}
+"""
+        code += section("enum { EDGE_PARTIAL =", "static int mip_cpu_clean(")
+        code += section("static uint64_t ft_hash(", "static void img_edges_take(")
+        code += r"""
+static uint64_t counted(uintptr_t lo, uintptr_t hi) {
+    hashed += hi - lo;
+    uint64_t h = ft_hash(lo, hi);
+    if (race) { (*(uint8_t *)lo)++; wrote(lo); }
+    return h;
+}
+#define ft_hash counted
+"""
+        code += section("static void img_edges_take(", "static inline void block_changed(")
+        run_fixture(code + r"""
+static void check(uintptr_t pg) {
+    granularity = pg;
+    static uint8_t pool[5 * 262144];
+    uint8_t *p = pool + pg - (uintptr_t)pool % pg + 512;
+    vka_img im = {.mem=p, .span=&generation, .stamp=generation, .L={2 * pg}};
+    hashed = 0;
+    img_edges_take(&im);
+    assert(im.edged == EDGE_PARTIAL && hashed == pg);
+    wrote((uintptr_t)p - 1);  // neighbour in the first shared block
+    hashed = 0;
+    assert(img_edges_clean(&im) && hashed == pg && im.stamp == generation);
+    hashed = 0;
+    wrote((uintptr_t)p + pg);
+    assert(!img_edges_clean(&im) && !hashed);
+    img_edges_take(&im);
+    assert(!im.edged && !hashed);
+    im.stamp = generation;
+    img_edges_take(&im);
+    (*p)++;
+    wrote((uintptr_t)p);
+    hashed = 0;
+    assert(!img_edges_clean(&im) && hashed == pg - 512);
+    (*p)--;
+    p[2 * pg - 1]++;
+    wrote((uintptr_t)p + 2 * pg - 1);
+    assert(!img_edges_clean(&im));
+    p[2 * pg - 1]--;
+    uint64_t before = im.stamp;
+    race = 1;  // a write after reading a shared block must not be accepted
+    assert(!img_edges_clean(&im) && im.stamp == before);
+    im.stamp = generation;
+    img_edges_take(&im);
+    assert(!im.edged);
+    race = 0;
+}
+int main(void) { check(4096); check(16384); check(65536); check(262144); }
+""")
+
     def test_mip_copy_after_shared_block_fault(self):
         source = (DM / "gfx/vk_android/vka_mip_back.inc").read_text()
         code = r"""
