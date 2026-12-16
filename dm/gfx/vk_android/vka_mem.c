@@ -950,13 +950,25 @@ static void give_pend_wait(uintptr_t lo, uintptr_t hi) {
     pthread_mutex_unlock(&g_pendmu);
     vka_worker_cpu_wait_end(cw);
 }
+// Only an UnmapPhysicalMemory already committed under the guest mapping lock can
+// discard bytes. Publish the exact host pages to its worker while the SVC waits.
+// Other waiters (including new placements) cannot authorize or cancel a discard.
+static struct { uintptr_t lo, hi; } g_give_drop;   // under g_pendmu
+
 // Caller holds g_pl but not g_rw. Holding g_pl through a mapping change prevents a new
 // detach from racing it. Wait for a give-back already detached, including one preparing
 // to enter the FIFO. The worker needs neither g_pl nor the guest SVC's mapping lock.
-static void give_map_wait(uintptr_t lo, uintptr_t hi) {
+static void give_map_wait(uintptr_t lo, uintptr_t hi, int release) {
+    int drop = release && lo >= g_give_region[1].lo && hi <= g_give_region[1].hi &&
+               vklr_strong(VKA_ENV("DM_VK_RAM_SAVER", 0));
     for (;;) {
         pthread_mutex_lock(&g_pendmu);
-        if (!pend_overlaps(lo, hi)) { pthread_mutex_unlock(&g_pendmu); return; }
+        if (!pend_overlaps(lo, hi)) {
+            if (drop) g_give_drop.lo = g_give_drop.hi = 0;
+            pthread_mutex_unlock(&g_pendmu);
+            return;
+        }
+        if (drop) { g_give_drop.lo = lo; g_give_drop.hi = hi; }
         pthread_mutex_unlock(&g_pl);
         give_pend_wait(lo, hi);
         pthread_mutex_lock(&g_pl);
@@ -964,15 +976,15 @@ static void give_map_wait(uintptr_t lo, uintptr_t hi) {
 }
 int dm_gfx_guest_open(void *lo, size_t len) {
     const int async = give_async();
-    if (async) { pthread_mutex_lock(&g_pl); give_map_wait((uintptr_t)lo, (uintptr_t)lo + len); }
+    if (async) { pthread_mutex_lock(&g_pl); give_map_wait((uintptr_t)lo, (uintptr_t)lo + len, 0); }
     int r = mprotect(lo, len, PROT_READ | PROT_WRITE);
     if (!r) dm_prot_known((uintptr_t)lo, len, PROT_READ | PROT_WRITE);   // (the game's pools go into memory it just mapped: their placement need not read it back)
     if (async) pthread_mutex_unlock(&g_pl);
     return r;
 }
 
-typedef struct { uint64_t start, locked, copied, published; size_t pages; } give_times;
-static give_times give_restore(const seg_t *s, void *stage) {
+typedef struct { uint64_t start, locked, copied, published; size_t pages; int dropped; } give_times;
+static give_times give_restore(const seg_t *s, void *stage, int discard) {
     size_t n = s->hi - s->lo;
     uint64_t t0 = mono_ns();
     // No fence waits under either lock. The tracker can neither open a write-protected
@@ -982,7 +994,10 @@ static give_times give_restore(const seg_t *s, void *stage) {
     uint64_t locked = mono_ns();
     if (sw_mprotect(s->lo, n, PROT_READ))
         die("async pool give-back %#lx+%#zx: could not freeze writers (errno %d)", (unsigned long)s->lo, n, errno);
-    size_t copied = vkg_copy(stage, (const void *)s->lo, n);
+    // Keep the permission change, atomic publication and retirement even for a
+    // fully discarded segment. The fresh staging VMA needs no resident pages.
+    int dropped = untracked && discard;
+    size_t copied = dropped ? 0 : vkg_copy(stage, (const void *)s->lo, n);
     uint64_t copy = mono_ns();
     // The exported fd alias is independent of the driver's CPU map. Replace the
     // read-only alias with the filled mapping in one syscall, without a driver hole.
@@ -991,7 +1006,7 @@ static give_times give_restore(const seg_t *s, void *stage) {
     swap_end_ok(1);
     swap_end();
     nvn_dirty_give_unhold(untracked);
-    return (give_times){t0, locked, copy, mono_ns(), copied};
+    return (give_times){t0, locked, copy, mono_ns(), copied, dropped};
 }
 static void *give_stage(const seg_t *s) {
     size_t n = s->hi - s->lo;
@@ -1022,10 +1037,11 @@ static void give_segment(const seg_t *s, uint64_t fence, int waited) {
     }
 
     pthread_mutex_lock(&g_pendmu);
+    int discard = s->lo >= g_give_drop.lo && s->hi <= g_give_drop.hi;
     g_give_ready = s;
     atomic_store(&g_give_visible, 1);
     pthread_mutex_unlock(&g_pendmu);
-    give_times t = give_restore(s, stage);
+    give_times t = give_restore(s, stage, discard);
     pthread_mutex_lock(&g_pendmu);
     g_give_ready = NULL;
     atomic_store(&g_give_visible, 0);
@@ -1034,9 +1050,9 @@ static void give_segment(const seg_t *s, uint64_t fence, int waited) {
     // Destroying the independent driver map cannot take down the new guest map.
     uint64_t retire = mono_ns();
     seg_free(s, !vka_hung(), fence);
-    VLOGQ(mem, "async pool give-back %#lx+%#zx: setup %.1f ms, locks %.1f ms, protect and copy %.1f ms, publish %.1f ms, driver retire %.1f ms, skipped %zu of %zu pages",
+    VLOGQ(mem, "async pool give-back %#lx+%#zx: setup %.1f ms, locks %.1f ms, protect and copy %.1f ms, publish %.1f ms, driver retire %.1f ms, skipped %zu of %zu pages, decommit %d",
           (unsigned long)s->lo, n, (staged - t0) / 1e6, (t.locked - t.start) / 1e6, (t.copied - t.locked) / 1e6,
-          (t.published - t.copied) / 1e6, (mono_ns() - retire) / 1e6, n / VKFB_PG - t.pages, n / VKFB_PG);
+          (t.published - t.copied) / 1e6, (mono_ns() - retire) / 1e6, n / VKFB_PG - t.pages, n / VKFB_PG, t.dropped);
 }
 static void *give_main(void *unused) {
     (void)unused; pthread_setname_np(pthread_self(), "vk-give");
@@ -1187,7 +1203,7 @@ int vka_mem_release(uintptr_t lo, uintptr_t hi) {
     if (!vka_ok() || hi <= lo) return 0;
     segvec v = {0};
     pthread_mutex_lock(&g_pl);
-    if (give_async()) give_map_wait(lo, hi);
+    if (give_async()) give_map_wait(lo, hi, 1);
     pthread_rwlock_wrlock(&g_rw);
     int k = sg_find(lo); if (k < 0 || g_sg[k].hi <= lo) k++;
     while (k < g_nsg && g_sg[k].lo < hi) {
@@ -2014,7 +2030,7 @@ int dm_gfx_guest_release(uintptr_t lo, uintptr_t hi, int (*replace)(uintptr_t, u
     if (vka_mem_release(lo, hi)) return 1;
     if (!give_async()) return replace(lo, hi);
     pthread_mutex_lock(&g_pl);
-    give_map_wait(lo, hi);
+    give_map_wait(lo, hi, 0);
     int r = replace(lo, hi);
     pthread_mutex_unlock(&g_pl);
     return r;
@@ -2126,7 +2142,7 @@ void dm_gfx_pool_fileback(const void *mem, uint64_t size, int kind) {   // hle_n
     if ((lo | size) & (VKFB_PG - 1)) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 4) VLOGQ(mem, "file-backed pools: pool %#lx+%#llx is not page aligned: stays anonymous", (unsigned long)lo, (unsigned long long)size); return; }
     uint64_t t0 = mono_ns();
     pthread_mutex_lock(&g_pl);   // no placement over it meanwhile
-    if (give_async()) give_map_wait(lo, hi);
+    if (give_async()) give_map_wait(lo, hi, 0);
     int si = sg_find(hi - 1), placed = si >= 0 && g_sg[si].hi > lo;   // (the last segment starting below hi: segments are disjoint and sorted)
     pthread_mutex_lock(&g_fbmu);
     int over = 0; for (int i = 0; i < g_fb.n; i++) over |= g_fb.p[i].lo < hi && lo < g_fb.p[i].hi;
