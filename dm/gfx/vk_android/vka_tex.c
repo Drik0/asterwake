@@ -388,6 +388,7 @@ static void gpu_read(vka_img *im, uint64_t frame, uint64_t fence) {
 }
 void vka_img_read(vka_img *im) { gpu_read(im, vka_frame(), 0); }
 static void gpu_written(vka_img *im) {
+    im->sup_again = 0;
     im->gpu_last = vka_rp_fence();
     if (!im->gpu_first) im->gpu_first = im->gpu_last;
     if (im->gpu_again) {
@@ -496,7 +497,7 @@ static void sup_note(const vka_img *im, vka_img *const *w, int nw, int hit, int 
         int same = lo == a && b->d.width == im->d.width && b->d.height == im->d.height;
         if (same) r->same = 1;
         if (lo == a && b->L.size == an) r->exact = 1;
-        sup_image writer = sup_snapshot(b, !same && vktl_overwritten(a, an, last, one2d, lo, b->L.size, b->wr_frame));
+        sup_image writer = sup_snapshot(b, !same && b->gpu_first && vktl_overwritten(a, an, last, one2d, lo, b->L.size, b->wr_frame));
         if (writer.kind != VKA_SUP_UNKNOWN && writer.kind != VKA_SUP_BIND) vktl_cover_add(&written, a, an, lo, b->L.size);
         if (writer.kind == VKA_SUP_CLEAR || writer.kind == VKA_SUP_DRAW) vktl_cover_add(&drawn, a, an, lo, b->L.size);
         if (i != hit) { g_sup_other[g_sup_next++ % SUP_OTHERS] = writer; r->others++; }
@@ -2224,7 +2225,7 @@ static void block_copy(VkCommandBuffer cb, vka_img *rt, vka_img *bc, uint32_t lv
         img_written_locked(bc, __FILE_NAME__, __LINE__, VKA_SUP_COPY);
         bc->block_source = rt->serial;
     } else if (bc->gpu_owned) img_written_locked(rt, __FILE_NAME__, __LINE__, VKA_SUP_COPY);
-    else if (rt->gpu_again) gpu_written(rt);   // restored from storage, still the CPU's
+    else { rt->sup_again = 0; if (rt->gpu_again) gpu_written(rt); }   // restored from storage, still the CPU's
     uint64_t fence = vka_rp_fence();
     if (rt->last_fence < fence) rt->last_fence = fence;
     if (bc->last_fence < fence) bc->last_fence = fence;
@@ -3238,6 +3239,22 @@ static int prune_ids_gather(const prune_ent *c, int nc) {
 // (2026-12-11). Ten frames: two targets that take turns in the same memory every frame are never unused that long. Compared by guest address, so never a sparse one; never a
 // level child or its parent (one image, several textures)
 static int pfb_avail(void);
+// Small depth levels can be read thousands of frames after another target
+// covered their entire address range. Leave these to normal image retirement.
+static int overwrite_writer(const vka_img *im, vka_img **w, int nw, int one2d) {
+    if (im->f.vk == VK_FORMAT_R32_SFLOAT && im->levels == 1 && im->layers == 1 && im->depth <= 1 &&
+        im->L.size <= VKTL_MIB) return nw;
+    uintptr_t lo = (uintptr_t)im->mem, end = lo + im->L.size;
+    uint64_t last = im->wr_frame > im->last_frame ? im->wr_frame : im->last_frame;
+    for (int j = 0; j < nw && (uintptr_t)w[j]->mem < end; j++) {
+        const vka_img *a = w[j];
+        // Binding advances wr_frame even when no command writes the target.
+        if (a == im || !a->gpu_first) continue;
+        if (a->mem == im->mem && a->d.width == im->d.width && a->d.height == im->d.height) continue;
+        if (vktl_overwritten(lo, im->L.size, last, one2d, (uintptr_t)a->mem, a->L.size, a->wr_frame)) return j;
+    }
+    return nw;
+}
 static void img_overwritten_out(uint64_t cur) {
     enum { EVERY = 10, UNUSED = 10, MOST = 256 };
     static uint64_t last; static vka_img **w; static int wcap;
@@ -3251,12 +3268,10 @@ static void img_overwritten_out(uint64_t cur) {
         vka_img *im = w[i];
         if (!im->last_frame || cur - im->last_frame < UNUSED || im->is_video || sup_kept(im->d.width, im->d.height, im->d.format, 0) || !vktl_evictable(cur, im->last_frame, im->holds, 0, 0, im->last_fence && done < im->last_fence, 0)) continue;
         // (one the game went on reading after its last write, vktl_park_keep, is drawn once and its content nowhere else: Ocarina's floor maps. Only all of it overwritten counts)
-        int j = 0, one2d = im->levels == 1 && im->layers == 1 && im->depth <= 1 && !vktl_park_keep(im->last_frame, im->wr_frame, VKTL_KEEP_FRAMES) && pfb_avail(); uintptr_t end = (uintptr_t)im->mem + im->L.size;
-        for (; j < nw && (uintptr_t)w[j]->mem < end; j++)
-            if (w[j] != im && vktl_overwritten((uintptr_t)im->mem, im->L.size, im->wr_frame > im->last_frame ? im->wr_frame : im->last_frame, one2d, (uintptr_t)w[j]->mem, w[j]->L.size, w[j]->wr_frame)
-                && (w[j]->d.width != im->d.width || w[j]->d.height != im->d.height || w[j]->mem != im->mem)) break;   // (the same size at the same address: the same content in another format)
-        if (j < nw && (uintptr_t)w[j]->mem < end && vksm_cache_only(&g_smap, im, im->refs)) {
-            c[nc++] = (prune_ent){im, im->last_frame, 1, 0, 0};
+        int one2d = im->levels == 1 && im->layers == 1 && im->depth <= 1 && !vktl_park_keep(im->last_frame, im->wr_frame, VKTL_KEEP_FRAMES) && pfb_avail();
+        int j = overwrite_writer(im, w, nw, one2d);
+        if (j < nw && vksm_cache_only(&g_smap, im, im->refs)) {
+            c[nc++] = (prune_ent){.im = im, .last = im->last_frame, .gpu = 1};
             if (vka_sup_diag()) sup_note(im, w, nw, j, one2d, cur);
         }
     }
@@ -4239,7 +4254,7 @@ static void img_written_locked(vka_img *im, const char *file, int line, int kind
     if (!im->gpu_owned && idlog_serial(im->serial)) VLOG("id log: frame %llu serial %llu first GPU write (%s:%d)", (unsigned long long)vka_frame(), (unsigned long long)im->serial, file, line);
     if (imgwatch(im->serial)) { static int nl; uint64_t f0 = vka_frame(); if (im->wr_frame != f0 && nl < VKA_ENV("DM_VK_IMG_WATCH_LINES", 400)) { nl++; VLOG("img watch: frame %llu serial %llu %ux%u format %#x written at %s:%d (GPU-drawn before %d)", (unsigned long long)f0, (unsigned long long)im->serial, im->w, im->h, im->d.format, file, line, im->gpu_owned); } }
     block_changed(im);   // a direct GPU write supersedes the cached RT contents
-    im->gpu_owned = 1; im->sup_again = 0;   // keep supersede's ownership rule. A bind alone leaves gpu_again set until gpu_written
+    im->gpu_owned = 1;   // A bind reserves the image. Only gpu_written confirms a new write.
     { uint64_t f = vka_frame(); if (im->wr_frame != f) { im->wr_run = f - im->wr_frame <= VKTL_KEEP_FRAMES ? im->wr_run + 1 : 1; im->wr_prev = im->wr_frame; im->wr_frame = f; im->gpu_first = 0; } }   // (vka_draw.c pass_redrawn)
     if (kind != VKA_SUP_BIND) gpu_written(im);
     if (kind && vka_sup_diag()) sup_mark(im, kind);

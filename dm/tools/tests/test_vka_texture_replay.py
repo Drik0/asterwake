@@ -463,7 +463,7 @@ int main(void) {
 typedef struct {
     uint64_t gpu_first, gpu_last, wb_fence, last_fence, mip_pgen, gw_seen;
     struct { size_t size; } L;
-    int refs, edged, gpu_again, gpu_until, gpu_pfb;
+    int refs, edged, gpu_again, gpu_until, gpu_pfb, sup_again;
     const void *mem;
 } vka_img;
 static vka_img *g_live[1];
@@ -1002,6 +1002,97 @@ int main(void) {
 """
         run_fixture(code)
 
+    def test_bound_alias_does_not_overwrite_or_redraw(self):
+        code = r"""
+#include <assert.h>
+#include "vka_texlimit.h"
+typedef struct {
+    struct { uint64_t size; } L;
+    struct { int width, height; } d;
+    struct { int vk; } f;
+    unsigned levels, layers, depth;
+    char *mem;
+    uint64_t gpu_first, gpu_last, gpu_until, last_frame, wr_frame, wr_prev, wr_run;
+    int gpu_again, gpu_pfb, sup_again, gpu_owned;
+} vka_img;
+enum { VKA_SUP_BIND = 1, VKA_SUP_CLEAR, VK_FORMAT_R32_SFLOAT };
+static int frame = 50;
+#define vka_rp_fence() (100 + frame)
+#define vka_frame() frame
+#define block_changed(im) ((void)0)
+"""
+        code += section("static void gpu_written(", "void vka_img_drawn(")
+        code += "static void mark(vka_img *im, int kind) {\n"
+        code += section("    block_changed(im);   // a direct GPU write", "    if (kind && vka_sup_diag())")
+        code += "}\n"
+        code += section("static int overwrite_writer(", "static void img_overwritten_out(")
+        run_fixture(code + r"""
+static int displaced(vka_img *im, vka_img **w, int nw, uint64_t cur) {
+    assert(cur > im->last_frame);
+    return overwrite_writer(im, w, nw, 1) < nw;
+}
+static int overwritten(vka_img *im, vka_img *alias) {
+    return displaced(im, &alias, 1, frame);
+}
+int main(void) {
+    char data[512];
+    vka_img old = {.mem=data+64, .L={128}, .last_frame=40, .wr_frame=39};
+    vka_img next = {.mem=data, .L={512}, .sup_again=1, .wr_frame=35, .gpu_first=135};
+    mark(&next, VKA_SUP_BIND);
+    assert(!overwritten(&old, &next));
+    assert(next.gpu_owned && next.sup_again);
+    gpu_written(&next);
+    mark(&next, VKA_SUP_BIND);
+    assert(!next.sup_again && overwritten(&old, &next));
+    old.last_frame = frame++;
+    next.sup_again = 1;
+    mark(&next, VKA_SUP_CLEAR);
+    assert(!next.sup_again && overwritten(&old, &next));
+
+    // A lower depth level is read again after draws to overlapping targets.
+    old = (vka_img){.mem=data+64, .L={128}, .d={240,135}, .f={VK_FORMAT_R32_SFLOAT},
+                    .levels=1, .layers=1, .last_frame=3049, .wr_frame=3049};
+    vka_img large = {.mem=data+32, .L={384}, .d={480,270}, .f={VK_FORMAT_R32_SFLOAT},
+                     .levels=1, .layers=1, .wr_frame=3059, .gpu_first=1};
+    next.wr_frame = 3050;
+    vka_img *aliases[] = {&next, &large};
+    assert(!displaced(&old, aliases, 2, 3060));
+    assert(!displaced(&old, aliases+1, 1, 3060));
+    next.mem = data+48;
+    next.L.size = 320;
+    vka_img *reverse[] = {&large, &next};
+    assert(!displaced(&old, reverse, 2, 3060));
+    next.mem = data;
+    next.L.size = sizeof data;
+    // A later scene reused this level 2,124 frames after the shortcut removed it.
+    old.last_frame = old.wr_frame = 16992;
+    next.wr_frame = 17111;
+    assert(!displaced(&old, aliases, 1, 17112));
+    assert(!displaced(&old, aliases, 1, 19236));
+    old.last_frame = old.wr_frame = 3049;
+    next.wr_frame = 3050;
+    // The same targets survived intervening draws from unrelated colour and shadow maps.
+    assert(!displaced(&old, aliases, 1, 3063));
+    large.gpu_last = 1;
+    frame = 3060;
+    mark(&large, VKA_SUP_BIND);
+    assert(!large.gpu_first && !displaced(&old, aliases, 2, 3060));
+    old.d.width = 480; old.d.height = 270;
+    assert(!displaced(&old, aliases, 1, 3063));
+    old.f.vk = 0;
+    assert(displaced(&old, aliases, 1, 3063));
+    old.f.vk = VK_FORMAT_R32_SFLOAT;
+    old.layers = 2;
+    assert(displaced(&old, aliases, 1, 3063));
+    old.layers = 1;
+    old.L.size = VKTL_MIB + 1;
+    next.L.size = 2 * old.L.size;
+    assert(displaced(&old, aliases, 1, 3063));
+    old.L.size = VKTL_MIB;
+    assert(!displaced(&old, aliases, 1, 3063));
+}
+""")
+
     def test_gpu_prune_regret(self):
         code = r"""
 #include <assert.h>
@@ -1012,7 +1103,7 @@ typedef struct vka_img {
     const void *mem;
     struct { unsigned width, height, format; } d;
     uint64_t first_fence, wr_frame, gpu_first, gpu_last, gpu_until;
-    unsigned gpu_again, gpu_pfb;
+    unsigned gpu_again, gpu_pfb, sup_again;
     _Atomic uint8_t gpu_history;
 } vka_img;
 #define VRED(...) ((void)0)
