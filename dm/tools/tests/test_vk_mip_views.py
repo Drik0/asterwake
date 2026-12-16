@@ -18,7 +18,7 @@ class MipViews(unittest.TestCase):
         header = (VK / "vka.h").read_text()
         replay = [
             header.split("} vka_img;", 1)[1].split("// The layers", 1)[0],
-            tex[tex.index("static VkImageViewType view_type("):tex.index("uint64_t nvn_pool_live(")],
+            tex[tex.index("static VkImageViewType view_type("):tex.index("uint64_t nvn_pool_fin(")],
             tex[tex.index("static VkComponentSwizzle swz1("):tex.index("// DM_VK_IMG_UPGRADE")],
             tex[tex.index("static int in_fb_image("):tex.index("// Texture ID id stands for an image")],
             tex[tex.index("typedef struct { int id; uint8_t dim, bucket; uint32_t ver, gen;"):tex.index("int vka_tex_id_in_pass_rec(")],

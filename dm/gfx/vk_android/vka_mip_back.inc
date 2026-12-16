@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A minimal-layout image is separate from the pool bytes a CPU or buffer copy reads.
-// Overlay its texels on a recorded whole-chain buffer copy. Leave source and padding alone.
+// Pack only the texels. An explicit copy writes its destination. A producing
+// submission can also publish its own image for later reads of the pool.
 #include "vka_mip_back_spv.h"
-typedef struct { uint32_t w, h, bpb, levels, order, off[16]; } mip_params;
+typedef struct { uint32_t w, h, bpb, levels, order, off[16], check_base, checks; } mip_params;
 static VkDescriptorSetLayout mip_dsl;
 static VkPipelineLayout mip_layout;
 static VkPipeline mip_pipe;
@@ -44,6 +45,43 @@ static int mip_candidate(const vka_img *im) {
         im->track && im->span && im->from_mem && !im->base && !im->half && !im->soft && (im->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
 }
 
+// Entry zero is the sink. A mapped segment can be reached by a raw store,
+// but only its bit tells us whether a shader actually wrote the segment.
+// Inspect completed logs here. For open or queued logs, gather the relevant
+// words for the GPU without retiring the logs or waiting on the CPU.
+enum { MIP_CHECK_MAX = 256, MIP_UNKNOWN = -1, MIP_CONFLICT = -2, MIP_LIMIT = -3 };
+enum { MIP_STORED = 1, MIP_CONDITIONAL = 2 };
+typedef struct { gml_log *log; uint32_t word, mask; } mip_check;
+static int mip_store_checks(uint64_t a, uint64_t n, mip_check *out) {
+    if (g_gml_none) return MIP_UNKNOWN;
+    if (!g_gml_pending) return 0;
+    uint64_t done = vka_done();
+    int count = 0;
+    for (gml_log *log = g_gml_pending; log; log = log->next) {
+        const gml_table *map = log->map;
+        if (!map) return MIP_UNKNOWN;
+        // gmem_map records disjoint placed segments in address order.
+        int first = 0, end = map->count;
+        while (first < end) {
+            int mid = first + (end - first) / 2;
+            if (map->ranges[mid][1] <= a) first = mid + 1;
+            else end = mid;
+        }
+        for (int i = first; i < map->count && map->ranges[i][0] < a + n; i++) {
+            uint32_t word = (i + 1) >> 5, mask = 1u << ((i + 1) & 31);
+            if (log->fence && log->fence <= done) {
+                if (((const uint32_t *)log->s.ptr)[word] & mask) return MIP_CONFLICT;
+            } else if (count && out[count-1].log == log && out[count-1].word == word) {
+                out[count-1].mask |= mask;
+            } else {
+                if (count == MIP_CHECK_MAX) return MIP_LIMIT;
+                out[count++] = (mip_check){log, word, mask};
+            }
+        }
+    }
+    return count;
+}
+
 // An exact buffer copy may feed a new image before its fence. The linear bytes
 // are immutable until the end of this submission, even if the producer draws again.
 typedef struct {
@@ -61,7 +99,7 @@ static int mip_store(VkCommandBuffer cb, vka_img *im, uint64_t target, mip_snaps
     // image, CPU edit or buffer writer can own even a single row in the chain.
     uintptr_t a = (uintptr_t)im->mem;
     uint64_t n = im->L.size;
-    if (nvn_dirty_since_span(im->span, im->mem, n, im->stamp) || gml_may_write(a, n, 0)) return 0;
+    if (save && (g_gml_none || gml_may_write(a, n, 0))) return 0;
     for (int i = 0; i < g_ngw; i++) {
         const gw_t *w = &g_gw[i];
         if (w->seq > im->gw_seen && w->lo < a + n && w->hi > a) return 0;
@@ -70,10 +108,11 @@ static int mip_store(VkCommandBuffer cb, vka_img *im, uint64_t target, mip_snaps
         const vka_img *other = g_live[i];
         if (other != im && other->mem && vktl_ranges_overlap(a, n, (uintptr_t)other->mem, other->L.size)) return 0;
     }
+    if (save && !mip_cpu_clean(im)) return 0;
     VkBuffer dst; VkDeviceSize dest;
     if (!vka_addr(target, n, &dst, &dest, NULL) || dest % V.sb_align) return 0;
     VkBufferImageCopy regions[16];
-    mip_params p = {im->w, im->h, im->f.bpb, im->levels, nvn_gob_switch2, {0}};
+    mip_params p = {im->w, im->h, im->f.bpb, im->levels, nvn_gob_switch2, {0}, 0, 0};
     uint32_t count = 0;
     for (uint32_t l = 0; l < p.levels; l++) {
         uint32_t bytes, h, z, bpb; unsigned th, td; uint64_t off;
@@ -85,25 +124,52 @@ static int mip_store(VkCommandBuffer cb, vka_img *im, uint64_t target, mip_snaps
         regions[l] = (VkBufferImageCopy){off, pitch / bpb, h, {im->aspect, l, 0, 1}, {0, 0, 0}, {bytes / bpb, h, 1}};
         count += pitch / 4 * h;
     }
+    mip_check check[MIP_CHECK_MAX];
+    int checks = save ? 0 : mip_store_checks(a, n, check);
+    if (checks < 0) return 0;
+    p.check_base = n / 4;
+    p.checks = checks;
+    VkDeviceSize scratch_bytes = n + 8u * p.checks;
     vka_span s;
-    if (!mip_pipe || !vka_scratch(im->L.size, V.sb_align > 4 ? V.sb_align : 4, &s)) return 0;
+    if (!mip_pipe || !vka_scratch(scratch_bytes, V.sb_align > 4 ? V.sb_align : 4, &s)) return 0;
     VkDescriptorSet set = vka_set_alloc(mip_dsl);
     if (!set) return 0;
-    VkDescriptorBufferInfo buffers[2] = {{s.buf, s.off, im->L.size}, {dst, dest, im->L.size}};
+    VkDescriptorBufferInfo buffers[2] = {{s.buf, s.off, scratch_bytes}, {dst, dest, im->L.size}};
     VkWriteDescriptorSet wr[2];
     for (uint32_t i = 0; i < 2; i++) wr[i] = (VkWriteDescriptorSet){VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = i,
         .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &buffers[i]};
-    if (!(*save = malloc(sizeof **save))) return 0;
+    if (save && !(*save = malloc(sizeof **save))) return 0;
+    // A CPU clear during the alias and log scans can restore exactly the
+    // original upload. A producer may never accept that as a clean range.
+    if (!save && nvn_dirty_since_span(im->span, im->mem, n, im->stamp)) return 0;
     vk.vkUpdateDescriptorSets(V.dev, 2, wr, 0, NULL);
     for (uint32_t l = 0; l < p.levels; l++) regions[l].bufferOffset += s.off;
     vka_barrier(cb);
     vk.vkCmdCopyImageToBuffer(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, s.buf, p.levels, regions);
+    for (int i = 0; i < checks;) {
+        VkBuffer src = check[i].log->s.buf;
+        VkBufferCopy copies[16];
+        unsigned batch = 0;
+        do {
+            gml_log *log = check[i].log;
+            if (log->fence && log->reuse_after < im->gpu_last) log->reuse_after = im->gpu_last;
+            VkDeviceSize off = n + 8u * i;
+            memcpy(s.ptr + off + 4, &check[i].mask, 4);
+            copies[batch++] = (VkBufferCopy){log->s.off + 4u * check[i].word, s.off + off, 4};
+            i++;
+        } while (i < checks && batch < 16 && check[i].log->s.buf == src);
+        vk.vkCmdCopyBuffer(cb, src, s.buf, batch, copies);
+    }
     vka_barrier(cb);
     vk.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, mip_pipe);
     vk.vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, mip_layout, 0, 1, &set, 0, NULL);
     vka_compute_push_invalidate();
     vk.vkCmdPushConstants(cb, mip_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof p, &p);
     vk.vkCmdDispatch(cb, (count + 63) / 64, 1, 1);
+    if (!save) {
+        vka_barrier(cb);
+        return checks ? MIP_CONDITIONAL : MIP_STORED;
+    }
     uint64_t submitted = vka_rp_fence();
     if (im->last_fence < submitted) im->last_fence = submitted;
     **save = (mip_snapshot){s.buf, submitted, im->w, im->h, im->levels, im->d.format};
@@ -113,8 +179,7 @@ static int mip_store(VkCommandBuffer cb, vka_img *im, uint64_t target, mip_snaps
 }
 
 // buf_copy recorded the guest copy first, preserving all padding. Only its
-// destination can be written here. Do not publish speculative writes over
-// source memory that a CPU or another allocation might already have reused.
+// destination can be written here. Never refresh an old source at copy time.
 void vka_tex_gw_copy(VkCommandBuffer cb, uint64_t src, uint64_t dst, uint64_t n) {
     mip_snapshot *save = NULL;
     if (cb && n && !(n % 512) && n <= VKTL_PARK_ONCE_MAX && !vktl_ranges_overlap(src, n, dst, n)) {
@@ -152,7 +217,7 @@ static const gw_t *mip_find(const vka_img *im) {
 static int mip_restore(vka_img *im, VkCommandBuffer cb) {
     if (!cb || cb != vka_rp_cb() || vka_rp_is_open() || !mip_candidate(im) || !(im->usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT)) return 0;
     const gw_t *w = mip_find(im);
-    if (!w || gml_may_write(w->lo, w->hi - w->lo, 0)) return 0;
+    if (!w || g_gml_none || gml_may_write(w->lo, w->hi - w->lo, 0)) return 0;
     const mip_snapshot *snap = (const mip_snapshot *)w->data;
     vka_barrier(cb);
     vk.vkCmdCopyBufferToImage(cb, snap->buf, im->img, VK_IMAGE_LAYOUT_GENERAL, im->levels, snap->regions);

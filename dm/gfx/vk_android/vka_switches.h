@@ -303,6 +303,7 @@
     X(DM_VK_MESH_PREPASS_SIDE,   1, live, shader, "", 0, "0: with the mesh_prepass_cut workaround, a cut prepass draw whose task or mesh shader writes guest memory is...") \
     X(DM_VK_MESH_PREPASS_SKIP,   -1, live, shader, "", 0, "0 / 1: the profile's mesh_prepass_cut workaround: 0 draws the listed depth-only mesh prepass draws as the...") \
     X(DM_VK_MESH_SKIP,           VKS_AT_USE, env, shader, "", 0, "=<mesh key>,...: skips the mesh draws of those mesh shaders (through compute their task and mesh work too), to find a wrong mesh draw or see what one costs...") \
+    X(DM_VK_MIP_WRITEBACK,       VKS_AT_USE, live, tex, "", 0, "1 writes eligible GPU-painted mip chains to CPU-readable storage in the producing submission") \
     X(DM_VK_MOD_RELEASE,         1, restart, shader, "", 0, "0: every shader module is kept for the process, as before 2026-11-21, instead of being given back to the...") \
     X(DM_VK_NANSCAN,             VKS_AT_USE, restart, nan, "", 0, "1 / 2: after every render pass scans the float colour attachments (and the float storage images each dispatch...") \
     X(DM_VK_NANSCAN_BIG,         VKS_AT_USE, restart, nan, "", 0, "=<value>: with DM_VK_NANSCAN, finite texels with a channel above that value (absolute) count as infinite: to...") \

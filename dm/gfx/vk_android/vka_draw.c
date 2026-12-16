@@ -715,7 +715,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
         R.cnl[i] = nl; R.cext[i] = (VkExtent2D){lw, lh};
         if (lw < w) w = lw; if (lh < h) h = lh; if (nl < layers) layers = nl;
         vka_img_written(im, VKA_SUP_BIND);
-        if (!im->gpu_first) R.undrawn |= 1u << i;
+        if (!im->gpu_first || (im->mip_pgen && im->gpu_last != vka_rp_fence())) R.undrawn |= 1u << i;
     }
     R.ncolor = (uint32_t)n;
     VkRenderingAttachmentInfo *dp = NULL, *sp = NULL;
@@ -737,7 +737,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
                 rt_peek("depth", 0, rt->depth, im, lv, l0, nl);
                 if (lw < w) w = lw; if (lh < h) h = lh; if (nl < layers) layers = nl;
                 vka_img_written(im, VKA_SUP_BIND);
-                if (!im->gpu_first) R.undrawn |= 1u << 8;
+                if (!im->gpu_first || (im->mip_pgen && im->gpu_last != vka_rp_fence())) R.undrawn |= 1u << 8;
             }
         } else if (im) VRED_ONCE("depth target (format %#x) cannot be a Vulkan depth attachment: drawn without depth", rt->depth->d.format);
     }
@@ -1562,7 +1562,7 @@ static VkImageView binding_view(int id, uint8_t dim, int view, VkImageLayout *la
     *layout = VK_IMAGE_LAYOUT_GENERAL;
     vka_img *im = NULL;
     VkImageView v = vka_tex_output_view(id, g_cb, dim, &im);
-    if (v && im && !im->gpu_first) g_outputs[g_noutputs++] = im;
+    if (v && im && (!im->gpu_first || (im->mip_pgen && im->gpu_last != vka_rp_fence()))) g_outputs[g_noutputs++] = im;
     return v;
 }
 // Only real image views reach class_note (including combined descriptor memo hits).

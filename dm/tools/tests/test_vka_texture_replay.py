@@ -29,6 +29,439 @@ def run_fixture(code, *sources, args=((),)):
 
 
 class ReplayTextures(unittest.TestCase):
+    def test_pending_texture_update_keeps_placed_storage(self):
+        code = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <vulkan/vulkan_core.h>
+static uintptr_t a;
+static uint64_t reserved = 12, placed, missing, reads;
+#define vka_done() 11
+#define vka_rp_prep_fence() reserved
+#define dm_guest_unmapped(p,n) missing
+static uint64_t vka_addr_run(uint64_t p, uint64_t n, VkBuffer *b, VkDeviceSize *o) {
+    if (p < placed) return 0;
+    uint64_t rest = 0x10000 - ((p - a) & 0xffff);
+    return n < rest ? n : rest;
+}
+// Guest pages may be CPU accessible but unreadable via process_vm_readv.
+static uint64_t dm_guest_read_mapped(void *out, uintptr_t p, size_t n) {
+    reads++;
+    if (p + n <= placed) { memcpy(out, (void *)p, n); return 0; }
+    memset(out, 0, n);
+    return (n + 4095) / 4096;
+}
+"""
+        code += section("enum { GW_COPY,", "static _Atomic uint64_t g_ub_write_epoch;")
+        code += section("static uint64_t gw_base(", "// A raw store's address")
+        run_fixture(code + r"""
+int main(void) {
+    static _Alignas(4096) uint8_t mem[0x34600], expected[sizeof mem];
+    uint8_t update[4] = {4,3,2,1};
+    memset(mem, 0x5a, sizeof mem);
+    memcpy(expected, mem, sizeof mem);
+    memcpy(expected + 0x10008, update, sizeof update);
+    a = (uintptr_t)mem;
+    gw_t w[] = {{a + 0x10008, a + 0x1000c, 0, 7, 0, GW_UPDATE, 0, update}};
+    g_gw = w; g_ngw = 1; g_gwseq = 8;
+    uint64_t seen;
+    // Whole placed range, mixed regular and placed pages, then regular RAM.
+    uintptr_t starts[] = {a, a + 4096, a + sizeof mem};
+    for (unsigned i = 0; i < 3; i++) {
+        placed = starts[i];
+        reads = 0;
+        uint8_t *c = gw_content(mem, sizeof mem, &seen);
+        assert(c && seen == 7 && !memcmp(c, expected, sizeof mem));
+        assert(reads == (i != 0));
+        free(c);
+    }
+    // No reservation, expired reservation, or unmapped pages. Never dereference
+    // the inaccessible address or acknowledge the incomplete snapshot.
+    a = placed = 0x40000;
+    w->lo = a + 4; w->hi = a + 8;
+    for (int i = 0; i < 3; i++) {
+        reserved = i ? 10 + i : 0;
+        missing = i == 2;
+        uint8_t *c = gw_content((void *)a, 16, &seen);
+        assert(c && !c[0] && !memcmp(c + 4, update, 4) && !c[15] && seen == 6);
+        free(c);
+    }
+    // A full overwrite needs no prior bytes, even with inaccessible storage.
+    reads = 0;
+    w->lo = a; w->hi = a + 16; w->kind = GW_FILL; w->value = 0x07070707;
+    uint8_t *filled = gw_content((void *)a, 16, &seen);
+    assert(filled && seen == 7 && !reads);
+    for (int i = 0; i < 16; i++) assert(filled[i] == 7);
+    free(filled);
+    w->kind = GW_OPAQUE;
+    assert(!gw_content((void *)a, 16, &seen) && seen == 6);
+    w->fence = 11;
+    assert(!gw_content((void *)a, 16, &seen) && seen == 7);
+}
+""")
+
+    def test_mip_writeback_checks_actual_segment_bits_and_retains_readers(self):
+        source = (DM / "gfx/vk_android/vka_mip_back.inc").read_text()
+        code = r"""
+#include <assert.h>
+#include <pthread.h>
+#include <stdlib.h>
+#include <string.h>
+#include <vulkan/vulkan_core.h>
+#include "vka_gml.h"
+typedef struct { VkBuffer buf; VkDeviceSize off; uint8_t *ptr; } vka_span;
+static pthread_mutex_t g_tmu = PTHREAD_MUTEX_INITIALIZER;
+static uint64_t completed = 7;
+static struct { int sb_align; } V;
+#define vka_done() completed
+#define vka_shader_lib_differs() 0
+#define VRED_ONCE(...) ((void)0)
+#define vka_static(...) 0
+"""
+        code += section("typedef struct {\n    const uint8_t *table;", "static int img_by_mem(")
+        code += source[source.index("enum { MIP_CHECK_MAX"):source.index("// An exact buffer copy")]
+        run_fixture(code + r"""
+int main(void) {
+    uint32_t bits[2][VKA_GML_BITMAP_BYTES / 4] = {{123}, {456}};
+    gml_log free_log = {.s.ptr=(uint8_t *)bits[1]};
+    gml_log held = {.s.ptr=(uint8_t *)bits[0], .reuse_after=9, .next=&free_log};
+    g_gml_free[0]=&held;
+    uint8_t table[34 * DMSH_GMEM_MAP_ENTRY] = {0};
+    for (unsigned i=1; i<=33; i++) {
+        uint64_t r[2]={i*4096,(i+1)*4096};
+        memcpy(table+i*DMSH_GMEM_MAP_ENTRY,r,sizeof r);
+    }
+    VkDescriptorBufferInfo bi;
+    assert(vka_tex_gml_take(&bi,table,33));
+    assert(g_gml_pending==&free_log && g_gml_free[0]==&held);
+    assert(bits[0][0]==123 && !bits[1][0]);
+    mip_check out[MIP_CHECK_MAX];
+    // Segment numbers include the sink at 0. Cross a word boundary.
+    uint64_t a=31*4096, n=3*4096;
+    assert(mip_store_checks(a,n,out)==2);
+    assert(out[0].word==0 && out[0].mask==0x80000000u);
+    assert(out[1].word==1 && out[1].mask==3);
+    assert(!mip_store_checks(0,4096,out));
+    assert(!mip_store_checks(a+n,1,out));
+    bits[1][0]=1u<<30;
+    bits[1][1]=2;
+    free_log.fence=8;
+    assert(mip_store_checks(a,n,out)==2); // queued, never trust a partial bitmap
+    completed=8;
+    assert(mip_store_checks(a,n,out)==MIP_CONFLICT);
+    assert(!mip_store_checks(a,n-4096,out));
+    completed=9;
+    assert(vka_tex_gml_take(&bi,table,33));
+    assert(g_gml_pending==&held && !held.reuse_after && !bits[0][0]);
+    assert(mip_store_checks(a,n,out)==MIP_CONFLICT);
+    bits[1][1]=0;
+    assert(mip_store_checks(a,n,out)==2 && out[0].log==&held);
+    free(held.map);
+    held.map=NULL;
+    assert(mip_store_checks(a,n,out)==MIP_UNKNOWN);
+    free(free_log.map);
+    g_gml_pending=NULL;
+    g_gml_none=1;
+    assert(mip_store_checks(a,n,out)==MIP_UNKNOWN);
+}
+""")
+
+    def test_mip_copy_after_shared_block_fault(self):
+        source = (DM / "gfx/vk_android/vka_mip_back.inc").read_text()
+        code = r"""
+#include <assert.h>
+#include "vka_texlimit.h"
+typedef struct {
+    const uint8_t *mem;
+    struct { uint64_t size; } L;
+    const void *span;
+    uint64_t stamp, edge_h[2], gw_seen, mip_pgen;
+    int vpool, edged, edge_skipped;
+} vka_img;
+static vka_img *g_live[1];
+typedef struct { uint64_t lo, hi, seq; } gw_t;
+static gw_t g_gw[1];
+static int g_ngw, g_nlive, raw_writer, unmapped, race, protections, candidate = 1;
+static int g_gml_none, save = 1;
+static uint64_t generation = 1, block_size;
+static const void *span = &generation;
+#define mip_candidate(im) candidate
+#define first_read() ((void)0)
+#define VLOGQ(...) ((void)0)
+#define getpagesize() 4096
+#define nvn_dirty_block_bytes() block_size
+#define nvn_dirty_span(p,n) span
+#define dm_guest_unmapped(a,n) unmapped
+#define gml_may_write(...) raw_writer
+#define nvn_dirty_now() generation
+#define nvn_dirty_since_span(s,p,n,t) (generation > (t))
+static void nvn_dirty_protect(const void *p, size_t n) {
+    protections++;
+    if (race) generation++;
+}
+"""
+        code += section("enum { EDGE_PARTIAL =", "static int mip_cpu_clean(")
+        code += section("static uint64_t ft_hash(", "static inline void block_changed(")
+        code += "static int eligible(const vka_img *im) {\n"
+        code += source[source.index("    uintptr_t a = (uintptr_t)im->mem;"):source.index("    VkBuffer dst;")]
+        run_fixture(code + r"""
+    return 1;
+}
+static void shared_block(uint64_t granularity) {
+    static uint8_t pool[3 * 262144];
+    uint8_t *storage = (uint8_t *)(((uintptr_t)pool + 262143) & ~(uintptr_t)262143) + 0xa000;
+    const size_t last = 0x34600 - 1;
+    block_size = granularity;
+    protections = 0;
+    storage[last] = 0xa5;
+    vka_img im = {.mem = storage, .L = {last + 1}, .span = span, .stamp = generation, .mip_pgen = 7};
+    uint64_t uploaded = im.stamp;
+    img_edges_take(&im);
+    assert(eligible(&im) && !protections);
+    generation++;  // an adjacent fault releases the whole protected run, including interior blocks
+    assert(eligible(&im) && protections == 1 && im.stamp == uploaded);
+    storage[0x18000]++;  // interior write after the run was released, without a second fault
+    assert(!eligible(&im) && !img_edges_clean(&im));
+    storage[0x18000]--;
+    storage[last] = 0;
+    assert(!eligible(&im));
+    storage[last] = 0xa5;
+    race = 1;
+    assert(!eligible(&im) && im.stamp == uploaded);  // late fault while protecting
+    race = 0;
+    unmapped = 1;
+    assert(!eligible(&im));
+    unmapped = 0;
+    span = NULL;
+    assert(!eligible(&im));
+    span = im.span;
+    int before = protections;
+    raw_writer = 1;
+    assert(!eligible(&im));
+    raw_writer = 0;
+    g_gml_none = 1;
+    assert(!eligible(&im));
+    g_gml_none = 0;
+    g_gw[g_ngw++] = (gw_t){(uintptr_t)storage, (uintptr_t)storage + 1, 1};
+    assert(!eligible(&im));
+    g_ngw = 0;
+    vka_img alias = im;
+    g_live[g_nlive++] = &alias;
+    assert(!eligible(&im) && protections == before);
+    g_nlive = 0;
+    vka_img cpu = im;
+    assert(img_edges_clean(&cpu) && cpu.stamp == generation);
+    img_edges_take(&im);  // a write since the upload stamp invalidates the baseline
+    assert(!eligible(&im));
+}
+int main(void) {
+    shared_block(65536);
+    shared_block(262144);
+    static uint8_t storage[0x34600];
+    vka_img im = {.mem = storage, .L = {sizeof storage}, .span = span, .stamp = generation, .mip_pgen = 7};
+    int before = protections;
+    block_size = 0;
+    img_edges_take(&im);
+    block_size = 65536;
+    generation++;
+    assert(!eligible(&im) && protections == before);  // a partial hash predates coarse tracking
+    candidate = 0;
+    im.stamp = generation;
+    img_edges_take(&im);
+    candidate = 1;
+    block_size = 262144;
+    generation++;
+    assert(!eligible(&im) && protections == before);  // ordinary edges do not cover the interior
+}
+""")
+
+    def test_parked_map_honors_new_contents_and_pool_lifetime(self):
+        code = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stddef.h>
+typedef struct {
+    const void *pool, *mem;
+    struct { size_t size; } L;
+    uint64_t pgen, mip_pgen, wb_fence;
+    int edged;
+} vka_img;
+typedef struct { const void *pool, *mem; } tex_t;
+static struct park_ent { vka_img *im; int keep, prot; uint64_t stamp; } g_park[1];
+static int g_npark=1, dirty, pinned, busy, checks, unchanged=1;
+static uint64_t live=7;
+#define nvn_dirty_since(...) dirty
+#define nvn_dirty_since_span(...) dirty
+#define mip_candidate(im) 1
+#define mem_any_mapped(...) 1
+#define nvn_pool_try_use() (!busy && (++pinned))
+#define nvn_pool_live(...) live
+#define nvn_pool_use(on) do {assert(!(on) && pinned==1); pinned--;} while (0)
+static int mip_cpu_clean(const vka_img *im) { assert(pinned==1); checks++; return unchanged; }
+"""
+        code += section("enum { EDGE_PARTIAL =", "static int mip_cpu_clean(")
+        code += section("static int park_cpu_wrote(", "static void park_take(")
+        run_fixture(code + r"""
+int main(void) {
+    vka_img im = {.pool=&im,.mem=&im,.pgen=7,.mip_pgen=7,.edged=EDGE_WHOLE};
+    tex_t t = {im.pool, im.mem};
+    g_park[0] = (struct park_ent){&im,1,1,42};
+    assert(!park_cpu_wrote(&im,&t) && !checks);
+    dirty=1;
+    assert(!park_cpu_wrote(&im,&t) && checks==1 && !pinned);
+    unchanged=0;  // includes a game clear to zero
+    assert(park_cpu_wrote(&im,&t) && checks==2 && !pinned);
+    unchanged=1;
+    busy=1;
+    assert(park_cpu_wrote(&im,&t) && !pinned);
+    busy=0; live++;
+    assert(park_cpu_wrote(&im,&t) && !pinned);
+    live--; im.edged=0; im.wb_fence=99; g_park[0].prot=0;
+    assert(park_cpu_wrote(&im,&t) && !pinned && checks==2);
+}
+""")
+
+    def test_publish_only_the_committing_draw(self):
+        code = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stddef.h>
+typedef struct {
+    uint64_t gpu_first, gpu_last, wb_fence, last_fence, mip_pgen, gw_seen;
+    struct { size_t size; } L;
+    int refs, edged, gpu_again, gpu_until, gpu_pfb;
+    const void *mem;
+} vka_img;
+static vka_img *g_live[1];
+static int g_nlive=1, g_wb_mips, dirty, dead, stores, failures, conditional;
+enum { MIP_CONDITIONAL = 2 };
+#include <stdatomic.h>
+#include <stdlib.h>
+static uint64_t current;
+static struct { int ub_join, ub_shadows; } V = {1,0};
+#define vka_tbuf_wrote(...) ((void)0)
+#define vka_rp_fence() current
+#define img_pool_dead(im) dead
+#define nvn_dirty_since_span(...) dirty
+static int mip_store(int cb,vka_img *im,uintptr_t target,void *save) {
+    assert(cb && target==(uintptr_t)im->mem && !save);
+    stores++;
+    return failures ? 0 : conditional ? MIP_CONDITIONAL : 1;
+}
+"""
+        code += section("static void gpu_written(", "void vka_img_drawn(")
+        code += section("enum { GW_COPY,", "uint64_t vka_ub_write_epoch(")
+        code += section("static void gw_grow(", "\n") + "\n"
+        code += section("static void mip_published(", "void vka_tex_writeback(")
+        code += "static void commit(int cb, uint64_t fence) {\n"
+        code += section("    // CPU copies bypass", "    pthread_mutex_unlock(&g_tmu);")
+        run_fixture(code + r"""
+}
+int main(void) {
+    vka_img im = {.mip_pgen=1,.mem=&im,.refs=1,.edged=2,.L={256}};
+    g_live[0]=&im;
+    current=101; g_wb_mips=1;
+    commit(1,101);  // bound but never drawn
+    assert(!stores && !g_wb_mips);
+    gpu_written(&im);
+    current=102; g_wb_mips=1;  // recording fence cleared at commit
+    commit(1,101);
+    assert(stores==1 && im.wb_fence==101 && im.last_fence==101 && !im.edged);
+    gpu_written(&im);
+    assert(im.gpu_first==101 && im.gpu_last==102);
+    current=103; g_wb_mips=1;
+    conditional=1;
+    commit(1,102);  // another draw in this frame
+    assert(stores==2 && im.wb_fence==102);
+    g_wb_mips=1; commit(1,103);
+    gpu_written(&im);
+    dirty=1; g_wb_mips=1; commit(1,103);
+    dirty=0; dead=1; g_wb_mips=1; commit(1,103);
+    dead=0; im.refs=0; g_wb_mips=1; commit(1,103);
+    assert(stores==2 && im.wb_fence==102);
+    im.refs=1; failures=1; g_wb_mips=1; commit(1,103);
+    assert(stores==3 && im.wb_fence==102);
+    assert(g_ngw==2 && g_gw[1].seq==im.gw_seen && g_gw[1].kind==GW_OPAQUE);
+    assert(!g_gw[0].value && g_gw[1].value);
+    assert(g_gw[1].lo==(uintptr_t)&im && g_gw[1].hi-g_gw[1].lo==256 && !g_gw[1].fence);
+    assert(g_ub_write_epoch==2);
+    free(g_gw);
+}
+""")
+
+    def test_published_storage_refreshes_only_older_views_after_completion(self):
+        code = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stdatomic.h>
+#include <stdlib.h>
+typedef struct { uint64_t size; } layout;
+typedef struct { int serial, d; layout L; uint8_t *mem; } tex_t;
+typedef struct {
+    uint8_t *mem;
+    layout L;
+    int from_mem, gpu_owned, vpool, track, serial, d, loads;
+    uint64_t mip_pgen, gw_seen;
+} vka_img;
+static vka_img *g_live[4];
+static int g_nlive=4, g_live_gen=1, keep_sorted, mip_moves;
+static struct { int ub_join, ub_shadows; } V;
+static uint64_t completed;
+typedef struct log_ { struct log_ *next; uint64_t fence; } gml_log;
+static gml_log *g_gml_pending;
+#define pthread_mutex_lock(...) ((void)0)
+#define pthread_mutex_unlock(...) ((void)0)
+#define vka_done() completed
+#define VKA_ENV(...) keep_sorted
+#define img_pool_dead(...) 0
+#define VLOGQ(...) ((void)0)
+#define rc_on() 0
+#define rc_writes(...) ((void)0)
+#define vka_tbuf_wrote(...) ((void)0)
+#define upload_tracked(im, ...) ((im)->loads++)
+#define upload_fill(im, ...) ((im)->loads++)
+"""
+        code += section("enum { GW_COPY,", "uint64_t vka_ub_write_epoch(")
+        code += section("static int img_by_mem(", "\n") + "\n"
+        code += section("static void gw_grow(", "\n") + "\n"
+        code += section("static void mip_published(", "void vka_tex_writeback(")
+        code += section("void vka_tex_gw_commit(", "\n}") + "\n}\n"
+        code += "static void retire(void) {\n"
+        code += section("    if (g_ngw) {\n        // The images whose content", "    // Tracked images whose pages")
+        run_fixture(code + r"""
+}
+int main(int argc,char **argv) {
+    keep_sorted = atoi(argv[1]);
+    uint8_t mem[128];
+    vka_img producer={.mem=mem,.L={64},.from_mem=1,.gpu_owned=1,.mip_pgen=8};
+    vka_img older={.mem=mem+32,.L={16},.from_mem=1,.track=1};
+    vka_img current=older, neighbor=older;
+    neighbor.mem=mem+64;
+    g_live[0]=&producer;
+    mip_published(&producer);
+    vka_tex_gw_commit(11);
+    current.gw_seen=producer.gw_seen;
+    g_live[1]=&older; g_live[2]=&current; g_live[3]=&neighbor;
+    completed=10; retire();
+    assert(g_ngw==1 && !older.loads && producer.mip_pgen==8);
+    completed=11; retire(); retire();
+    assert(!g_ngw && older.loads==1 && !current.loads && !neighbor.loads);
+    assert(producer.mip_pgen==8 && !producer.loads);
+    // A second real writer to the same memory supersedes the producer.
+    vka_img other=producer;
+    mip_published(&other);
+    vka_tex_gw_commit(12);
+    retire();
+    assert(g_ngw==1 && producer.mip_pgen==8);
+    completed=12; retire();
+    assert(!g_ngw && !producer.mip_pgen && !producer.loads && older.loads==2);
+    assert(current.loads==1 && !neighbor.loads);
+    free(g_gw);
+}
+""", args=(("0",), ("1",)))
+
     def test_mip_copy_requires_matching_storage_and_no_newer_writes(self):
         source = (DM / "gfx/vk_android/vka_mip_back.inc").read_text()
         code = r"""
@@ -100,7 +533,7 @@ typedef struct {
 enum { GW_COPY, GW_OPAQUE };
 typedef struct { uint64_t lo, hi, src, seq, fence; uint32_t kind, value; uint8_t *data; } gw_t;
 static gw_t g_gw[2];
-static int g_ngw, copies;
+static int g_ngw, copies, g_gml_none;
 #define vka_rp_fence() 45
 #define vka_rp_cb() ((VkCommandBuffer)1)
 #define vka_rp_is_open() 0
@@ -139,6 +572,9 @@ int main(void) {
     g_ngw++;
     assert(!mip_restore(&im, vka_rp_cb()) && !copies && !im.gw_seen);
     g_gw[1].hi = 8192;
+    g_gml_none = 1;
+    assert(!mip_restore(&im, vka_rp_cb()) && !copies && !im.gw_seen);
+    g_gml_none = 0;
     assert(mip_restore(&im, vka_rp_cb()) && copies == 1 && im.gw_seen == 8);
 }
 """
@@ -443,7 +879,7 @@ typedef struct vka_img {
     struct vka_img *par;
     const void *mem;
     struct { unsigned width, height, format; } d;
-    uint64_t first_fence, wr_frame, gpu_first, gpu_until;
+    uint64_t first_fence, wr_frame, gpu_first, gpu_last, gpu_until;
     unsigned gpu_again, gpu_pfb;
     _Atomic uint8_t gpu_history;
 } vka_img;

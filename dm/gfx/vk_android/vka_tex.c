@@ -388,7 +388,8 @@ static void gpu_read(vka_img *im, uint64_t frame, uint64_t fence) {
 }
 void vka_img_read(vka_img *im) { gpu_read(im, vka_frame(), 0); }
 static void gpu_written(vka_img *im) {
-    if (!im->gpu_first) im->gpu_first = vka_rp_fence();
+    im->gpu_last = vka_rp_fence();
+    if (!im->gpu_first) im->gpu_first = im->gpu_last;
     if (im->gpu_again) {
         im->gpu_until = im->gpu_first;
         im->gpu_pfb = im->gpu_again;
@@ -553,14 +554,34 @@ static int park_add(vka_img *im) {
     return 1;
 }
 static int mem_any_mapped(const uint8_t *c, const tex_t *t);
+uint64_t nvn_pool_live(const void *pool, unsigned *flags, int *sparse); void nvn_pool_use(int on);   // hle_nvn.c: the replay reads a texture's pool only through it (the game may have finalized it)
+int nvn_pool_try_use(void);
+enum { EDGE_PARTIAL = 1, EDGE_WHOLE };
+static int mip_cpu_clean(const vka_img *im);
+static int mip_candidate(const vka_img *im);
 // Whether a kept parked image (vktl_park_keep) must not be taken again by a new texture t of its storage and shape: parked longer than DM_VK_IMG_PARK frames (the window every parked image
 // had before; its storage is protected then, park_expire, so a target parked again every frame costs no protection), the CPU wrote its storage since, and the storage holds data. GPU draws never reach the storage, so data there that the CPU wrote since is the new texture's
 // content (Mario Kart World stores its tiles into reused slots before nvnTextureInitialize). A write over a storage still all zero (a neighbour's in the same page) is not
 // content, nor are bytes left from before with no write since: the image is taken again. Refused, a new image is made from the storage and this one goes (park_reused_locked)
 static int park_cpu_wrote(const vka_img *im, const tex_t *t) {
+    // Published maps were protected at upload. Even a write before the
+    // delayed park protection (including a clear back to zero) counts.
+    if (im->wb_fence && im->mip_pgen)
+        return im->pool != t->pool || im->pgen != im->mip_pgen || nvn_pool_live(t->pool, NULL, NULL) != im->pgen ||
+            nvn_dirty_since_span(im->span, im->mem, im->L.size, im->stamp);
     for (int i = 0; i < g_npark; i++) if (g_park[i].im == im) {
         const struct park_ent *e = &g_park[i];
-        return e->keep && e->prot && nvn_dirty_since(im->mem, im->L.size, e->stamp) && mem_any_mapped(t->mem, t);
+        if (!e->keep || !e->prot || !nvn_dirty_since(im->mem, im->L.size, e->stamp)) return 0;
+        // A neighbouring write can release this map's protection. Its old
+        // padding is not a new upload. A changed map can also be all zero.
+        if (im->mip_pgen && mip_candidate(im) && im->edged == EDGE_WHOLE) {
+            // g_tmu is held. Never wait behind a pool finalizer here.
+            if (im->mip_pgen != im->pgen || im->pool != t->pool || !nvn_pool_try_use()) return 1;
+            int changed = nvn_pool_live(t->pool, NULL, NULL) != im->pgen || !mip_cpu_clean(im);
+            nvn_pool_use(0);
+            return changed;
+        }
+        return mem_any_mapped(t->mem, t);
     }
     return 0;
 }
@@ -761,7 +782,6 @@ static VkImageViewType view_type(int target, uint32_t layers) {
     }
 }
 
-uint64_t nvn_pool_live(const void *pool, unsigned *flags, int *sparse); void nvn_pool_use(int on);   // hle_nvn.c: the replay reads a texture's pool only through it (the game may have finalized it)
 uint64_t nvn_pool_fin(void);
 static int pool_sparse(const void *pool) { int sp = 0; return pool && nvn_pool_live(pool, NULL, &sp) && sp; }
 static unsigned pool_flags(const void *pool) { unsigned f = 0; nvn_pool_live(pool, &f, NULL); return f; }
@@ -1237,6 +1257,7 @@ typedef struct gml_log {
     struct gml_log *next;
     vka_span s;
     uint64_t fence;
+    uint64_t reuse_after; // A later submission may also read this bitmap. Decode stores at the original fence.
     unsigned differs;
     gml_table *map;
 } gml_log;
@@ -1247,12 +1268,17 @@ int vka_tex_gml_take(VkDescriptorBufferInfo *bi, const uint8_t *table, int count
     uint32_t n = vka_gml_bytes(differs);
     int pages = (differs & VKA_ABI_LOG_PAGES) != 0;
     pthread_mutex_lock(&g_tmu);
-    gml_log *log = g_gml_free[pages];
+    gml_log **slot = &g_gml_free[pages];
+    if (*slot && (*slot)->reuse_after) {
+        uint64_t done = vka_done();
+        while (*slot && (*slot)->reuse_after > done) slot = &(*slot)->next;
+    }
+    gml_log *log = *slot;
     if (!log) {
         log = calloc(1, sizeof *log);
         if (!log) goto no_memory;
         if (!vka_static(n, V.sb_align, &log->s)) { free(log); goto no_memory; }
-        g_gml_free[pages] = log;
+        *slot = log;
     }
     gml_table *map = NULL;
     if (!pages) {
@@ -1270,9 +1296,10 @@ int vka_tex_gml_take(VkDescriptorBufferInfo *bi, const uint8_t *table, int count
     }
     log->map = map;
     log->fence = 0;
+    log->reuse_after = 0;
     log->differs = differs;
     memset(log->s.ptr, 0, n);
-    g_gml_free[pages] = log->next;
+    *slot = log->next;
     log->next = g_gml_pending;
     g_gml_pending = log;
     *bi = (VkDescriptorBufferInfo){log->s.buf, log->s.off, n};
@@ -1291,7 +1318,7 @@ static void gml_entry(void *arg, int k) {
     if (k - 1 >= log->map->count) return;
     uint64_t a = log->map->ranges[k - 1][0], b = log->map->ranges[k - 1][1];
     for (int j = g_ngw - 1; j >= 0 && j >= g_ngw - 32; j--)
-        if (g_gw[j].kind == GW_OPAQUE && g_gw[j].fence == log->fence && g_gw[j].lo <= a && g_gw[j].hi >= b) return;
+        if (g_gw[j].kind == GW_OPAQUE && !g_gw[j].value && g_gw[j].fence == log->fence && g_gw[j].lo <= a && g_gw[j].hi >= b) return;
     gw_grow(); g_gw[g_ngw++] = (gw_t){a, b, 0, g_gwseq++, log->fence, GW_OPAQUE, 0, NULL}; g_gml_pages += (b - a) >> 12;
 }
 static void gml_page(void *arg, uint64_t a) {   // the page-hash set of an older ABI: the 4 KiB page at a was written
@@ -1417,6 +1444,26 @@ void vka_tex_gw_commit(uint64_t fence) {   // the writes recorded since the last
     for (gml_log *log = g_gml_pending; log && !log->fence; log = log->next) log->fence = fence;
     pthread_mutex_unlock(&g_tmu);
 }
+// A placed mapping can be CPU readable even when the kernel rejects a read
+// through process_vm_readv. Its segment stays live through a reserved replay
+// fence (vka_mem.c unplace). Keep the guarded read for all other storage.
+static uint64_t gw_base(uint8_t *dst, uintptr_t a, uint64_t n, uint64_t done) {
+    if (vka_rp_prep_fence() <= done) return dm_guest_read_mapped(dst, a, n);
+    uint64_t start = 0, holes = 0;
+    for (uint64_t i = 0; i < n; ) {
+        VkBuffer buf; VkDeviceSize off;
+        uint64_t len = vka_addr_run(a + i, n - i, &buf, &off);
+        if (!len) { i += 4096 - ((a + i) & 4095); continue; }   // next guest page
+        if (!dm_guest_unmapped(a + i, len)) {
+            if (start < i) holes += dm_guest_read_mapped(dst + start, a + start, i - start);
+            memcpy(dst + i, (const void *)(a + i), len);
+            start = i + len;
+        }
+        i += len;
+    }
+    if (start < n) holes += dm_guest_read_mapped(dst + start, a + start, n - start);
+    return holes;
+}
 // The storage [mem, mem + n) as the GPU sees it after the writes recorded so far: NULL = memory as it is (no pending write over it), else a malloc'd copy with the pending writes
 // applied in order. *seen = the newest write the content includes with every older one (the writes not done and not applied, opaque ones, cap it). Caller holds g_tmu
 static uint8_t *gw_content(const uint8_t *mem, uint64_t n, uint64_t *seen) {
@@ -1426,7 +1473,11 @@ static uint8_t *gw_content(const uint8_t *mem, uint64_t n, uint64_t *seen) {
         if (w->fence && w->fence <= done) continue;   // landed: memory has it
         if (w->hi <= a || w->lo >= b) continue;
         if (w->kind == GW_OPAQUE || (w->kind == GW_COPY && w->data)) { if (w->seq - 1 < cap) cap = w->seq - 1; continue; }
-        if (!c) { if (!(c = malloc(n))) { cap = 0; break; } dm_guest_read_mapped(c, (uintptr_t)mem, n); }
+        if (!c) {
+            if (!(c = malloc(n))) { cap = 0; break; }
+            // A partial write cannot supply the unreadable remainder. Re-upload once it lands.
+            if ((w->lo > a || w->hi < b) && gw_base(c, a, n, done) && w->seq <= cap) cap = w->seq - 1;
+        }
         uint64_t lo = w->lo > a ? w->lo : a, hi = w->hi < b ? w->hi : b;
         if (w->kind == GW_FILL) { for (uint64_t k = lo; k < hi; k++) { uint32_t v = w->value; c[k - a] = ((const uint8_t *)&v)[(k - w->lo) & 3]; } }
         else if (w->kind == GW_UPDATE) memcpy(c + (lo - a), w->data + (lo - w->lo), hi - lo);
@@ -1527,15 +1578,30 @@ static void img_edges_take(vka_img *im) {
     im->edged = 0; im->edge_skipped = 0;
     if (im->vpool || !im->span || !im->mem) return;
     if (dm_guest_unmapped((uintptr_t)im->mem, im->L.size)) return;   // the edges are read in place: a page the guest has not mapped would fault
-    uintptr_t pg = nvn_dirty_block_bytes(); if (!pg) pg = (uintptr_t)getpagesize();
+    uintptr_t block = nvn_dirty_block_bytes(), pg = block ? block : (uintptr_t)getpagesize();
     uintptr_t r[2][2], ia, ie;
     uintptr_t a = (uintptr_t)im->mem, e = a + im->L.size;
     ia = (a + pg - 1) & ~(pg - 1); ie = e & ~(pg - 1);
-    if (ie <= ia) { r[0][0] = a; r[0][1] = e; r[1][0] = r[1][1] = 0; }
+    // A single fault can release the interior blocks too. Expand the upload
+    // hash only for small tracked chains eligible for a whole-image copy.
+    int whole = ie <= ia || (block && im->mip_pgen && mip_candidate(im));
+    if (whole) { r[0][0] = a; r[0][1] = e; r[1][0] = r[1][1] = 0; }
     else { r[0][0] = a; r[0][1] = ia; r[1][0] = ie; r[1][1] = e; }
     if (r[0][1] > r[0][0] || r[1][1] > r[1][0]) first_read();
     for (int i = 0; i < 2; i++) im->edge_h[i] = r[i][1] > r[i][0] ? ft_hash(r[i][0], r[i][1]) : 0;
-    im->edged = !nvn_dirty_since_span(im->span, im->mem, im->L.size, im->stamp);
+    if (!nvn_dirty_since_span(im->span, im->mem, im->L.size, im->stamp)) im->edged = whole ? EDGE_WHOLE : EDGE_PARTIAL;
+}
+// A neighbouring allocation can release the whole block. Compare all storage
+// with the upload and keep its stamp and hash intact. A CPU rewrite of the
+// same bytes remains indistinguishable from the neighbour's write.
+static int mip_cpu_clean(const vka_img *im) {
+    size_t n = im->L.size;
+    if (!nvn_dirty_since_span(im->span, im->mem, n, im->stamp)) return 1;
+    uintptr_t a = (uintptr_t)im->mem;
+    if (im->edged != EDGE_WHOLE || !nvn_dirty_block_bytes() || nvn_dirty_span(im->mem, n) != im->span || dm_guest_unmapped(a, n)) return 0;
+    uint64_t stamp = nvn_dirty_now();
+    nvn_dirty_protect(im->mem, n);
+    return ft_hash(a, a + n) == im->edge_h[0] && !nvn_dirty_since_span(im->span, im->mem, n, stamp);
 }
 static int img_edges_clean(vka_img *im) {
     if (!im || !im->edged || im->vpool || !im->span || !im->mem) return 0;
@@ -1544,7 +1610,7 @@ static int img_edges_clean(vka_img *im) {
     uintptr_t r[2][2], ia, ie;
     uintptr_t a = (uintptr_t)im->mem, e = a + im->L.size;
     ia = (a + pg - 1) & ~(pg - 1); ie = e & ~(pg - 1);
-    if (ie <= ia) { r[0][0] = a; r[0][1] = e; r[1][0] = r[1][1] = 0; ia = ie = 0; }
+    if (im->edged == EDGE_WHOLE || ie <= ia) { r[0][0] = a; r[0][1] = e; r[1][0] = r[1][1] = 0; ia = ie = 0; }
     else { r[0][0] = a; r[0][1] = ia; r[1][0] = ie; r[1][1] = e; }
     uint64_t st = nvn_dirty_now();
     nvn_dirty_protect(im->mem, im->L.size);
@@ -4052,6 +4118,7 @@ cut:;
         bytes += q->pitch * q->by * q->z;
     }
     free(pc);
+    if (bytes != total) im->mip_pgen = 0;   // Never write uninitialized levels back to the pool.
     *nbytes = bytes;
     return 1;
 }
@@ -4090,10 +4157,10 @@ static void upload_(vka_img *im, const tex_t *t, VkCommandBuffer cb, uint64_t *n
         uint32_t bx = (w + f->bw - 1) / f->bw, by = (h + f->bh - 1) / f->bh;
         size_t pitch = (size_t)bx * f->bpb, piece = pitch * by * z;
         for (uint32_t ly = 0; ly < (linear ? 1 : im->layers); ly++) {
-            vka_span s; if (!vka_scratch(piece, 16, &s)) { free(part); return; }
+            vka_span s; if (!vka_scratch(piece, 16, &s)) { im->mip_pgen = 0; free(part); return; }
             if (!lv && !ly) first_read();
             if (linear) { size_t st = im->d.stride ? im->d.stride : d->stride ? d->stride : pitch; for (uint32_t y = 0; y < by; y++) memcpy(s.ptr + y * pitch, src + y * st, pitch); }
-            else if (nvn_deswizzle(d, lv + im->base, ly, src, s.ptr, pitch)) { VRED_ONCE("texture serial %llu format %#x target %d: no CPU deswizzle", (unsigned long long)t->serial, d->format, d->target); free(part); return; }   // (image level lv is texture level lv + base: a soft texture's; a sparse pool's go above)
+            else if (nvn_deswizzle(d, lv + im->base, ly, src, s.ptr, pitch)) { VRED_ONCE("texture serial %llu format %#x target %d: no CPU deswizzle", (unsigned long long)t->serial, d->format, d->target); im->mip_pgen = 0; free(part); return; }   // (image level lv is texture level lv + base: a soft texture's; a sparse pool's go above)
             if (d->format >= 0x79 && d->format <= 0x94 && vka_nan_on()) {   // DM_VK_NANSCAN: all-zero blocks of ASTC textures (an all-zero ASTC block is an error block)
                 uint64_t zb = 0, nb = piece / 16; for (uint64_t k = 0; k < nb; k++) if (!mem_any(s.ptr + 16 * k, 16)) zb++;
                 const char *dm = getenv("DM_VK_NANSCAN_DUMP"); static _Atomic int nd;   // <format>x<w>: level 0 of such textures written to DM_TEMP (diagnostic, at most 64)
@@ -4106,7 +4173,7 @@ static void upload_(vka_img *im, const tex_t *t, VkCommandBuffer cb, uint64_t *n
             VkBufferImageCopy c = {s.off, bx * f->bw, by * f->bh, {im->aspect, lv, ly, 1}, {0, 0, 0}, {w, h, z}};
             vk.vkCmdCopyBufferToImage(cb, s.buf, im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
             bytes += piece;
-            if (!(cb = vka_up_point(cb))) { free(part); *nbytes = bytes; return; }
+            if (!(cb = vka_up_point(cb))) { im->mip_pgen = 0; free(part); *nbytes = bytes; return; }
         }
     }
     free(part);
@@ -4136,7 +4203,7 @@ void mtl_tex_release(tex_t *t) {
 }
 // Linear textures the GPU wrote in this submission. Metal makes a linear texture on the pool buffer, so what the GPU renders there is in guest memory for the CPU to read
 // (agl reads small linear render targets back on the CPU, such as a 1x1 R16F one in Donkey Kong Bananza's level); here the image is copied back into the storage
-static vka_img **g_wb; static int g_nwb, g_wbcap;
+static vka_img **g_wb; static int g_nwb, g_wbcap, g_wb_mips;
 // A linear texture whose GPU writes are copied back into its storage (vka_tex_writeback): one level-free, single-sample colour texture of plain texels
 static int img_wb_kind(const vka_img *im) { return (im->d.flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET)) && im->mem && im->samples == 1 && im->f.kind < 3 && im->f.bw == 1; }
 // DM_VK_IMG_WATCH=<serial>[,<serial>…] (diagnostic, live): every frame's GPU writes to those images, with the write's site (who writes a GPU-baked image when it should not)
@@ -4167,6 +4234,10 @@ static void img_written_locked(vka_img *im, const char *file, int line, int kind
     if (img_wb_kind(im)) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 32)   // which GPU writes a copied-back linear texture takes (the copy-back covers the whole image)
         VLOGQ(tex, "linear texture serial %llu %ux%u format %#x: GPU write at frame %llu (%s:%d)%s", (unsigned long long)im->serial, im->w, im->h, im->d.format,
              (unsigned long long)vka_frame(), file, line, im->wb_pending ? ", a copy-back already queued" : ""); }
+    // The draw confirms a target bind later, when a draw is actually recorded.
+    // Don't retain an image here. An extra reference would prevent parking.
+    if (!g_wb_mips && im->mip_pgen && im->L.size <= VKTL_PARK_ONCE_MAX &&
+        VKA_ENV("DM_VK_MIP_WRITEBACK", DM_GAME_TEX_MIP_WRITEBACK)) g_wb_mips = 1;
     if (img_wb_kind(im) && !im->wb_pending) {
         if (g_nwb == g_wbcap) { g_wbcap = g_wbcap ? 2 * g_wbcap : 32; g_wb = realloc(g_wb, (size_t)g_wbcap * sizeof *g_wb); }
         im->wb_pending = 1; im->refs++; g_wb[g_nwb++] = im;
@@ -4180,7 +4251,17 @@ void vka_img_written_at(vka_img *im, const char *file, int line, int kind) {
     img_written_locked(im, file, line, kind);
     pthread_mutex_unlock(&g_tmu);
 }
-void vka_tex_writeback(VkCommandBuffer cb) {
+// g_tmu held. A new view can start uploading before the submission
+// completes. Schedule a refresh for it, but not for the producer itself.
+static void mip_published(vka_img *im) {
+    uint64_t a = (uintptr_t)im->mem, n = im->L.size;
+    vka_tbuf_wrote(a, n);
+    if (V.ub_join || V.ub_shadows) atomic_fetch_add_explicit(&g_ub_write_epoch, 1, memory_order_release);
+    gw_grow();
+    im->gw_seen = g_gwseq++;
+    g_gw[g_ngw++] = (gw_t){a, a + n, 0, im->gw_seen, 0, GW_OPAQUE, 0, NULL};
+}
+void vka_tex_writeback(VkCommandBuffer cb, uint64_t fence) {
     nvn_pool_use(1);
     pthread_mutex_lock(&g_tmu);
     int any = 0;
@@ -4199,6 +4280,29 @@ void vka_tex_writeback(VkCommandBuffer cb) {
         unref_locked(im);
     }
     g_nwb = 0;
+    // CPU copies bypass the buffer commands. Publish the producer's texels in
+    // that submission, before its host barrier. Never revisit a retired image.
+    if (g_wb_mips) {
+        g_wb_mips = 0;
+        for (int i = 0; i < g_nlive; i++) {
+            vka_img *im = g_live[i];
+            if (!im->mip_pgen || !im->refs || !fence || im->gpu_last != fence || img_pool_dead(im)) continue;
+            // Never write into a range the CPU may already be reusing, even
+            // if the current bytes still match the pre-render upload.
+            if (nvn_dirty_since_span(im->span, im->mem, im->L.size, im->stamp)) continue;
+            int stored = mip_store(cb, im, (uintptr_t)im->mem, NULL);
+            if (stored) {
+                // The upload hash predates this GPU write. A later clear back
+                // to those same bytes must be treated as a real edit.
+                im->edged = 0;
+                im->wb_fence = fence;
+                mip_published(im);
+                // A conditional marker must never hide the actual writer in gml_entry.
+                if (stored == MIP_CONDITIONAL) g_gw[g_ngw-1].value = 1;
+                if (im->last_fence < fence) im->last_fence = fence;
+            }
+        }
+    }
     pthread_mutex_unlock(&g_tmu);
     nvn_pool_use(0);
 }

@@ -146,6 +146,8 @@ draw_barriers	game
 # As Tears of the Kingdom: the terrain's height, blend and hole maps are written by the CPU into textures after they are created. Without these keys they stay zero: holes in the ground and the wrong materials
 tex_flush_upload	on
 tex_dirty_upload	on
+# Terrain maps can be reloaded from CPU copies of GPU-painted storage.
+tex_mip_writeback	on
 # Foliage (Android, Qualcomm's driver): the depth-only prepass mesh draws come out as white spikes (a driver fault, cause open: README.md "Open"; docs/reference/rendering.md
 # "Depth-only mesh prepass drawn as spikes on Qualcomm's driver"). They are not drawn; the colour pass draws their depth first with its own mesh module and the prepass's pixel
 # shader (alpha cut-out), whose inputs move to where that module writes the same values. <prepass mesh> <colour mesh> <prepass location>:<colour location>,...
