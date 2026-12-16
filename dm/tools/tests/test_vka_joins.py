@@ -23,7 +23,7 @@ class JoinQueue(unittest.TestCase):
 #define VRED(...) ((void)0)
 static pthread_mutex_t g_pmu = PTHREAD_MUTEX_INITIALIZER, g_pl = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_lzcv = PTHREAD_COND_INITIALIZER;
-typedef struct { uintptr_t lo, hi; int refs, fd_alias; } seg_t;
+typedef struct { uintptr_t lo, hi; int refs, fd_alias; uint32_t head; } seg_t;
 """
         code += src[src.index("typedef struct { uintptr_t *lo;"):src.index("static int place_ref(")]
         code += r"""
@@ -32,7 +32,7 @@ static pool_ent g_pool[2];
 static int g_npool, g_nsg, idle, reject, calls, errors;
 static seg_t g_sg[3];
 static struct { uint64_t max_alloc; } V;
-static uint64_t bytes, cap;
+static uint64_t bytes, cap, g_placed_bytes;
 static uint64_t join_cap(void) { return cap; }
 static int contiguous_segs_due(void) { return 0; }
 static uint64_t mono_ns(void) { return 0; }
@@ -163,3 +163,171 @@ int main(void) {
                             "-fsanitize=address,undefined", "-x", "c", "-", "-o", str(exe)],
                            input=code, text=True, check=True)
             subprocess.run([str(exe)], check=True)
+
+    def test_exported_join_tail(self):
+        src = (VKA / "vka_mem.c").read_text()
+
+        def section(start, end):
+            a = src.index(start)
+            return src[a:src.index(end, a)]
+
+        code = r"""
+#include <assert.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <errno.h>
+#include "vka_place.h"
+#include "vka_lowram.h"
+static int saver;
+#define VKA_ENV(key, def) (strcmp(key, "DM_VK_RAM_SAVER") == 0 ? saver : (def))
+#define M (1ULL<<20)
+#define VLOGQ(...) ((void)0)
+#define VRED(...) ((void)0)
+#define VK_SUCCESS 0
+typedef int VkResult;
+typedef uint64_t VkDeviceMemory, VkBuffer, VkDeviceAddress, VkDeviceSize;
+typedef struct { VkBuffer buf; VkDeviceMemory mem; void *mapped; int fd; } vka_fd_memory;
+static pthread_mutex_t g_pmu = PTHREAD_MUTEX_INITIALIZER, g_pendmu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_rwlock_t g_rw = PTHREAD_RWLOCK_INITIALIZER;
+static uint64_t g_placed_bytes, cap = 256*M;
+static _Atomic uint64_t g_sg_gen = 1;
+static struct { uint64_t max_alloc; int fd_alias; } V = {0,1};
+static size_t pg_align(void) { return getpagesize(); }
+static int busy, reject_prot, retired, allocs;
+static int pend_overlaps(uintptr_t a, uintptr_t b) { return busy; }
+static uint64_t join_cap(void) { return cap; }
+"""
+        code += section("typedef struct { uintptr_t lo, hi; VkDeviceMemory", "static seg_t *g_sg;")
+        code += "static seg_t *g_sg; static int g_nsg, g_sgcap;\n"
+        code += section("static int sg_find(", "static void sg_insert(")
+        code += section("static void sg_insert(", "\n}") + "\n}\n"
+        code += section("typedef struct { uintptr_t *lo;", "static int place_ref(")
+        code += section("typedef struct { uintptr_t mem; uint64_t size; seglist", "pool_ent;") + "pool_ent;\n"
+        code += "static pool_ent g_pool[1]; static int g_npool=1;\n"
+        code += section("enum { NJOIN", "static uint64_t join_cap(")
+        code += section("static int join_queue(", "typedef struct { uint64_t gen; uintptr_t a, e;")
+        code += section("static uint32_t join_head(", "void mtl_pool_need(")
+        code += section("static int alias_tail_ok(", "static int place(")
+        code += section("typedef struct { uintptr_t lo, hi; VkBuffer buf;", "typedef struct { uint64_t gen; seg_view")
+        code += r"""
+static const seg_view *lookup(uintptr_t a, seg_view *tmp) {
+    int i = sg_find(a);
+    if (i < 0 || a >= g_sg[i].hi) return NULL;
+    const seg_t *s = &g_sg[i];
+    *tmp = (seg_view){s->lo, s->hi, s->buf, s->bda, s->head}; return tmp;
+}
+"""
+        code += section("int vka_addr(uint64_t", "// Diagnostics (DM_VK_NANSCAN)")
+        code += section("uint64_t vka_addr_run(", "// Raw global memory")
+        code += r"""
+#define prot_warm(...) ((void)0)
+#define nvn_dirty_hold(...) ((void)0)
+#define nvn_dirty_unhold() ((void)0)
+#define swap_begin(...) ((void)0)
+#define swap_end_ok(...) ((void)0)
+#define swap_end() ((void)0)
+#define prefault(...) ((void)0)
+#define prefault_line() ((void)0)
+#define sw_mprotect mprotect_host
+#define die(...) abort()
+#define syscall(op, addr, ...) mmap((void *)(addr), __VA_ARGS__)
+#define vka_fd_create(...) (++allocs, -1)
+#define vka_fd_destroy(...) abort()
+#define MAXRUN 4
+typedef struct { uintptr_t lo, hi; int prot; } prun;
+static int prot_runs(uintptr_t lo, uintptr_t hi, prun *pr, int n) {
+    pr[0] = (prun){lo,hi,PROT_READ|PROT_WRITE}; return 1;
+}
+static int mprotect_host(uintptr_t a, size_t n, int p) { return mprotect((void *)a,n,p); }
+static int prot_known(prun *r, int *n, uintptr_t a, uintptr_t b) { return !reject_prot; }
+static void seg_free(const seg_t *s, int waited, uint64_t fence) {
+    assert(waited && s->buf != 3); retired++;
+}
+"""
+        code += section("static void prot_apply(", "// Place and unplace")
+        finish = section("// The table and the pools' lists after a join", "// Joining parts on a driver without")
+        code += "\n".join(line for line in finish.splitlines() if "if (V.bda)" not in line) + "\n"
+        code += r"""
+static size_t copied;
+static void *count_copy(void *dst, const void *src, size_t n) {
+    if (n >= M) copied += n;
+    return memcpy(dst,src,n);
+}
+#define memcpy count_copy
+"""
+        code += section("static int join_alias(", "// Contiguous segments")
+        code += r"""
+static void run(size_t mid, size_t n, size_t first, size_t split, size_t end) {
+    const size_t page = getpagesize();
+    n = (n+page-1)&~(page-1);
+    char path[] = "join-XXXXXX";
+    int fd = mkstemp(path); assert(fd >= 0); unlink(path);
+    assert(ftruncate(fd,n)==0);
+    uint8_t *map = mmap(NULL,n,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
+    uint8_t *guest = mmap(NULL,n,PROT_READ|PROT_WRITE,MAP_ANON|MAP_PRIVATE,-1,0);
+    assert(map != MAP_FAILED && guest != MAP_FAILED);
+    uintptr_t base = (uintptr_t)guest;
+    pool_ent *p = &g_pool[0]; *p = (pool_ent){.mem=base,.size=n,.part=1,.id=1,.pbytes=mid};
+    g_nsg = g_njoin = retired = allocs = 0;
+    for (int i=0; i<2; i++) {
+        seg_t s = {.lo=base+(i?16*M:0),.hi=base+(i?mid:16*M),.buf=i+1,.refs=1,.fd_alias=1};
+        sg_insert(&s); sl_add(&p->segs,s.lo);
+    }
+    assert(join_queue(1,base+first,base+split,"prefix"));
+#define PLAN() join_head(p,&p->segs,base+split,base+end,base+n)
+    saver=0; assert(!PLAN());
+    saver=1; assert(!PLAN());
+    saver=2; assert(PLAN()==mid);
+    busy=1; assert(!PLAN()); busy=0;
+    g_sg[0].refs++; assert(!PLAN()); g_sg[0].refs--;
+    g_sg[1].fd_alias=0; assert(!PLAN()); g_sg[1].fd_alias=1;
+    V.fd_alias=0; assert(!PLAN()); V.fd_alias=1;
+    cap=n-1; assert(!PLAN()); cap=256*M;
+    V.max_alloc=n-1; assert(!PLAN()); V.max_alloc=0;
+    g_join[0].id=2; assert(!PLAN()); g_join[0].id=1;
+    assert(!join_head(p,&p->segs,base+split,base+end,base+n-page));
+    assert(!join_head(p,&p->segs,base+split,base+mid,base+n));
+    vka_fd_memory ex = {.fd=fd,.mapped=map};
+    assert(alias_tail_ok(&ex,mid,n-mid));
+    assert(mmap(guest+mid,n-mid,PROT_READ|PROT_WRITE,MAP_SHARED|MAP_FIXED,fd,mid)==guest+mid);
+    for (size_t k=0;k<n;k+=page) guest[k]=(uint8_t)(k/page*17+9);
+    seg_t tail = {.lo=base+mid,.hi=base+n,.refs=1,.fd_alias=1,.buf=3,.mem=4,
+                  .head=mid,.join_fd=fd,.join_map=map,.bda=0x100000000ULL+mid};
+    sg_insert(&tail); assert(!PLAN()); sl_add(&p->segs,tail.lo);
+    g_placed_bytes=n+mid;
+    VkBuffer b; VkDeviceSize o; VkDeviceAddress d;
+    assert(vka_addr(base+mid+9,1,&b,&o,&d) && b==3 && o==mid+9 && d==0x100000000ULL+mid+9);
+    assert(vka_addr_run(base+mid+9,n,&b,&o)==n-mid-9 && b==3 && o==mid+9);
+    assert(!vka_addr(base+split,end-split,&b,&o,&d));
+    reject_prot=1; assert(!join_alias(0,2));
+    assert(!allocs && !retired && g_nsg==3 && fcntl(fd,F_GETFD)!=-1);
+    reject_prot=0;
+    guest[mid-1]=33; map[mid+1]=99; guest[n-1]=73;
+    copied=0; assert(join_alias(0,2)); assert(copied==mid);
+    assert(!allocs && retired==2 && g_nsg==1 && g_placed_bytes==n && p->segs.n==1);
+    assert(fcntl(fd,F_GETFD)==-1 && errno==EBADF);
+    assert(vka_addr(base+split,end-split,&b,&o,NULL) && b==3 && o==split);
+    assert(guest[mid-1]==33 && guest[mid+1]==99 && guest[n-1]==73);
+    for (size_t k=0;k<n;k+=page) assert(guest[k]==(uint8_t)(k/page*17+9));
+    assert(!memcmp(map,guest,n));
+    free(p->segs.lo); munmap(map,n); munmap(guest,n);
+}
+int main(void) {
+    run(32*M,0x47c6000,0x300,0x136d300,0x47c5a00);
+    run(48*M,0xd5b6000,0x2900,0x2ec4900,0xd5b5380);
+    run(32*M,0x62c6000,0x680,0x1f90680,0x62c5500);
+    free(g_sg);
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            exe = Path(folder) / "alias"
+            subprocess.run(["cc", "-std=gnu11", "-I", str(VKA), "-pthread",
+                            "-fsanitize=address,undefined", "-x", "c", "-", "-o", str(exe)],
+                           input=code, text=True, check=True)
+            subprocess.run([str(exe)], cwd=folder, check=True)
