@@ -9,6 +9,72 @@ VKA = Path(__file__).resolve().parents[2] / "gfx/vk_android"
 
 
 class FileBack(unittest.TestCase):
+    def test_copy_over_split_pools(self):
+        src = (VKA / "vka_mem.c").read_text()
+        hdr = (VKA / "vka_fileback.h").read_text()
+        code = r"""
+#include "vka_fbcopy.h"
+#include <assert.h>
+#include <string.h>
+static int g_fbmu, g_fb_fd, calls, release_tail, resident;
+static uint64_t cleared;
+#define pthread_mutex_lock(m) assert(!(*(m))++)
+#define pthread_mutex_unlock(m) assert((*(m))-- == 1)
+#define mono_ns() 0
+#define fr_report() ((void)0)
+#define mincore(a,n,v) (assert(!g_fbmu), memset(v, resident, (n)/VKFB_PG), 0)
+static void release_pieces(void);
+static int vkfb_unwrite(int fd, uint64_t off, uint64_t n) {
+    assert(!g_fbmu && !(off % VKFB_PG) && !(n % VKFB_PG));
+    uint64_t mask = ((1ULL << (n/VKFB_PG)) - 1) << (off/VKFB_PG);
+    assert(!(mask & cleared));
+    cleared |= mask;
+    calls++;
+    if (release_tail) release_pieces();
+    return 0;
+}
+"""
+        a = hdr.index("typedef struct { uintptr_t lo, hi; uint64_t off; } vkfb_piece;")
+        code += hdr[a:hdr.index("} vkfb_tab;", a)] + "} vkfb_tab;\nstatic vkfb_tab g_fb;\n"
+        code += "static void release_pieces(void) { g_fb.n = 0; }\n"
+        a = hdr.index("static inline uint64_t vkfb_fresh(")
+        code += hdr[a:hdr.index("\n}", a) + 2]
+        a = src.index("enum { FR_MIN =")
+        code += src[a:src.index("static void fr_report(", a)]
+        code += src[src.index("static void fb_fresh("):src.index("static void *fresh_memcpy(")]
+        code += r"""
+int main(void) {
+    const size_t p = VKFB_PG;
+    vkfb_piece parts[] = {{p, 9*p, 32*p}, {9*p, 17*p, 0}, {20*p, 28*p, 16*p}};
+    g_fb.p = parts;
+    g_fb.n = 3;
+    // Whole pages only, with adjacent pieces, an unmapped gap and unrelated file offsets.
+    fb_fresh(p+1, 64*p, 27*p-2);
+    assert(calls == 3 && cleared == 0xfe007f00ffULL);
+    assert(g_fr.n == 1 && g_fr.fresh == 22*p && !g_fbmu);
+    cleared = calls = 0;
+    fb_fresh(17*p, 64*p, 3*p);
+    assert(!calls && g_fr.n == 1);
+    fb_fresh(9*p, 10*p, 8*p);
+    assert(!calls && !g_fbmu);
+    fb_fresh(9*p, 64*p, 13*p);
+    assert(calls == 1 && cleared == 255 && g_fr.runs.bytes == 2*p);
+    cleared = calls = 0;
+    resident = 1;
+    fb_fresh(p, 64*p, 27*p);
+    assert(!calls && !g_fbmu);
+    resident = 0;
+    release_tail = 1;
+    fb_fresh(p, 64*p, 27*p);
+    assert(calls == 1 && cleared == 0xff00000000ULL && !g_fbmu);
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "copy"
+            subprocess.run(["cc", "-std=gnu11", "-fsanitize=address,undefined", "-Werror",
+                            "-I", str(VKA), "-x", "c", "-", "-o", exe], input=code, text=True, check=True)
+            subprocess.run([exe], check=True, timeout=10)
+
     def test_failed_move_preserves_original_bytes(self):
         src = (VKA / "vka_mem.c").read_text()
         hdr = (VKA / "vka_fileback.h").read_text()

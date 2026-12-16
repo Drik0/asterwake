@@ -2301,13 +2301,33 @@ static void fr_report(void) {
           (unsigned long long)atomic_load(&g_fr.runs.n), (unsigned long long)atomic_load(&g_fr.runs.bytes));
 }
 static void fb_fresh(uintptr_t d, uintptr_t s, size_t n) {
-    vkfb_piece p; int hit = 0;
-    pthread_mutex_lock(&g_fbmu);
-    for (int i = 0; i < g_fb.n && g_fb.p[i].lo < d + n; i++) if (g_fb.p[i].hi > d) { p = g_fb.p[i]; hit = 1; break; }   // (a copy over two pieces: the first's part)
-    pthread_mutex_unlock(&g_fbmu);
-    if (!hit) return;
+    const uintptr_t end = d + n;
+    if (end <= d || (s < end && s + n > d)) return;
     size_t skipped = 0;
-    uint64_t t0 = mono_ns(), f = vkfb_fresh(g_fb_fd, &p, d, s, n, &skipped);
+    uint64_t t0 = 0, f = 0;
+    for (uintptr_t at = d; at < end;) {
+        // Pieces are sorted and disjoint. Look up each by address because a
+        // release can change the table while mincore runs outside the lock.
+        pthread_mutex_lock(&g_fbmu);
+        int lo = 0, hi = g_fb.n;
+        while (lo < hi) {
+            int mid = (lo + hi) / 2;
+            if (g_fb.p[mid].hi <= at) lo = mid + 1;
+            else hi = mid;
+        }
+        if (lo == g_fb.n || g_fb.p[lo].lo >= end) {
+            pthread_mutex_unlock(&g_fbmu);
+            if (at == d) return;
+            break;
+        }
+        vkfb_piece p = g_fb.p[lo];
+        int more = lo + 1 < g_fb.n && g_fb.p[lo + 1].lo < end;
+        pthread_mutex_unlock(&g_fbmu);
+        if (at == d) t0 = mono_ns();
+        f += vkfb_fresh(g_fb_fd, &p, at, s + (at - d), end - at, &skipped);
+        if (!more) break;
+        at = p.hi;
+    }
     atomic_fetch_add(&g_fr.bytes, n); atomic_fetch_add(&g_fr.fresh, f); atomic_fetch_add(&g_fr.ns, mono_ns() - t0);
     fr_add(&g_fr.runs, skipped);   // once per copy even if several short runs were left alone
     uint64_t k = atomic_fetch_add(&g_fr.n, 1) + 1;

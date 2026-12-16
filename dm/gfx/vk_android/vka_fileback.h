@@ -238,7 +238,7 @@ static inline int vkfb_take(vkfb_tab *t, uintptr_t lo, uintptr_t hi, int back, v
     return 0;
 }
 // A copy of n bytes from s to d is about to overwrite what d holds: its whole pages that are the file's and not in memory are made unwritten, so the copy's faults read nothing.
-// [d, d + n) is inside the piece p. Runs under VKFB_FRESH_RUN pages are left alone (the call costs more than their read). Returns the bytes unwritten
+// Clip [d, d + n) to the piece p. Runs under VKFB_FRESH_RUN pages are left alone (the call costs more than their read). Returns the bytes unwritten
 static inline uint64_t vkfb_fresh(int fd, const vkfb_piece *p, uintptr_t d, uintptr_t s, size_t n, size_t *skipped) {
     uintptr_t a = (d + VKFB_PG - 1) & ~(uintptr_t)(VKFB_PG - 1), e = (d + n) & ~(uintptr_t)(VKFB_PG - 1); uint64_t done = 0;
     if (a < p->lo) a = p->lo;
