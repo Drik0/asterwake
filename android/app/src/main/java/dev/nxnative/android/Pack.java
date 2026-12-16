@@ -357,6 +357,13 @@ final class Pack {
         return aciProgramId(java.util.Arrays.copyOfRange(npdm, (int) off, (int) off + 0x18), name);
     }
 
+    static String checkedProgramId(byte[] npdm, String name) throws IOException {
+        String id = programId(npdm, name);
+        long off = le32(npdm, 0x70), size = le32(npdm, 0x74);
+        if (off < 0x80 || size < 0x18 || off + size > npdm.length) throw new IOException(name + ": invalid ACI0 section bounds");
+        return id;
+    }
+
     private static String aciProgramId(byte[] aci, String name) throws IOException {
         if (aci[0] != 'A' || aci[1] != 'C' || aci[2] != 'I' || aci[3] != '0') throw new IOException(name + ": no ACI0 section");
         long id = le32(aci, 0x10) | (le32(aci, 0x14) << 32);

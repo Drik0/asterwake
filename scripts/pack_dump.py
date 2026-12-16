@@ -20,7 +20,7 @@
 # read in place (dm/tools/nup.py through romfs.py) as base/, updates/<version>/ and dlc/<title ID>/<n>/ are, and the build folder goes beside it.
 # The title ID is the program ID in main.npdm. A repeat run keeps code modules that are the same and an image whose source tree, packer and image are unchanged (romfs_image.py --reuse).
 # Usage: pack_dump.py <dump folder | .nup file> [--version N] [--work-dir DIR]   (exit 1 on error)
-import argparse, filecmp, os, re, shutil, struct, subprocess, sys
+import argparse, filecmp, os, re, shutil, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'dm/tools'))
 import cnmt, nup, romfs, romfs_image
@@ -38,13 +38,8 @@ class Error(Exception): pass
 
 def program_id(npdm):   # the ACI0 program ID of main.npdm
     with npdm.open('rb') as f:
-        header = f.read(0x80)
-        if len(header) != 0x80 or header[:4] != b'META': raise Error(f'{npdm}: not a complete NPDM header')
-        off, size = struct.unpack_from('<II', header, 0x70)
-        if off < len(header) or size < 0x18 or off + size > npdm.stat().st_size: raise Error(f'{npdm}: invalid ACI0 section bounds')
-        f.seek(off); aci = f.read(0x18)
-        if aci[:4] != b'ACI0': raise Error(f'{npdm}: no ACI0 section')
-        return struct.unpack_from('<Q', aci, 0x10)[0]
+        try: return nup.read_program_id(f, npdm.stat().st_size, npdm)
+        except nup.Error as e: raise Error(str(e)) from None
 
 
 def in_nup(p): return nup.split(p) is not None   # a path inside a NUP file (romfs.Path), read through romfs.py
@@ -140,13 +135,8 @@ def nup_scan(path):
     # the title ID: the base's main.npdm, else the newest update's (a NUP file with only an update package that carries the whole game)
     code = [p for p in base + sorted((p for p in n.packages if p.kind == nup.UPDATE), key=lambda p: -p.version) if p.exefs != nup.NONE and (pkg(p) / 'exefs/main.npdm').is_file()]
     if not code: raise Error(f'{path}: no package with exefs/main.npdm (neither the base nor an update)')
-    app = program_id(pkg(code[0]) / 'exefs/main.npdm')
-    for edition in (p for p in n.packages if p.kind == nup.PROGRAM1):
-        for p in (base[0], edition):
-            exe = pkg(p) / 'exefs'
-            meta, main = exe / 'main.npdm', exe / 'main'
-            if not meta.is_file() or not main.is_file() or not main.stat().st_size or program_id(meta) != p.title_id:
-                raise Error(f'{path}: {p.selector} has no game code matching its program ID')
+    # A pair already has verified program IDs from both executable metadata files.
+    app = base[0].title_id if any(p.kind == nup.PROGRAM1 for p in n.packages) else program_id(pkg(code[0]) / 'exefs/main.npdm')
     # as scan(): the program's index is in the low byte. A NUP file's packages carry no program index, but one made from a folder whose base/ is a Switch 2 Edition's
     # program 1 (exefs of 04004D300C5AE001) holds that program, whose profile is its own
     if app & 0xF00: raise Error(f'{path}: base program ID {app:016X} is not a base title ID')

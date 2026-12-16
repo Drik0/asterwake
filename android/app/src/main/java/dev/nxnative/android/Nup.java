@@ -52,7 +52,8 @@ final class Nup {
     static final class Pkg {
         final int index, flags;
         int kind;   // normalized once before publishing the package list
-        final long titleId, version, rootDir, exefsDir, romfsDir;
+        long titleId, romfsDir;   // a pair's program ID and data directory are resolved together
+        final long version, rootDir, exefsDir;
         long metaOffset, metaSize;   // where its meta block is (icon, name, version...), 0 if it has none
         private long compressedMax = -1;   // Only the summary lives as long as this verified archive.
 
@@ -259,6 +260,10 @@ final class Nup {
     static Nup peek(File f) throws IOException {
         if (f.getName().endsWith(EXT_NSP)) return open(f);   // an NSP's TOC is made from it: kept, as open keeps it
         try (Source src = source(f)) {
+            synchronized (cache) {
+                Nup known = cache.get(f.getAbsolutePath() + "|" + src.key);
+                if (known != null) return known;
+            }
             return read(f, src, false);
         }
     }
@@ -333,25 +338,43 @@ final class Nup {
         }
     }
 
-    /** Two bases are usable only as a Switch application and its Switch 2 program 1. A lone base keeps its usual meaning, even for program 1. */
+    /** The package title may identify the application for both bases. Only the two programs can establish a pair. */
     private void classifyBases(boolean verify) throws IOException {
         List<Pkg> bases = of(BASE);
+        if (bases.size() != 2) throw new IOException("Found " + bases.size() + " base packages. Only a single game or a pair is supported.");
+        if (verify) for (Pkg p : bases) {
+            String where = "Base package " + (p.index + 1) + " (" + p.titleIdHex() + ")";
+            Node meta = lookup(p, "exefs/main.npdm"), main = lookup(p, "exefs/main");
+            if (meta == null || meta.dir || meta.size <= 0 || meta.size > (4L << 20) || meta.extentSize <= 0 || meta.extentSize > (4L << 20))
+                throw new IOException(where + " has no usable exefs/main.npdm.");
+            if (main == null || main.dir || main.size <= 0) throw new IOException(where + " has no usable exefs/main.");
+            String id = Pack.checkedProgramId(read(meta, -1), where + " exefs/main.npdm");
+            long program = Long.parseUnsignedLong(id, 16);
+            if (p.titleId != 0 && ((p.titleId ^ program) & Profile.TITLE_NUMBER & ~1L) != 0)
+                throw new IOException(where + " belongs to a different title than program ID " + id + ".");
+            p.titleId = program;
+        }
         bases.sort((a, b) -> Long.compareUnsigned(a.titleId, b.titleId));
         Pkg app = bases.get(0), edition = bases.get(1);
-        if (bases.size() != 2 || app.titleId >>> 48 != 0x0100 || (app.titleId & 0xfff) != 0
-                || edition.titleId != (0x0400000000000001L | (app.titleId & Profile.TITLE_NUMBER))
-                || app.exefsDir == NONE || edition.exefsDir == NONE || edition.romfsDir == NONE)
-            throw new IOException(file.getName() + " has " + bases.size() + " base packages that do not identify a Switch and Switch 2 pair");
+        if (app.titleId >>> 48 != 0x0100 || (app.titleId & 0xfff) != 0
+                || edition.titleId != (0x0400000000000001L | (app.titleId & Profile.TITLE_NUMBER))) {
+            if (!verify) return;   // a cold peek reads only records. Leave ambiguous labels for open().
+            if (app.titleId == edition.titleId)
+                throw new IOException("Both base packages contain the same program ID " + app.titleIdHex() + ".");
+            throw new IOException("The base packages have unrelated program IDs " + app.titleIdHex() + " and " + edition.titleIdHex() + ".");
+        }
+        edition.kind = PROGRAM1;
+        if (!verify) return;
         for (Pkg p : of(UPDATE))
             if (p.titleId != app.titleId && p.titleId != (app.titleId | 0x800))
-                throw new IOException(file.getName() + " has an update that does not belong to the Switch base");
-        edition.kind = PROGRAM1;
-        if (verify) for (Pkg p : bases) {
-            Node meta = lookup(p, "exefs/main.npdm"), main = lookup(p, "exefs/main");
-            if (meta == null || meta.dir || main == null || main.dir || main.size == 0 || meta.size > (4L << 20)
-                    || !Pack.programId(read(meta, -1), p.selector() + "/exefs/main.npdm").equals(p.titleIdHex()))
-                throw new IOException(file.getName() + " " + p.selector() + " has no game code matching its program ID");
+                throw new IOException("Update " + p.titleIdHex() + " does not belong to the Switch base " + app.titleIdHex() + ".");
+        // A nested program may only index ExeFS. Its sibling RomFS must be under that same program.
+        for (Pkg p : bases) if (p.romfsDir == NONE) {
+            String root = "program/" + (p.titleId & 1);
+            Node exe = lookup(p, root + "/exefs"), rom = lookup(p, root + "/romfs");
+            if (exe != null && exe.dir && exe.index == p.exefsDir && rom != null && rom.dir) p.romfsDir = rom.index;
         }
+        if (edition.romfsDir == NONE) throw new IOException("Program " + edition.titleIdHex() + " has no matching RomFS.");
     }
 
     // ---- NSPs beside an NSP ----

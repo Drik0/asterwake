@@ -95,6 +95,17 @@ def zstd():
     return z
 
 
+def read_program_id(f, length, name):
+    """Read the ACI0 ID from a main.npdm stream, either loose or in a package."""
+    header = f.read(0x80)
+    if len(header) != 0x80 or header[:4] != b'META': raise Error(f'{name}: not a complete NPDM header')
+    off, size = struct.unpack_from('<II', header, 0x70)
+    if off < len(header) or size < 0x18 or off + size > length: raise Error(f'{name}: invalid ACI0 section bounds')
+    f.seek(off); aci = f.read(0x18)
+    if len(aci) != 0x18 or aci[:4] != b'ACI0': raise Error(f'{name}: no ACI0 section')
+    return struct.unpack_from('<Q', aci, 0x10)[0]
+
+
 class Package:
     def __init__(self, i, title_id, root, exefs, romfs, version, kind, flags):
         self.index, self.title_id, self.root, self.exefs, self.romfs, self.version, self.kind, self.flags = i, title_id, root, exefs, romfs, version, kind, flags
@@ -157,18 +168,43 @@ class Nup:
             if root >= nd or any(d != NONE and d >= nd for d in (exe, rom)): raise Error(f'{path}: package {i} names a directory out of range')
             if moff and (moff < toc_off + toc_size or moff + msize > fsize): raise Error(f'{path}: package {i} meta block out of bounds')
             self.packages.append(Package(i, tid, root, exe, rom, ver, kind, pflags))
-        bases = sorted((p for p in self.packages if p.kind == BASE), key=lambda p: p.title_id)
-        if len(bases) > 1:
-            # A Switch application and its Switch 2 program 1. Keep ordinary single-base files (including a standalone program 1) unchanged.
-            app, edition = bases[:2]
-            if (len(bases) != 2 or app.title_id >> 48 != 0x0100 or app.title_id & 0xfff
-                    or edition.title_id != (0x0400000000000001 | (app.title_id & 0x00ffffffffffffff))
-                    or any(p.exefs == NONE for p in bases) or edition.romfs == NONE):
-                raise Error(f'{path}: {len(bases)} base packages do not identify a Switch and Switch 2 pair')
-            if any(p.kind == UPDATE and p.title_id not in (app.title_id, app.title_id | 0x800) for p in self.packages):
-                raise Error(f'{path}: update does not belong to the Switch base')
-            edition.kind = PROGRAM1
         self._check_dirs(); self._check_files(); self._check_tree()
+        bases = [p for p in self.packages if p.kind == BASE]
+        if len(bases) > 1: self._classify_bases(bases)
+
+    def _classify_bases(self, bases):
+        """Two records can name the same application. Identify each program from its own code before assigning selectors."""
+        if len(bases) != 2: raise Error(f'{self.path}: {len(bases)} base packages')
+        for p in bases:
+            where = f'{self.path}: base package {p.index + 1} ({p.title_id:016X})'
+            if p.exefs == NONE or not self.file_size(self.lookup(p.exefs, 'main')):
+                raise Error(f'{where} has no exefs/main')
+            meta = self.lookup(p.exefs, 'main.npdm')
+            if not 0 < self.file_size(meta) <= 4 << 20 or self.record(meta)[2] > 4 << 20:
+                raise Error(f'{where} has no usable exefs/main.npdm')
+            data = self.read(meta)
+            if not self.synthetic and hashlib.sha256(data).digest() != self.record(meta)[3]:
+                raise Error(f'{where}: main.npdm does not match its SHA-256')
+            pid = read_program_id(io.BytesIO(data), len(data), f'{where} exefs/main.npdm')
+            if p.title_id and (p.title_id ^ pid) & 0x00fffffffffffffe:
+                raise Error(f'{where} belongs to a different title than program ID {pid:016X}')
+            p.title_id = pid
+        app, edition = sorted(bases, key=lambda p: p.title_id)
+        if (app.title_id >> 48 != 0x0100 or app.title_id & 0xfff
+                or edition.title_id != (0x0400000000000001 | (app.title_id & 0x00ffffffffffffff))):
+            raise Error(f'{self.path}: base packages with program IDs {app.title_id:016X} and {edition.title_id:016X} do not form a pair')
+        if any(p.kind == UPDATE and p.title_id not in (app.title_id, app.title_id | 0x800) for p in self.packages):
+            raise Error(f'{self.path}: update does not belong to the Switch base')
+        for p in bases:
+            if p.romfs != NONE: continue
+            try:
+                root = self.find(f'program/{p.title_id & 1}', p.root)
+                if self.lookup(root, 'exefs') != p.exefs: continue
+                rom = self.lookup(root, 'romfs')
+                if rom is not None and rom < self.nd: p.romfs = rom
+            except (FileNotFoundError, NotADirectoryError): pass
+        if edition.romfs == NONE: raise Error(f'{self.path}: program {edition.title_id:016X} has no matching RomFS')
+        edition.kind = PROGRAM1
 
     # ---- checks (SPEC §6.1) ----
     def _name_ok(self, off, ln):

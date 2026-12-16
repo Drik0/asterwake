@@ -46,10 +46,14 @@ For an edition with a bundled profile, run `scripts/pack_android.py <file>.nup -
 the same NUP. Put `<edition title ID>-work/android-pack` beside the NUP with All files access, or install the pack
 in the app's `files/packs/<edition title ID>`. Without a bundled profile, the phone can prepare the edition for the generic host.
 
-This reader extension recognizes exactly two base records when one is a Switch application (`0100…000`) and the
-other is its matching Switch 2 program 1 (`0400…001`). The launcher and packer check both IDs against
-`exefs/main.npdm` and require game code in both packages. Order and filename have no effect. Duplicate or unrelated
-bases are rejected. Updates in a pair must belong to the original application. Program 1 uses its own base code and
+For two base records, the launcher, packer and host identify each program from its own `exefs/main.npdm`.
+They require a Switch application (`0100…000`) and its matching Switch 2 program 1 (`0400…001`), each with
+a nonempty `exefs/main`. Both records can name the application, or a package ID can be zero. A conflicting
+title, duplicate program or unrelated pair stops import. Order and filename have no effect.
+
+If a base omits its RomFS index, the reader accepts `program/<index>/romfs` only when the adjacent `exefs`
+is the exact directory referenced by that base. The edition must have its own RomFS.
+Updates in a pair must belong to the original application. Program 1 uses its own base code and
 RomFS at version 0, plus the original game's latest RomFS and add-ons. The indexed mounts in `pack.tsv` keep the two
 RomFS paths distinct. A single base keeps its usual meaning, even when that base is a standalone Switch 2 program.
 

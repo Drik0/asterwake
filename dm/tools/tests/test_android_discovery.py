@@ -134,7 +134,7 @@ class Discovery(unittest.TestCase):
     def test_fd_paired_program(self):
         if not find_spec('capstone') or not find_spec('lz4'):
             self.skipTest('android-pack dependency group required')
-        nup = two_bases(self.root / 'pair', reverse=True, make_module=lambda tag: module(tag.decode(), ('nvnBootstrapLoader',)))
+        nup = two_bases(self.root / 'pair', reverse=True, record=SWITCH, make_module=lambda tag: module(tag.decode(), ('nvnBootstrapLoader',)))
         stand = self.root / 'picked' / 'game.nup'; stand.parent.mkdir()
         out, log = self.root / 'pack', self.root / 'pack.log'
         with nup.open('rb') as backing, mock.patch.dict(os.environ, {'DM_NUP_FD': f'{backing.fileno()}:{stand}'}):

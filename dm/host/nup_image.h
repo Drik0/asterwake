@@ -115,6 +115,79 @@ static int nup_open_file(const char *file) {
 static uint32_t nup_u32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
 static uint64_t nup_u64(const uint8_t *p) { uint64_t v; memcpy(&v, p, 8); return v; }
 
+// A paired NUP can label both records with the same application ID. Resolve the two programs before selecting a RomFS.
+typedef struct {
+    const uint8_t *dirs, *files, *kids, *pool;
+    uint64_t nd, nf, nkids, pool_size, blob, fsize;
+} nup_tables;
+
+static uint32_t nup_child(const nup_tables *t, uint32_t dir, const char *name) {
+    if (dir >= t->nd) return NUP_NONE;
+    const uint8_t *d = t->dirs + 0x18ull * dir;
+    uint64_t lo = nup_u32(d + 8), hi = lo + nup_u32(d + 12);
+    if (hi > t->nkids) return NUP_NONE;
+    size_t len = strlen(name);
+    while (lo < hi) {
+        uint64_t mid = (lo + hi) / 2;
+        uint32_t id = nup_u32(t->kids + 4 * mid);
+        if (id >= t->nd + t->nf) return NUP_NONE;
+        const uint8_t *r = id < t->nd ? t->dirs + 0x18ull * id : t->files + 0x50ull * (id - t->nd);
+        uint64_t off = nup_u32(r), n = nup_u32(r + 4);
+        if (off + n > t->pool_size) return NUP_NONE;
+        int cmp = memcmp(t->pool + off, name, n < len ? n : len);
+        if (!cmp && n == len) return id;
+        if (cmp < 0 || (!cmp && n < len)) lo = mid + 1;
+        else hi = mid;
+    }
+    return NUP_NONE;
+}
+
+static uint64_t nup_program_id(const nup_tables *t, int fd, uint32_t exe) {
+    uint32_t main = nup_child(t, exe, "main"), meta = nup_child(t, exe, "main.npdm");
+    if (main < t->nd || main == NUP_NONE || meta < t->nd || meta == NUP_NONE) return 0;
+    if (!nup_u64(t->files + 0x50 * (main - t->nd) + 8)) return 0;
+    const uint8_t *r = t->files + 0x50 * (meta - t->nd);
+    uint64_t size = nup_u64(r + 8), off = nup_u64(r + 0x10), stored = nup_u64(r + 0x18);
+    uint8_t codec = r[0x40];
+    if (size < 0x80 || size > (4u << 20) || !stored || stored > (4u << 20) || off < t->blob || off % 16 ||
+            off > t->fsize || stored > t->fsize - off || codec > 1 || (!codec && size != stored)) return 0;
+    uint64_t pid = 0;
+    uint8_t *data = malloc(size + (codec ? stored : 0)), hash[32];
+    if (!data) return 0;
+    if (!romfs_image_read(fd, data + (codec ? size : 0), stored, (off_t)off)) goto done;
+    if (codec) {
+#ifdef DM_NUP_ZSTD
+        if (ZSTD_decompress(data, size, data + size, stored) != size) goto done;
+#else
+        goto done;
+#endif
+    }
+    plat_sha256(data, size, hash);
+    if (!memcmp(hash, r + 0x20, 32) && !memcmp(data, "META", 4)) {
+        uint64_t aci = nup_u32(data + 0x70), len = nup_u32(data + 0x74);
+        if (aci >= 0x80 && len >= 0x18 && aci + len <= size && !memcmp(data + aci, "ACI0", 4))
+            pid = nup_u64(data + aci + 0x10);
+    }
+done:
+    free(data);
+    return pid;
+}
+
+// Normalize only the private TOC copy, keeping every selector tied to its own physical package.
+static int nup_resolve_base(const nup_tables *t, int fd, uint8_t *p) {
+    uint32_t exe = nup_u32(p + 0xc);
+    uint64_t label = nup_u64(p), pid = nup_program_id(t, fd, exe);
+    if (!pid || (label && ((label ^ pid) & 0x00fffffffffffffeull))) return 0;
+    memcpy(p, &pid, 8);
+    if (nup_u32(p + 0x10) == NUP_NONE) {
+        uint32_t programs = nup_child(t, nup_u32(p + 8), "program");
+        uint32_t root = nup_child(t, programs, pid & 1 ? "1" : "0");
+        uint32_t rom = nup_child(t, root, "romfs");
+        if (rom < t->nd && nup_child(t, root, "exefs") == exe) memcpy(p + 0x10, &rom, 4);
+    }
+    return !(pid & 1) || nup_u32(p + 0x10) < t->nd;
+}
+
 // Opens spec as an image; NULL with errno set (EINVAL for a file that is not a valid NUP or a selector naming no package) and a reason in why.
 static romfs_img *nup_image_open(const char *spec, char *why, size_t wn) {
     char file[1100], sel[128]; uint8_t sb[0x80]; uint8_t *toc = NULL; romfs_img *m = NULL; nup_aux *aux = NULL; uint32_t *queue = NULL; uint8_t *seen = NULL;
@@ -151,19 +224,25 @@ static romfs_img *nup_image_open(const char *spec, char *why, size_t wn) {
     uint64_t nkids = (pool_off - o_kids) / 4;   // the children array runs up to the string pool (SPEC §3: the pool comes after it)
     const uint8_t *pool = toc + pool_off;
 
-    // The launcher checks the executables. Match the same two title IDs here, regardless of record order.
+    uint8_t *base[2];
     uint32_t bases = 0;
-    uint64_t app = 0, edition = 0;
     for (uint32_t i = 0; i < npk; i++) {
-        const uint8_t *p = toc + o_pk + 0x40ull * i;
+        uint8_t *p = toc + o_pk + 0x40ull * i;
         if (p[0x18] != 0) continue;
-        uint64_t tid = nup_u64(p);
-        bases++;
-        if ((tid >> 48) == 0x0100 && !(tid & 0xfff)) app = tid;
-        if ((tid >> 48) == 0x0400 && (tid & 0xfff) == 1) edition = tid;
+        if (bases == 2) NUP_BAD("more than two base packages");
+        base[bases++] = p;
     }
-    if (bases > 1 && (bases != 2 || !app || edition != (0x0400000000000001ull | (app & 0x00ffffffffffffffull))))
-        NUP_BAD("ambiguous base packages");
+    uint64_t app = 0, edition = 0;
+    if (bases == 2) {
+        nup_tables t = {toc + o_dir, toc + o_file, toc + o_kids, pool, nd, nf, nkids, pool_size, blob, fsize};
+        for (int i = 0; i < 2; i++) {
+            if (!nup_resolve_base(&t, fd, base[i])) NUP_BAD("invalid program or missing data in paired base %d", i + 1);
+            uint64_t pid = nup_u64(base[i]);
+            if ((pid >> 48) == 0x0100 && !(pid & 0xfff)) app = pid;
+            if ((pid >> 48) == 0x0400 && (pid & 0xfff) == 1) edition = pid;
+        }
+        if (!app || edition != (0x0400000000000001ull | (app & 0x00ffffffffffffffull))) NUP_BAD("ambiguous base packages");
+    }
     int program1 = !strcmp(sel, "program/1");
     if (program1 && bases != 2) NUP_BAD("no program 1");
     int64_t pick = -1; uint32_t best_ver = 0; int want_kind = -1; uint64_t want_tid = 0; uint32_t want_ver = 0; int aoc = -1;

@@ -546,10 +546,7 @@ final class DumpLayout {
             if (files == null) throw new IOException("Cannot read " + exe);
             for (File file : files) names.add(file.getName());
         }
-        if (!Pack.programId(npdm, "main.npdm").equals(id)) throw new IOException("The selected version belongs to another title.");
-        java.nio.ByteBuffer header = java.nio.ByteBuffer.wrap(npdm).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-        long aciOffset = Integer.toUnsignedLong(header.getInt(0x70)), aciSize = Integer.toUnsignedLong(header.getInt(0x74));
-        if (aciOffset < 0x80 || aciSize < 0x18 || aciOffset + aciSize > npdm.length) throw new IOException("Invalid ACI0 section in main.npdm.");
+        if (!Pack.checkedProgramId(npdm, "main.npdm").equals(id)) throw new IOException("The selected version belongs to another title.");
         if ((npdm[0xc] & 1) == 0) throw new IOException("This program uses 32-bit instructions. The Android host requires AArch64.");
         if (label == null) {
             int end = 0x20;

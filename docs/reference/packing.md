@@ -128,9 +128,9 @@
 ### A NUP reports two base packages before Play
 
 - **Symptom:** Import stops at `has 2 base packages` before the launcher can offer an edition.
-- **Cause:** The readers assumed every file had at most one base. Taking the first record can mount the other edition's data when the records are reversed.
-- **Fix:** The experimental reader can [classify matching bases](../../android/NUP.md#choosing-an-edition) by title ID and verify both executable IDs. Keep the original at `base` and address the Switch 2 Edition as `program/1`. Reject ambiguous pairs.
-- **Check:** `test_nup.py`, `test_android_discovery.py`, `NupJvmTest` and `t_fs` exercise synthetic pairs, both record orders, file descriptors and invalid bases.
+- **Cause:** The original reader allowed one base. The next check rejected two records with the same application ID or a missing RomFS index before reading either program ID. Both layouts reproduce the dialog with synthetic files.
+- **Fix:** [Identify the programs](../../android/NUP.md#choosing-an-edition) from their own `main.npdm` files. Keep the original at `base` and the edition at `program/1`. Only use a nested RomFS beside the exact ExeFS that identified its program. Reject duplicate or unrelated programs.
+- **Check:** `test_nup.py`, `test_android_discovery.py`, `NupJvmTest` and `t_fs` exercise both record orders, shared application IDs, nested data, compressed metadata, file descriptors and invalid pairs.
 - **Found on:** A screenshot of Metroid Prime 4 Beyond showed the import error. The reported file's contents and playability remain unverified.
 
 ### Texture files read as zeros, or a `.zs` that "cannot decompress", from a `.nup` (Forgejo #291, #342)

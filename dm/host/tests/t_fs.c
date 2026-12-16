@@ -58,15 +58,17 @@ static int read_fs(const char *path, char *out, size_t n) { uint64_t h; size_t g
 // zstd files, and one extent shared by two files (dedup)
 #include "nup_fixture_zst.h"
 static void nup_fixture_text(char *out) { for (int i = 0; i < 3000; i++) out += sprintf(out, "line %05d of the compressed file\n", i); }
-enum { NUP_ND = 10, NUP_NF = 8 };
+enum { NUP_ND = 12, NUP_NF = 11 };
 static size_t nup_fixture(uint8_t *o) {   // returns the file's size; o has room for 8 KiB
     static const struct { const char *name; int kids[3], nk; } D[NUP_ND] = {
-        {"", {1}, 1}, {"romfs", {2, 10 + 0}, 2}, {"data", {10 + 1, 10 + 2, 10 + 3}, 3},          // base: romfs/{data/{a,e,z}, top.txt}
-        {"", {4}, 1}, {"romfs", {5}, 1}, {"data", {10 + 4, 10 + 5}, 2},                          // update 65536: romfs/data/{a,z}
-        {"", {7}, 1}, {"romfs", {10 + 6}, 1},                                                     // update 131072: romfs/v2.txt
-        {"", {9}, 1}, {"romfs", {10 + 7}, 1}};                                                    // add-on 040074a01bf13001: romfs/d.txt
+        {"", {10, 1}, 2}, {"romfs", {2, NUP_ND}, 2}, {"data", {NUP_ND + 1, NUP_ND + 2, NUP_ND + 3}, 3},
+        {"", {11, 4}, 2}, {"romfs", {5}, 1}, {"data", {NUP_ND + 4, NUP_ND + 5}, 2},
+        {"", {7}, 1}, {"romfs", {NUP_ND + 6}, 1},
+        {"", {9}, 1}, {"romfs", {NUP_ND + 7}, 1},
+        {"exefs", {NUP_ND + 8, NUP_ND + 9}, 2}, {"exefs", {NUP_ND + 8, NUP_ND + 10}, 2}};
     static const struct { const char *name, *data; int zstd, share; } F[NUP_NF] = {
-        {"top.txt", "base-top"}, {"a", "hello"}, {"e", ""}, {"z", NULL, 1}, {"a", "HELLO"}, {"z", NULL, 1, 3}, {"v2.txt", "two"}, {"d.txt", "dlc"}};
+        {"top.txt", "base-top"}, {"a", "hello"}, {"e", ""}, {"z", NULL, 1}, {"a", "HELLO"}, {"z", NULL, 1, 3}, {"v2.txt", "two"}, {"d.txt", "dlc"},
+        {"main", "code"}, {"main.npdm", ""}, {"main.npdm", ""}};
     static const struct { uint64_t tid; uint32_t root, romfs, ver; uint8_t kind; } P[4] = {
         {0x040074A01BF12000ull, 0, 1, 0, 0}, {0x040074A01BF12000ull, 3, 4, 65536, 1}, {0x040074A01BF12000ull, 6, 7, 131072, 1}, {0x040074a01bf13001ull, 8, 9, 0, 2}};
     uint8_t toc[4096] = {0}; char pool[256]; size_t pl = 0, no[NUP_ND + NUP_NF];
@@ -84,7 +86,13 @@ static size_t nup_fixture(uint8_t *o) {   // returns the file's size; o has room
     uint64_t xo[NUP_NF] = {0};
     for (int i = 0; i < NUP_NF; i++) {
         uint8_t *r = toc + o_file + 0x50 * i; size_t size = F[i].zstd ? 102000 : strlen(F[i].data), stored = F[i].zstd ? nup_zst_len : size;
-        if (F[i].share) xo[i] = xo[F[i].share];
+        if (i == 9 || i == 10) {   // paired fixture below, edition first
+            size = stored = 0x100; xo[i] = at;
+            uint8_t *m = o + at; memset(m, 0, size); memcpy(m, "META", 4);
+            W32(m, 0x70, 0x80); W32(m, 0x74, 0x20); memcpy(m + 0x80, "ACI0", 4);
+            W64(m, 0x90, i == 9 ? 0x040074A01BF12001ull : 0x010074A01BF12000ull);
+            plat_sha256(m, size, r + 0x20); at += size;
+        } else if (F[i].share) xo[i] = xo[F[i].share];
         else if (stored) { xo[i] = at; memcpy(o + at, F[i].zstd ? (const char *)nup_zst : F[i].data, stored); at = (at + stored + 15) & ~(size_t)15; }
         W32(r, 0, no[NUP_ND + i]); W32(r, 4, strlen(F[i].name)); W64(r, 8, size); W64(r, 0x10, stored ? xo[i] : 0); W64(r, 0x18, stored); r[0x40] = (uint8_t)F[i].zstd;
     }
@@ -221,11 +229,12 @@ static void nup_tests(const char *root) {
     snprintf(spec, sizeof spec, "%s:addon/040074a01bf13001", np); { romfs_img *m = img_open(spec); CHECK(m && m->n == 2, "addon/<title ID> selects the add-on"); romfs_image_close(m); }
     snprintf(spec, sizeof spec, "%s:update/1", np); CHECK(!img_open(spec), "an update that is not there is refused");
     snprintf(spec, sizeof spec, "%s:patch", np); CHECK(!img_open(spec), "an unknown selector is refused");
-    // A paired dump in reverse order. The edition has the first record's lowercase data and the original the second's uppercase.
+    // Both records name the application. The edition has the first record's lowercase data and the original the second's uppercase.
     {   uint8_t pair[8192]; memcpy(pair, b, n);
         uint8_t *toc = pair + 0x80, *edition = toc + 0x30, *app = edition + 0x40;
         uint64_t tid = 0x010074A01BF12000ull, other = 0x040074A01BF12001ull;
-        memcpy(edition, &other, 8); memcpy(app, &tid, 8); memset(app + 0x14, 0, 5); memcpy(app + 0x40, &tid, 8);
+        memcpy(edition, &tid, 8); memcpy(app, &tid, 8); memset(app + 0x14, 0, 5); memcpy(app + 0x40, &tid, 8);
+        uint32_t exe = 10; memcpy(edition + 0xc, &exe, 4); exe = 11; memcpy(app + 0xc, &exe, 4);
         plat_sha256(toc, nup_u64(pair + 0x10), pair + 0x18);
         char path[1100]; snprintf(path, sizeof path, "%s/pair.nup", root); nup_write(path, pair, n);
         snprintf(spec, sizeof spec, "%s:base/romfs", path); setenv("DM_ROMFS_PROGRAM_0", spec, 1);
@@ -233,11 +242,18 @@ static void nup_tests(const char *root) {
         CHECK(h_fs_MountRomIdx("orig", 0, NULL, 0) == RES_OK && read_fs("orig:/data/a", got, sizeof got) && !strcmp(got, "HELLO"), "Switch base by ID");
         CHECK(h_fs_MountRomIdx("edition", 1, NULL, 0) == RES_OK && read_fs("edition:/data/a", got, sizeof got) && !strcmp(got, "hello"), "Switch 2 base by ID");
         unsetenv("DM_ROMFS_PROGRAM_0"); unsetenv("DM_ROMFS_PROGRAM_1"); g_nmnt = 0;
-        { romfs_img *m = img_open(path); CHECK(m && m->n > 1, "a pair without updates defaults to the original"); romfs_image_close(m); }
-        app[0x40 + 0x18] = 1; memcpy(app + 0x40, &other, 8); memset(app + 0x40 + 0x10, 0xff, 4);
+        { romfs_img *m = img_open(path); CHECK(m && m->n == 2, "a pair defaults to the original's update"); romfs_image_close(m); }
+        memcpy(edition, &other, 8); memset(app + 0x40 + 0x10, 0xff, 4);
+        plat_sha256(toc, nup_u64(pair + 0x10), pair + 0x18); nup_write(path, pair, n);
+        { romfs_img *m = img_open(path); CHECK(m && m->n == 4, "distinct IDs without updated data select the original"); romfs_image_close(m); }
+        pair[n - 1] ^= 1; nup_write(path, pair, n);   // last byte of the original's NPDM, outside the ACI0
+        CHECK(!img_open(spec), "even a correctly labelled pair needs two intact program records");
+        pair[n - 1] ^= 1;
+        memcpy(app + 0x40, &other, 8);
         plat_sha256(toc, nup_u64(pair + 0x10), pair + 0x18); nup_write(path, pair, n);
         CHECK(!img_open(spec), "a trailing update for another program is refused even without RomFS");
-        memcpy(edition, &tid, 8); plat_sha256(toc, nup_u64(pair + 0x10), pair + 0x18);
+        memcpy(app + 0x40, &tid, 8);   // restore the valid update before checking duplicate code
+        memcpy(edition + 0xc, app + 0xc, 4); plat_sha256(toc, nup_u64(pair + 0x10), pair + 0x18);
         nup_write(path, pair, n);
         CHECK(!img_open(path), "a duplicate base does not identify two programs");
     }

@@ -201,8 +201,18 @@ public final class NupJvmTest {
         check(Nup.peek(game).base().titleId == 0x010019A01E2F2000L, "original is the second record");
         expectBad(new File(t, "duplicate/Pair.nup"), "base packages", "two copies of one game");
         expectBad(new File(t, "mislabeled/Pair.nup"), "program ID", "record disagrees with NPDM");
+        expectBad(new File(t, "unrelated/Pair.nup"), "040019A01E2F4001", "show the unrelated program ID");
+        expectBad(new File(t, "incomplete/Pair.nup"), "exefs/main.npdm", "identify the missing file");
         Profile.registry = new File(t, "profiles");
         try {
+            for (String name : new String[] {"shared", "nested"}) {
+                File f = new File(t, name + "/Pair.nup");
+                check(Pack.playableIdOf(f).equals("010019A01E2F2000"), name + " original card");
+                Nup nup = Nup.open(f);
+                Nup.Pkg ed = nup.find("program/1");
+                check(ed.titleIdHex().equals("040019A01E2F2001") && DumpLayout.find(f, false, 1).error == null, name + " edition");
+                check(new String(nup.read(nup.lookup(ed, "romfs/which"), -1), StandardCharsets.UTF_8).equals("edition"), name + " data");
+            }
             File bundled = new File(t, "bundled/Pair.nup");
             check(Profile.curated("040015100B514001") != null && Pack.playableIdOf(bundled).equals("010015100B514000"), "bundled edition keeps original card");
             check(DumpLayout.find(bundled, false, 0).error == null, "generic original with a bundled edition");
