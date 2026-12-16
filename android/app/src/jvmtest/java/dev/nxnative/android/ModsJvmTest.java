@@ -106,6 +106,19 @@ public final class ModsJvmTest {
         check(new File(combined.dir, "exefs/sdk").isFile() && new File(combined.dir, "exefs_patches/" + patch).isFile(),
                 "title-scoped modules and global patch sets stay together");
         check(!Mods.codeMod(a.dir) && !new File(a.dir, ".installation").exists(), "data-only import has no code metadata");
+        File data = Mods.root(new File(tmp, "data"), "0400A3A01EE4C000");
+        String path = "atmosphere/contents/0400a3a01ee4c000/romfs/Pack/a.bin";
+        String foreign = "atmosphere/contents/0400A3A01EE4D000/romfs/Pack/other.bin";
+        Mods.Imported scoped = Mods.importZip(new ByteArrayInputStream(zip(path, foreign)), data, "scoped.zip");
+        File mount = new File(Mods.overlay(data, Set.of()));
+        check(new File(mount, "Pack/a.bin").isFile() && !new File(mount, "Pack/other.bin").exists(), "overlay only the selected title's RomFS");
+        check(!Mods.codeMod(scoped.dir) && !new File(scoped.dir, ".installation").exists(), "scoped data stays data only");
+        try {
+            Mods.importZip(new ByteArrayInputStream(zip(foreign)), data, "other.zip");
+            check(false, "foreign title should not be imported");
+        } catch (IOException expected) {
+            check(Mods.list(data).size() == 1, "foreign title leaves no mod");
+        }
         Mods.deleteTree(tmp);
         System.out.println(fails == 0 ? "ok" : fails + " failures");
         System.exit(fails == 0 ? 0 : 1);
