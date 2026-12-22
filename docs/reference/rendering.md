@@ -185,6 +185,15 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 - **Found on:** [Orbitals](../../dm/games/040032B023CA4000/README.md): the title screen's background plane (vertex shader `995c2e803134d795` reads buffer texture ID 558, 8 RGBA texels, as a 2D image).
 - **Check:** a replay of the title-screen capture (`nxreplay … DM_VK_PLACE_LAZY=0`) binds 3 buffer textures as texel buffers and 3 as row images with no `[RED]` line, and the plane draws where the live frame was black.
 
+### More buffer textures read as images in a frame than the list kept (Android)
+
+- **Symptom:** (Android) a scene falls to 1 to 3 fps while the GPU is not the limit: the `vk-replay` thread is busy, and `logs perf on` shows `images+pass+key` at over 100 us a draw in the `pace cost` lines, with several thousand copies and passes a frame (Orbitals' first area: 1.4 us a draw before it, 138 us in it; copies 334 to 6,905 and passes 797 to 6,688 a frame).
+- **Cause:** a buffer texture that a shader reads as an image is copied into an image of its own, and `vka_tbuf.c` kept 256 of them. A frame that reads more made nearly every draw drop one and make another: a new image, its memory, its copy, and the render pass ended for the copy. A CPU profile had 41 % of the thread under `vka_tbuf_refresh`, 13 % of it in the search for the image to drop.
+- **Fix:** general (`vka_tbuf.c` `img_find`, `img_room`, `img_make`): up to 4,096 images, found by a hash of address, size, format and shape. Above 256, images not read for 300 frames go before a new one is made. `DM_VK_TBUF_IMAGES=<n>` sets the most kept (live).
+- **Check:** Orbitals on the AYN Odin 3 (Snapdragon 8 Elite, 16 GB, Android 15), Cherry Native 1.2.0 (352), whose `vka_tbuf.c` is the same as here, with only this change, first area, player 1 moving, the limit set to 4,096 / 256 / 4,096 in one run: Turnip v27.0.0-R3 17.4 / 1.3 / 16.9 fps, the system driver 12.1 / 1.7 / 11.6 fps. The picture in that area stays almost all black with this change alone: that has other causes. Kirby and the Forgotten Land, Ocarina of Time and Donkey Kong Bananza ran at the same speed with either limit (1.2.0 (351) with only this change, Turnip). Test: `test_vka_texture_replay.py` `test_buffer_image_numeric_class` (the lookup).
+- **Open:** a frame that needs more images than the limit can still lose one that the same draw took earlier, as before.
+- **Found on:** [Orbitals](../../dm/games/040032B023CA4000/README.md).
+
 ### Automatic block height truncates
 
 - **Symptom:** torn digits and a background in blue steps (Rhythm Heaven Groove's latency calibration).
